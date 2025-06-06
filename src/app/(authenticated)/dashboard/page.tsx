@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useRef, useEffect } from "react";
@@ -27,8 +28,14 @@ const blogWriterSchema = z.object({
   referenceBlogUrl1: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl2: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl3: z.string().url().optional().or(z.literal('')),
-  knowledgeBase: z.custom<File | null>((val) => val === null || val instanceof File, "Invalid file").optional(),
-  brandGuidelines: z.custom<File | null>((val) => val === null || val instanceof File, "Invalid file").optional(),
+  knowledgeBase: z.instanceof(FileList)
+    .transform(val => (val.length > 0 ? val.item(0) : null))
+    .nullable()
+    .optional(),
+  brandGuidelines: z.instanceof(FileList)
+    .transform(val => (val.length > 0 ? val.item(0) : null))
+    .nullable()
+    .optional(),
 });
 
 type BlogWriterFormValues = z.infer<typeof blogWriterSchema>;
@@ -397,3 +404,5 @@ export default function AiBlogWriterPage() {
     </div>
   );
 }
+
+    
