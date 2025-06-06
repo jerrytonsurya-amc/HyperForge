@@ -5,7 +5,7 @@ import type { User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { auth } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
-import { useRouter, usePathname } from 'next/navigation'; // Changed from next/navigation
+import { usePathname, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 
 interface AuthContextType {
@@ -18,8 +18,10 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter();
   const pathname = usePathname();
+  // useRouter might be needed if there are other routing requirements from AuthContext in the future.
+  // For now, it's not directly used after removing login/signup redirections.
+  const router = useRouter(); 
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -28,28 +30,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
     return () => unsubscribe();
   }, []);
-
-  useEffect(() => {
-    if (loading) return;
-
-    const isAuthPage = pathname === '/login' || pathname === '/signup';
-    const isDashboardRoute = pathname?.startsWith('/dashboard');
-
-    if (!user && !isAuthPage && isDashboardRoute) {
-      router.push('/login');
-    } else if (user && isAuthPage) {
-      router.push('/dashboard');
-    }
-  }, [user, loading, router, pathname]);
   
-  if (loading && (pathname?.startsWith('/dashboard') || pathname === '/login' || pathname === '/signup')) {
+  // If still loading and trying to access dashboard, show spinner.
+  // src/app/page.tsx will handle the main redirect to /dashboard.
+  // This spinner covers cases where AuthContext is still determining user state
+  // during direct navigation to a dashboard page or while the initial redirect is processing.
+  if (loading && pathname?.startsWith('/dashboard')) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
   }
-
 
   return (
     <AuthContext.Provider value={{ user, loading }}>

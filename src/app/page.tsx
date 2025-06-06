@@ -2,23 +2,18 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/contexts/AuthContext';
 import { Loader2 } from 'lucide-react';
 
 export default function HomePage() {
-  const { user, loading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (!loading) {
-      if (user) {
-        router.replace('/dashboard');
-      } else {
-        router.replace('/login');
-      }
-    }
-  }, [user, loading, router]);
+    // Directly redirect to the dashboard.
+    // AuthContext will still attempt to load a Firebase user if one was previously signed in.
+    router.replace('/dashboard');
+  }, [router]);
 
+  // Show a loader while the redirect is happening.
   return (
     <div className="flex min-h-screen items-center justify-center">
       <Loader2 className="h-12 w-12 animate-spin text-primary" />
