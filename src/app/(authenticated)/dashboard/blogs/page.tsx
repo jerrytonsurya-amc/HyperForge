@@ -1,3 +1,5 @@
+"use client";
+
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -12,6 +14,12 @@ const mockBlogs = [
 export default function MyBlogsPage() {
   // In a real app, you'd fetch this data from Firestore based on the authenticated user.
   const blogs = mockBlogs;
+
+  const handleDelete = (blogId: string) => {
+    // In a real app, you'd implement deletion logic here, possibly calling an API or server action.
+    // For now, it just alerts.
+    alert(`Delete functionality to be implemented for blog ID: ${blogId}`);
+  };
 
   return (
     <div className="space-y-6">
@@ -51,7 +59,7 @@ export default function MyBlogsPage() {
                 <Button variant="outline" size="sm" asChild>
                   <Link href={`/dashboard/blogs/${blog.id}`}>Edit</Link>
                 </Button>
-                <Button variant="destructive" size="sm" onClick={() => alert('Delete functionality to be implemented.')}>
+                <Button variant="destructive" size="sm" onClick={() => handleDelete(blog.id)}>
                   Delete
                 </Button>
               </CardContent>
