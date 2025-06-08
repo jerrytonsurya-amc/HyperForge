@@ -1,9 +1,11 @@
+
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { PlusCircle } from "lucide-react";
+import { BlogCardActions } from './BlogCardActions'; // Import the new component
 
 // Mock data for now
 const mockBlogs = [
@@ -12,10 +14,9 @@ const mockBlogs = [
 ];
 
 export default function MyBlogsPage() {
-  // In a real app, you'd fetch this data from Firestore based on the authenticated user.
   const blogs = mockBlogs;
 
-  const handleDelete = (blogId: string) => {
+  const handleDeleteBlog = (blogId: string) => {
     // In a real app, you'd implement deletion logic here, possibly calling an API or server action.
     // For now, it just alerts.
     alert(`Delete functionality to be implemented for blog ID: ${blogId}`);
@@ -56,12 +57,7 @@ export default function MyBlogsPage() {
                 <p className="text-sm text-muted-foreground line-clamp-3">{blog.snippet}</p>
               </CardContent>
               <CardContent className="flex justify-end gap-2">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/dashboard/blogs/${blog.id}`}>Edit</Link>
-                </Button>
-                <Button variant="destructive" size="sm" onClick={() => handleDelete(blog.id)}>
-                  Delete
-                </Button>
+                <BlogCardActions blogId={blog.id} onDelete={handleDeleteBlog} />
               </CardContent>
             </Card>
           ))}
