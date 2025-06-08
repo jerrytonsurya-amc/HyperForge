@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 const blogWriterSchema = z.object({
   blogTitle: z.string().min(1, "Blog title is required"),
@@ -130,7 +131,7 @@ export default function AiBlogWriterPage() {
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>, fieldName: "knowledgeBase" | "brandGuidelines", setFileName: (name: string | null) => void) => {
     const file = event.target.files?.[0];
     if (file) {
-      form.setValue(fieldName, file);
+      form.setValue(fieldName, file as any); // Use 'as any' or ensure FileList[0] is correctly typed as File
       setFileName(file.name);
     } else {
       form.setValue(fieldName, null);
@@ -499,6 +500,8 @@ export default function AiBlogWriterPage() {
     </div>
   );
 }
+    
+
     
 
     
