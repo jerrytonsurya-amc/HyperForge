@@ -110,4 +110,18 @@ body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+
+  /* Custom prose styles for blog content font sizes */
+  .prose-sm h1 {
+    @apply text-xl; /* 20px */
+  }
+  .prose-sm h2 {
+    @apply text-lg; /* 18px */
+  }
+  .prose-sm h3 {
+    @apply text-base; /* 16px */
+  }
+  .prose-sm p {
+    @apply text-xs; /* 12px */
+  }
 }
