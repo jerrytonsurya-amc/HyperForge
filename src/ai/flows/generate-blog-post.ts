@@ -1,3 +1,4 @@
+
 // use server'
 'use server';
 /**
@@ -57,14 +58,13 @@ export type GenerateBlogPostOutput = z.infer<typeof GenerateBlogPostOutputSchema
 
 async function fetchAndExtractText(url: string): Promise<string> {
   try {
-    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }}); // Added User-Agent
+    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }});
     if (!response.ok) {
-      console.error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
-      return `Error fetching content from ${url}: ${response.status} ${response.statusText}. Please ensure the URL is publicly accessible.`;
+      console.error(`Failed to fetch ${url}: ${response.status} ${response.statusText}. URL will be skipped.`);
+      return ""; // Return empty string on fetch error
     }
     const html = await response.text();
     // Basic text extraction: remove script/style tags, then strip all other HTML tags.
-    // This is rudimentary; complex sites or SPAs might not yield useful "structure".
     let textContent = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
     textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
     textContent = textContent.replace(/<[^>]*>/g, ' '); // Strip remaining HTML tags
@@ -75,8 +75,8 @@ async function fetchAndExtractText(url: string): Promise<string> {
     }
     return `Content from ${url}:\n${textContent}\n\n`;
   } catch (error: any) {
-    console.error(`Error fetching or processing ${url}:`, error);
-    return `Error processing ${url}: ${error.message}. Please ensure the URL is valid and publicly accessible.\n\n`;
+    console.error(`Error processing ${url}:`, error.message, ". URL will be skipped.");
+    return ""; // Return empty string on processing error
   }
 }
 
@@ -87,7 +87,11 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     const scrapedResults = await Promise.all(
       input.referenceBlogUrls.map(url => fetchAndExtractText(url))
     );
-    scrapedContents = scrapedResults.join('');
+    // Filter out any empty strings that might result from failed fetches before joining
+    scrapedContents = scrapedResults.filter(content => content.trim() !== "").join('');
+    if (scrapedContents.trim() === "") {
+        scrapedContents = undefined; // Ensure it's undefined if all fetches failed or returned empty
+    }
   }
   
   const promptInput: InternalGenerateBlogPostPromptInput = {
@@ -113,7 +117,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   Target Word Count: {{{targetWordCount}}}
 
   {{#if referenceBlogUrls.length}}
-  Reference Blog URLs (for context):
+  Reference Blog URLs (for context, some may have been skipped if fetching failed):
   {{#each referenceBlogUrls}}
   - {{{this}}}
   {{/each}}
@@ -122,6 +126,10 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{#if scrapedReferenceStructures}}
   Scraped Text Content from Reference URLs (use this to understand their structure, headings, and content flow for inspiration. Do NOT copy directly, but emulate the organizational style if appropriate for the new topic):
   {{{scrapedReferenceStructures}}}
+  {{else}}
+  {{#if referenceBlogUrls.length}}
+  (No content could be scraped from the provided reference URLs, or they were not parseable. Proceeding without structural reference from them.)
+  {{/if}}
   {{/if}}
 
   {{#if knowledgeBase}}
@@ -156,3 +164,4 @@ const generateBlogPostFlow = ai.defineFlow(
     return output!;
   }
 );
+
