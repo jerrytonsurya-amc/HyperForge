@@ -32,8 +32,8 @@ const blogWriterSchema = z.object({
   referenceBlogUrl1: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl2: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl3: z.string().url().optional().or(z.literal('')),
-  knowledgeBase: z.custom<File | null>((val) => val === null || val === undefined || (val instanceof FileList && val.length === 0) || val instanceof File, "Invalid file").optional().nullable(),
-  brandGuidelines: z.custom<File | null>((val) => val === null || val === undefined || (val instanceof FileList && val.length === 0) || val instanceof File, "Invalid file").optional().nullable(),
+  knowledgeBase: z.instanceof(File).optional().nullable().or(z.custom<FileList>((val) => val instanceof FileList && val.length === 0).optional().nullable()),
+  brandGuidelines: z.instanceof(File).optional().nullable().or(z.custom<FileList>((val) => val instanceof FileList && val.length === 0).optional().nullable()),
 });
 
 type BlogWriterFormValues = z.infer<typeof blogWriterSchema>;
@@ -101,9 +101,9 @@ export default function AiBlogWriterPage() {
   });
   
   const [aiScore, setAiScore] = useState<number | null>(null);
-  const [_aiScoreJustification, setAiScoreJustification] = useState<string | null>(null); 
-  const [_plagiarismScore, setPlagiarismScore] = useState<number | null>(null); 
-  const [_seoScore, setSeoScore] = useState<{ score: number; justification: string; positivePoints: string[]; areasForImprovement: string[] } | null>(null);
+  const [aiScoreJustification, setAiScoreJustification] = useState<string | null>(null); 
+  const [plagiarismScore, setPlagiarismScore] = useState<number | null>(null); 
+  const [seoScore, setSeoScore] = useState<{ score: number; justification: string; positivePoints: string[]; areasForImprovement: string[] } | null>(null);
 
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
@@ -365,7 +365,7 @@ export default function AiBlogWriterPage() {
                   icon={UploadCloud}
                   fileName={knowledgeBaseFileName}
                   onFileChange={(e) => handleFileChange(e, "knowledgeBase", setKnowledgeBaseFileName)}
-                  error={form.formState.errors.knowledgeBase?.message}
+                  error={form.formState.errors.knowledgeBase?.message as string | undefined}
                 />
                 <FileUploadBox
                   id="brandGuidelines"
@@ -375,7 +375,7 @@ export default function AiBlogWriterPage() {
                   icon={UploadCloud}
                   fileName={brandGuidelinesFileName}
                   onFileChange={(e) => handleFileChange(e, "brandGuidelines", setBrandGuidelinesFileName)}
-                  error={form.formState.errors.brandGuidelines?.message}
+                  error={form.formState.errors.brandGuidelines?.message as string | undefined}
                 />
               </div>
               
@@ -503,6 +503,8 @@ export default function AiBlogWriterPage() {
     </div>
   );
 }
+    
+
     
 
     
