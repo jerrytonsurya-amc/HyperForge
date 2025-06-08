@@ -131,7 +131,7 @@ export default function AiBlogWriterPage() {
   const handleFileChange = (event: ChangeEvent<HTMLInputElement>, fieldName: "knowledgeBase" | "brandGuidelines", setFileName: (name: string | null) => void) => {
     const file = event.target.files?.[0];
     if (file) {
-      form.setValue(fieldName, file as any); // Use 'as any' or ensure FileList[0] is correctly typed as File
+      form.setValue(fieldName, file as any); 
       setFileName(file.name);
     } else {
       form.setValue(fieldName, null);
@@ -151,7 +151,10 @@ export default function AiBlogWriterPage() {
     setIsLoading(true);
     setGeneratedContent({ metaTitle: "", metaDescription: "", blogPostContent: "" });
     setAnalysisStatus({ aiScoreChecked: false, seoScoreChecked: false, plagiarismScoreChecked: false });
-    setAiScore(null); set_plagiarismScore(null); set_seoScore(null);
+    setAiScore(null); 
+    setPlagiarismScore(null); 
+    setSeoScore(null);
+    setAiScoreJustification(null);
 
     try {
       let knowledgeBaseContent: string | undefined;
@@ -224,7 +227,7 @@ export default function AiBlogWriterPage() {
     try {
       const result = await analyzeContentAuthenticity({ content: contentEditableRef.current.innerText });
       setAiScore(result.score);
-      set_aiScoreJustification(result.justification);
+      setAiScoreJustification(result.justification);
       setAnalysisStatus(prev => ({ ...prev, aiScoreChecked: true }));
       toast({ title: "AI Content Score Checked", description: `Likelihood of AI generation: ${result.score}%. Justification: ${result.justification}` });
     } catch (error) {
@@ -239,7 +242,7 @@ export default function AiBlogWriterPage() {
     setIsLoading(true);
     setTimeout(() => {
       const score = Math.floor(Math.random() * 10) + 1; 
-      set_plagiarismScore(score);
+      setPlagiarismScore(score);
       setAnalysisStatus(prev => ({ ...prev, plagiarismScoreChecked: true }));
       toast({ title: "Plagiarism Score Checked", description: `Simulated plagiarism: ${score}%` });
       setIsLoading(false);
@@ -260,7 +263,7 @@ export default function AiBlogWriterPage() {
         metaDescription: generatedContent.metaDescription,
         targetWordCount: form.getValues("targetWordCount"),
       });
-      set_seoScore(result);
+      setSeoScore(result);
       setAnalysisStatus(prev => ({ ...prev, seoScoreChecked: true }));
       toast({ title: "On-Page SEO Score Checked", description: `Score: ${result.score}/100. ${result.justification}` });
     } catch (error) {
@@ -500,6 +503,8 @@ export default function AiBlogWriterPage() {
     </div>
   );
 }
+    
+
     
 
     
