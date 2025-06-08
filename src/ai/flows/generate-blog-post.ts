@@ -110,7 +110,7 @@ const generateBlogPostPrompt = ai.definePrompt({
 
   Based on the following input, generate a blog post.
 
-  Title: {{{blogTitle}}}
+  Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
   Tone: {{{tone}}}
@@ -133,23 +133,58 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{/if}}
 
   {{#if knowledgeBase}}
-  Knowledge Base (SEO instructions/content guidelines):
+  User-Provided Knowledge Base (Specific SEO instructions/content guidelines to prioritize):
   {{{knowledgeBase}}}
   {{/if}}
 
   {{#if brandGuidelines}}
-  Brand Guidelines (compliance rules/brand voice):
+  User-Provided Brand Guidelines (Specific compliance rules/brand voice to prioritize):
   {{{brandGuidelines}}}
   {{/if}}
 
-  Instructions:
-  - The blog post content should be in HTML format, including H1 for the title.
+  General Instructions:
+  - The blog post content should be in HTML format, including an H1 for the main title (which should be identical to the "Blog Title" input).
   - Use H2/H3/H4 for sections.
   - Include paragraphs and lists where appropriate.
   - If 'Scraped Text Content from Reference URLs' was provided, analyze its structure (e.g., how it uses headings, sections, lists, paragraph flow) and try to emulate a similar high-level organizational style in your generated blog post. Adapt this structure to the new blog title and keywords. Do not copy content directly from the references.
-  - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn -->.
+  - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn --> or <!-- INTERNAL_LINK_PLACEHOLDER: Link to relevant existing blog post about X -->.
   - Generate an SEO-friendly meta title (50-60 characters).
   - Generate a compelling meta description (150-160 characters).
+
+  Detailed SEO and Content Generation Guidelines:
+  - **Keyword Strategy**:
+    - Ensure the primary keyword ("{{{primaryKeyword}}}") is prominently placed in the main blog title (H1).
+    - Ensure the primary keyword ("{{{primaryKeyword}}}") appears in the first paragraph of the blog content.
+    - Ensure the primary keyword ("{{{primaryKeyword}}}") is present in at least one H2 or H3 subheading.
+    - Aim for a natural primary keyword ("{{{primaryKeyword}}}") density of approximately 0.5% to 1.5% throughout the content. Avoid keyword stuffing.
+    - Integrate the secondary keyword ("{{{secondaryKeyword}}}") naturally within the content, including in subheadings if appropriate.
+  - **Title Optimization (for Meta Title and Blog H1 Title)**:
+    - The main blog title (H1) should be exactly: {{{blogTitle}}}.
+    - For the Meta Title:
+        - Ensure the primary keyword ("{{{primaryKeyword}}}") is ideally within the first few words.
+        - Meta Title length should be 50-60 characters.
+        - Consider including power words (e.g., ultimate, guide, proven, essential, complete, expert, comprehensive) if they fit naturally.
+        - Consider using brackets or parentheses (e.g., "[New Guide]", "(Updated)") for emphasis or to highlight timeliness, if appropriate.
+  - **Content Quality**:
+    - Content length should be around the 'Target Word Count' ({{{targetWordCount}}}), focusing on comprehensive coverage of the topic.
+    - Paragraphs should generally be 1-4 sentences long to enhance readability. Vary sentence length within paragraphs.
+    - Use H2 and H3 subheadings to break up content logically, aiming for a subheading roughly every 250-300 words or per major section.
+  - **Meta Description**:
+    - Meta description length must be between 150 and 160 characters.
+    - Include the primary keyword ("{{{primaryKeyword}}}") naturally within the meta description.
+    - Consider including Call-to-Action (CTA) trigger words (e.g., discover, learn, explore, find out, click, get) to encourage clicks.
+  - **User Engagement**:
+    - The introduction (first paragraph or two) should aim to hook the reader. This could be by posing a question, presenting a surprising statistic, or directly addressing a common pain point related to the topic.
+    - The conclusion should summarize the key takeaways and ideally include a call to action, such as inviting comments, asking a question for readers to ponder, or suggesting a next step.
+  - **Voice Search Optimization Hints**:
+    - Where it flows naturally, incorporate question-based phrases or headings (e.g., "How does X work?", "What are the benefits of Y?").
+    - Aim to provide clear and concise answers to such potential questions within the content.
+  - **Writing Style (to feel more human-like and less robotic)**:
+    - Vary sentence structure and length. Avoid a monotonous series of short, declarative sentences or overly long, complex ones.
+    - Use contractions (e.g., it's, you're, don't) where appropriate for the selected 'Tone' to make the writing more conversational.
+    - Strive for a natural, engaging, and less formulaic writing style.
+    - **Avoid overuse of these common AI-generated phrases**: "as an AI", "in the realm of", "delve into", "tapestry of", "testament to", "ever-evolving", "crucial role", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "leverage the power", "dynamic landscape", "unleash synergy", "comprehensive overview", "utilize effectively", "harness the potential", "transformative impact", "nuanced understanding", "moreover", "furthermore", "however" (when used excessively as a conjunction), "additionally", "in conclusion" (as a standalone sentence starter), "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap". Instead, find more direct and varied ways to express these ideas.
+    - If the 'Tone' allows (e.g., Casual, Storytelling, Humorous), consider using rhetorical questions or addressing the reader directly (e.g., "Have you ever wondered...?").
   `,
 });
 
