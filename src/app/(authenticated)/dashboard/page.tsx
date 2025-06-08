@@ -31,8 +31,8 @@ const blogWriterSchema = z.object({
   referenceBlogUrl1: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl2: z.string().url().optional().or(z.literal('')),
   referenceBlogUrl3: z.string().url().optional().or(z.literal('')),
-  knowledgeBase: z.custom<File | null>((val) => val === null || val instanceof File, "Invalid file").optional().nullable(),
-  brandGuidelines: z.custom<File | null>((val) => val === null || val instanceof File, "Invalid file").optional().nullable(),
+  knowledgeBase: z.custom<File | null>((val) => val === null || val === undefined || (val instanceof FileList && val.length === 0) || val instanceof File, "Invalid file").optional().nullable(),
+  brandGuidelines: z.custom<File | null>((val) => val === null || val === undefined || (val instanceof FileList && val.length === 0) || val instanceof File, "Invalid file").optional().nullable(),
 });
 
 type BlogWriterFormValues = z.infer<typeof blogWriterSchema>;
@@ -99,16 +99,13 @@ export default function AiBlogWriterPage() {
     plagiarismScoreChecked: false,
   });
   
-  // States to hold actual scores for potential display, though UI is now checkbox-like
   const [aiScore, setAiScore] = useState<number | null>(null);
-  const [_aiScoreJustification, setAiScoreJustification] = useState<string | null>(null); // Keep for data
-  const [_plagiarismScore, setPlagiarismScore] = useState<number | null>(null); // Keep for data
-  const [_seoScore, setSeoScore] = useState<{ score: number; justification: string; positivePoints: string[]; areasForImprovement: string[] } | null>(null); // Keep for data
+  const [_aiScoreJustification, setAiScoreJustification] = useState<string | null>(null); 
+  const [_plagiarismScore, setPlagiarismScore] = useState<number | null>(null); 
+  const [_seoScore, setSeoScore] = useState<{ score: number; justification: string; positivePoints: string[]; areasForImprovement: string[] } | null>(null);
 
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
-  const knowledgeBaseFileRef = useRef<HTMLInputElement>(null);
-  const brandGuidelinesFileRef = useRef<HTMLInputElement>(null);
 
   const [knowledgeBaseFileName, setKnowledgeBaseFileName] = useState<string | null>(null);
   const [brandGuidelinesFileName, setBrandGuidelinesFileName] = useState<string | null>(null);
@@ -159,11 +156,14 @@ export default function AiBlogWriterPage() {
       let knowledgeBaseContent: string | undefined;
       let brandGuidelinesContent: string | undefined;
 
-      if (values.knowledgeBase) {
-        knowledgeBaseContent = await values.knowledgeBase.text();
+      const knowledgeBaseFile = values.knowledgeBase instanceof File ? values.knowledgeBase : null;
+      const brandGuidelinesFile = values.brandGuidelines instanceof File ? values.brandGuidelines : null;
+
+      if (knowledgeBaseFile) {
+        knowledgeBaseContent = await knowledgeBaseFile.text();
       }
-      if (values.brandGuidelines) {
-        brandGuidelinesContent = await values.brandGuidelines.text();
+      if (brandGuidelinesFile) {
+        brandGuidelinesContent = await brandGuidelinesFile.text();
       }
 
       const referenceBlogUrls = [values.referenceBlogUrl1, values.referenceBlogUrl2, values.referenceBlogUrl3].filter(url => url && url.trim() !== '') as string[];
@@ -271,7 +271,7 @@ export default function AiBlogWriterPage() {
   };
   
   const handleCopyToClipboard = () => {
-    if (contentEditableRef.current?.innerHTML) { // Copy HTML content
+    if (contentEditableRef.current?.innerHTML) { 
       navigator.clipboard.writeText(contentEditableRef.current.innerHTML)
         .then(() => toast({ title: "Copied!", description: "Blog HTML content copied to clipboard." }))
         .catch(() => toast({ title: "Error", description: "Failed to copy content.", variant: "destructive" }));
@@ -279,7 +279,6 @@ export default function AiBlogWriterPage() {
   };
   
   const handleSaveContent = () => {
-    // In a real app, save to Firestore: form.getValues("blogTitle"), generatedContent, etc.
      toast({ title: "Content Saved (Simulated)", description: "Blog post would be saved to database." });
   };
   
@@ -289,7 +288,6 @@ export default function AiBlogWriterPage() {
   return (
     <div className="container mx-auto py-8">
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        {/* Left Panel: Blog Generator */}
         <Card className="lg:col-span-2 shadow-lg h-fit">
           <CardHeader>
             <div className="flex items-center gap-2">
@@ -339,7 +337,12 @@ export default function AiBlogWriterPage() {
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Label>Reference Blogs (Optional)</Label>
-                  <Info className="h-4 w-4 text-muted-foreground" />
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-5 w-5 p-0"><Info className="h-4 w-4 text-muted-foreground" /></Button></TooltipTrigger>
+                      <TooltipContent><p>Provide URLs of blogs for structural or stylistic inspiration.</p></TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </div>
                 <Input {...form.register("referenceBlogUrl1")} placeholder="Reference URL 1: https://example.com/blog-post-1"/>
                 {form.formState.errors.referenceBlogUrl1 && <p className="text-sm text-destructive mt-1">{form.formState.errors.referenceBlogUrl1.message}</p>}
@@ -379,7 +382,6 @@ export default function AiBlogWriterPage() {
           </CardContent>
         </Card>
 
-        {/* Right Panel: Generated Content */}
         <Card className="lg:col-span-3 shadow-lg">
           <CardHeader>
             <CardTitle className="font-headline text-xl">Generated Content</CardTitle>
@@ -493,9 +495,10 @@ export default function AiBlogWriterPage() {
             </Button>
           </CardFooter>
         </Card>
-      )}
       </div>
     </div>
   );
 }
+    
+
     
