@@ -1,3 +1,7 @@
+
+import { config } from 'dotenv';
+config(); // Load environment variables at the very start
+
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
 
