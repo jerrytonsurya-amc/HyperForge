@@ -142,10 +142,12 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{{brandGuidelines}}}
   {{/if}}
 
-  General Instructions:
-  - The blog post content should be in HTML format, including an H1 for the main title (which should be identical to the "Blog Title" input).
-  - Use H2/H3/H4 for sections.
-  - Include paragraphs and lists where appropriate.
+  General Instructions for HTML Output:
+  - The blog post content MUST be in HTML format.
+  - The main blog title MUST be an H1 tag and identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
+  - Use H2, H3, and H4 tags for section and sub-section headings.
+  - Each distinct paragraph of text MUST be enclosed within its own <p>...</p> HTML tags to ensure proper spacing and structure.
+  - Use <ul> or <ol> for lists, with <li> tags for each list item.
   - If 'Scraped Text Content from Reference URLs' was provided, analyze its structure (e.g., how it uses headings, sections, lists, paragraph flow) and try to emulate a similar high-level organizational style in your generated blog post. Adapt this structure to the new blog title and keywords. Do not copy content directly from the references.
   - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn --> or <!-- INTERNAL_LINK_PLACEHOLDER: Link to relevant existing blog post about X -->.
   - Generate an SEO-friendly meta title (50-60 characters).
@@ -167,7 +169,7 @@ const generateBlogPostPrompt = ai.definePrompt({
         - Consider using brackets or parentheses (e.g., "[New Guide]", "(Updated)") for emphasis or to highlight timeliness, if appropriate.
   - **Content Quality**:
     - Content length should be around the 'Target Word Count' ({{{targetWordCount}}}), focusing on comprehensive coverage of the topic.
-    - Paragraphs should generally be 1-4 sentences long to enhance readability. Vary sentence length within paragraphs.
+    - Paragraphs should generally be 1-4 sentences long to enhance readability. Vary sentence length within paragraphs. Each paragraph MUST be wrapped in <p> tags.
     - Use H2 and H3 subheadings to break up content logically, aiming for a subheading roughly every 250-300 words or per major section.
   - **Meta Description**:
     - Meta description length must be between 150 and 160 characters.
