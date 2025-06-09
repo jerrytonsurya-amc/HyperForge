@@ -104,7 +104,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
   output: {schema: GenerateBlogPostOutputSchema},
-  config: { // Added model parameters here
+  config: { 
     temperature: 0.95,
     topK: 50,
   },
@@ -187,21 +187,16 @@ const generateBlogPostPrompt = ai.definePrompt({
     - Where it flows naturally, incorporate question-based phrases or headings (e.g., "How does X work?", "What are the benefits of Y?").
     - Aim to provide clear and concise answers to such potential questions within the content.
 
-  To make the blog post sound more human-like and less AI-generated, please incorporate the following stylistic elements:
+  To improve the naturalness and quality of the writing:
 
   - **Varied Sentence Structure (Burstiness):**
     - Aim for a mix of sentence lengths: approximately 30% short sentences (3-5 words), 50% medium sentences (10-15 words), and 20% long/complex sentences (20+ words). Vary this naturally throughout the post.
 
   - **Human-like Stylistics:**
     - **Vocabulary:** Try to use a diverse vocabulary. Where appropriate and natural, consider less common synonyms for common words, but maintain clarity and readability for the target audience.
-    - **Punctuation:** For a more natural, less mechanical feel, you might *very subtly and sparingly* introduce minor, common human variations in punctuation (e.g., an occasional conversational dash, or a slightly informal comma use if the tone allows). Avoid anything that makes the text hard to read or grammatically incorrect in a jarring way. The goal is subtle naturalness, not obvious errors.
+    - **Punctuation:** Use correct and natural punctuation.
     - **Pronoun Variation:** If the content is long-form and the tone allows, consider naturally shifting perspectives (e.g., "I find that...", "We often see...", "You might consider...") to make the writing more engaging.
     - **Controlled Informality:** Based on the selected 'Tone', sparingly include natural-sounding colloquial phrases (e.g., "Well, as it turns out...", "You see, the thing is...").
-
-  - **Cognitive Imperfections (Use with extreme caution and subtlety, only if it genuinely enhances human-like feel without sacrificing quality or credibility. Prioritize correctness and clarity if in doubt.):**
-    - **Hedging:** Use phrases that indicate uncertainty or nuance where appropriate (e.g., "This might suggest...", "It's possible that...", "One could argue...").
-    - **Self-Correction:** Occasionally, you could use a natural self-correction phrase (e.g., "The primary factor is X – or rather, one of the key factors is X...").
-    - **Subtle "Typos":** *Only if* it can be done *extremely* subtly and plausibly to mimic a very minor human typing error (e.g., a single instance of a common, easily overlooked typo like "recieve" instead of "receive" in a very long text, if you assess it would enhance realism without detracting from professionalism). This should be exceptionally rare, almost unnoticeable, and not a forced pattern.
 
   - **Context and Relevance:**
     - If relevant and within your knowledge, try to anchor the content with references to widely known recent developments (respecting your knowledge cut-off date).
@@ -209,7 +204,7 @@ const generateBlogPostPrompt = ai.definePrompt({
 
   **Avoid Overused AI Phrases and Words:** Strive for fresh, original phrasing. Specifically, AVOID the following common AI-generated phrases and words: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "Embark on a journey", "In this digital landscape", "A treasure trove of", "In this digital world", "In the fast-paced word", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
 
-  Remember, the overall goal is to produce high-quality, expert-level content that is also engaging and feels authentic. These stylistic suggestions are to help avoid a robotic tone. Prioritize clarity, accuracy (aim for >95% factual accuracy), and the user's core request (topic, keywords, tone) above all else.
+  Remember, the overall goal is to produce high-quality, expert-level content that is also engaging and feels authentic. Prioritize clarity, accuracy (aim for >95% factual accuracy), and the user's core request (topic, keywords, tone) above all else.
   `,
 });
 
