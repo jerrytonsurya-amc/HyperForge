@@ -106,7 +106,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
   output: {schema: GenerateBlogPostOutputSchema},
-  prompt: `You are an expert blog writer.
+  prompt: `You are an expert blog writer with over 20 years of experience in the subject matter. Your task is to generate a comprehensive, insightful, and deeply knowledgeable blog post based on the provided inputs. Dig deep into the topic to provide valuable information that reflects your extensive expertise.
 
   Based on the following input, generate a blog post.
 
@@ -147,8 +147,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
   - **CRITICAL HTML STRUCTURE RULES:**
     - Use H2, H3, and H4 tags **EXCLUSIVELY** for section and sub-section headings.
-    - **DO NOT EVER** use H1, H2, H3, or H4 tags for regular paragraph text.
-    - All standard paragraphs of text (i.e., blocks of sentences that are not headings or list items) **MUST** be enclosed within their own individual \`<p>...\</p>\` HTML tags. Each paragraph needs its own opening \`<p>\` and closing \`</p>\`. This is essential for correct styling and readability.
+    - **DO NOT EVER** use H1, H2, H3, or H4 tags for regular paragraph text. All standard paragraphs of text (i.e., blocks of sentences that are not headings or list items) **MUST** be enclosed within their own individual \`<p>...\</p>\` HTML tags. Each paragraph needs its own opening \`<p>\` and closing \`</p>\`. This is essential for correct styling and readability.
   - Use <ul> or <ol> for lists, with <li> tags for each list item.
   - If 'Scraped Text Content from Reference URLs' was provided, analyze its structure (e.g., how it uses headings, sections, lists, paragraph flow) and try to emulate a similar high-level organizational style in your generated blog post. Adapt this structure to the new blog title and keywords. Do not copy content directly from the references.
   - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn --> or <!-- INTERNAL_LINK_PLACEHOLDER: Link to relevant existing blog post about X -->.
@@ -156,6 +155,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   - Generate a compelling meta description (150-160 characters).
 
   Detailed SEO and Content Generation Guidelines:
+  - **Expert Persona**: Adopt the persona of a seasoned expert with over 20 years of experience in the subject matter of the blog post. Your writing should reflect this deep expertise.
+  - **In-depth Content**: Ensure the content is thorough, insightful, and goes beyond surface-level explanations. Dig deeper into the topic to provide valuable and comprehensive information.
   - **Keyword Strategy**:
     - Ensure the primary keyword ("{{{primaryKeyword}}}") is prominently placed in the main blog title (H1).
     - Ensure the primary keyword ("{{{primaryKeyword}}}") appears in the first paragraph of the blog content.
@@ -187,7 +188,7 @@ const generateBlogPostPrompt = ai.definePrompt({
     - Vary sentence structure and length. Avoid a monotonous series of short, declarative sentences or overly long, complex ones.
     - Use contractions (e.g., it's, you're, don't) where appropriate for the selected 'Tone' to make the writing more conversational.
     - Strive for a natural, engaging, and less formulaic writing style.
-    - **Avoid overuse of these common AI-generated phrases**: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "In this digital landscape", "A treasure trove of", "In this digital world", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
+    - **Avoid overuse of these common AI-generated phrases**: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "Embark on a journey", "In this digital landscape", "A treasure trove of", "In this digital world", "In the fast-paced word", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
     - If the 'Tone' allows (e.g., Casual, Storytelling, Humorous), consider using rhetorical questions or addressing the reader directly (e.g., "Have you ever wondered...?").
   `,
 });
