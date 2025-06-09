@@ -144,10 +144,11 @@ const generateBlogPostPrompt = ai.definePrompt({
 
   General Instructions for HTML Output:
   - The blog post content MUST be in HTML format.
-  - The main blog title MUST be an H1 tag and identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
-  - Use H2, H3, and H4 tags EXCLUSIVELY for section and sub-section headings.
-  - Each distinct paragraph of text MUST be enclosed within its own <p>...</p> HTML tags. This is critical for proper spacing and structure.
-  - CRITICAL: Do NOT use H1, H2, H3, or H4 tags for regular paragraph text. Paragraphs MUST ONLY use <p> tags.
+  - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
+  - **CRITICAL HTML STRUCTURE RULES:**
+    - Use H2, H3, and H4 tags **EXCLUSIVELY** for section and sub-section headings.
+    - **DO NOT EVER** use H1, H2, H3, or H4 tags for regular paragraph text.
+    - All standard paragraphs of text (i.e., blocks of sentences that are not headings or list items) **MUST** be enclosed within their own individual \`<p>...\</p>\` HTML tags. Each paragraph needs its own opening \`<p>\` and closing \`</p>\`. This is essential for correct styling and readability.
   - Use <ul> or <ol> for lists, with <li> tags for each list item.
   - If 'Scraped Text Content from Reference URLs' was provided, analyze its structure (e.g., how it uses headings, sections, lists, paragraph flow) and try to emulate a similar high-level organizational style in your generated blog post. Adapt this structure to the new blog title and keywords. Do not copy content directly from the references.
   - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn --> or <!-- INTERNAL_LINK_PLACEHOLDER: Link to relevant existing blog post about X -->.
