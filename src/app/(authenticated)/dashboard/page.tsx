@@ -275,9 +275,9 @@ export default function AiBlogWriterPage() {
   };
   
   const handleCopyToClipboard = () => {
-    if (contentEditableRef.current?.innerHTML) { 
-      navigator.clipboard.writeText(contentEditableRef.current.innerHTML)
-        .then(() => toast({ title: "Copied!", description: "Blog HTML content copied to clipboard." }))
+    if (contentEditableRef.current?.innerText) { 
+      navigator.clipboard.writeText(contentEditableRef.current.innerText)
+        .then(() => toast({ title: "Copied!", description: "Blog content copied to clipboard as plain text." }))
         .catch(() => toast({ title: "Error", description: "Failed to copy content.", variant: "destructive" }));
     }
   };
@@ -503,6 +503,8 @@ export default function AiBlogWriterPage() {
     </div>
   );
 }
+    
+
     
 
     
