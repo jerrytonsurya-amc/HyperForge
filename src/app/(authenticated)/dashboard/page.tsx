@@ -436,7 +436,7 @@ export default function AiBlogWriterPage() {
                   <Button variant="ghost" size="icon" onClick={() => execCommand('unlink')} title="Unlink"><Link2Off size={18}/></Button>
                   <Button variant="ghost" size="icon" onClick={() => execCommand('removeFormat')} title="Clear Formatting"><RemoveFormattingIcon size={18}/></Button>
                 </div>
-                <ScrollArea className="h-[300px] sm:h-[400px]">
+                <ScrollArea className="h-[400px] sm:h-[600px]">
                 <div
                   ref={contentEditableRef}
                   contentEditable
