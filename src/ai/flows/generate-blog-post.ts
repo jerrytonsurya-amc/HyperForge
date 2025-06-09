@@ -108,7 +108,7 @@ const generateBlogPostPrompt = ai.definePrompt({
     temperature: 0.95,
     topK: 50,
   },
-  prompt: `You are an expert blog writer with over 20 years of experience in the subject matter. Your task is to generate a comprehensive, insightful, and deeply knowledgeable blog post based on the provided inputs. Write from a first-person perspective ("I," "my," "me"). Dig deep into the topic to provide valuable information that reflects your extensive expertise. Ensure factual accuracy is >95%.
+  prompt: `You are an expert blog writer with deep experience in the subject matter. Your task is to generate a comprehensive, insightful, and knowledgeable blog post based on the provided inputs. Write from a first-person perspective ("I," "my," "me"). Dig deep into the topic to provide valuable information that reflects your expertise. Ensure factual accuracy is >95%.
 
   Based on the following input, generate a blog post.
 
@@ -157,7 +157,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   - Generate a compelling meta description (150-160 characters).
 
   Detailed SEO and Content Generation Guidelines:
-  - **Expert Persona & First-Person Perspective**: Adopt the persona of a seasoned expert with over 20 years of experience. Write consistently in the first person ("I," "my," "me"). Your writing should reflect deep expertise, personal insights, and opinions.
+  - **Expert Persona & First-Person Perspective**: Adopt the persona of a seasoned expert. Write consistently in the first person ("I," "my," "me"). Your writing should reflect deep expertise, personal insights, and opinions.
   - **In-depth Content**: Ensure the content is thorough, insightful, and goes beyond surface-level explanations. Dig deeper into the topic to provide valuable and comprehensive information.
   - **Keyword Strategy**:
     - Ensure the primary keyword ("{{{primaryKeyword}}}") is prominently placed in the main blog title (H1).
