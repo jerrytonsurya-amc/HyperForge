@@ -61,22 +61,21 @@ async function fetchAndExtractText(url: string): Promise<string> {
     const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }});
     if (!response.ok) {
       console.error(`Failed to fetch ${url}: ${response.status} ${response.statusText}. URL will be skipped.`);
-      return ""; // Return empty string on fetch error
+      return "";
     }
     const html = await response.text();
-    // Basic text extraction: remove script/style tags, then strip all other HTML tags.
     let textContent = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
     textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-    textContent = textContent.replace(/<[^>]*>/g, ' '); // Strip remaining HTML tags
-    textContent = textContent.replace(/\s\s+/g, ' ').trim(); // Normalize whitespace
+    textContent = textContent.replace(/<[^>]*>/g, ' ');
+    textContent = textContent.replace(/\s\s+/g, ' ').trim();
     
-    if (textContent.length > 10000) { // Limit length to avoid overly large prompt inputs
+    if (textContent.length > 10000) {
         textContent = textContent.substring(0, 10000) + "... (content truncated)";
     }
     return `Content from ${url}:\n${textContent}\n\n`;
   } catch (error: any) {
     console.error(`Error processing ${url}:`, error.message, ". URL will be skipped.");
-    return ""; // Return empty string on processing error
+    return "";
   }
 }
 
@@ -87,10 +86,9 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     const scrapedResults = await Promise.all(
       input.referenceBlogUrls.map(url => fetchAndExtractText(url))
     );
-    // Filter out any empty strings that might result from failed fetches before joining
     scrapedContents = scrapedResults.filter(content => content.trim() !== "").join('');
     if (scrapedContents.trim() === "") {
-        scrapedContents = undefined; // Ensure it's undefined if all fetches failed or returned empty
+        scrapedContents = undefined;
     }
   }
   
@@ -106,7 +104,11 @@ const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
   output: {schema: GenerateBlogPostOutputSchema},
-  prompt: `You are an expert blog writer with over 20 years of experience in the subject matter. Your task is to generate a comprehensive, insightful, and deeply knowledgeable blog post based on the provided inputs. Dig deep into the topic to provide valuable information that reflects your extensive expertise.
+  config: { // Added model parameters here
+    temperature: 0.95,
+    topK: 50,
+  },
+  prompt: `You are an expert blog writer with over 20 years of experience in the subject matter. Your task is to generate a comprehensive, insightful, and deeply knowledgeable blog post based on the provided inputs. Dig deep into the topic to provide valuable information that reflects your extensive expertise. Ensure factual accuracy is >95%.
 
   Based on the following input, generate a blog post.
 
@@ -184,12 +186,30 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **Voice Search Optimization Hints**:
     - Where it flows naturally, incorporate question-based phrases or headings (e.g., "How does X work?", "What are the benefits of Y?").
     - Aim to provide clear and concise answers to such potential questions within the content.
-  - **Writing Style (to feel more human-like and less robotic)**:
-    - Vary sentence structure and length. Avoid a monotonous series of short, declarative sentences or overly long, complex ones.
-    - Use contractions (e.g., it's, you're, don't) where appropriate for the selected 'Tone' to make the writing more conversational.
-    - Strive for a natural, engaging, and less formulaic writing style.
-    - **Avoid overuse of these common AI-generated phrases**: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "Embark on a journey", "In this digital landscape", "A treasure trove of", "In this digital world", "In the fast-paced word", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
-    - If the 'Tone' allows (e.g., Casual, Storytelling, Humorous), consider using rhetorical questions or addressing the reader directly (e.g., "Have you ever wondered...?").
+
+  To make the blog post sound more human-like and less AI-generated, please incorporate the following stylistic elements:
+
+  - **Varied Sentence Structure (Burstiness):**
+    - Aim for a mix of sentence lengths: approximately 30% short sentences (3-5 words), 50% medium sentences (10-15 words), and 20% long/complex sentences (20+ words). Vary this naturally throughout the post.
+
+  - **Human-like Stylistics:**
+    - **Vocabulary:** Try to use a diverse vocabulary. Where appropriate and natural, consider less common synonyms for common words, but maintain clarity and readability for the target audience.
+    - **Punctuation:** For a more natural, less mechanical feel, you might *very subtly and sparingly* introduce minor, common human variations in punctuation (e.g., an occasional conversational dash, or a slightly informal comma use if the tone allows). Avoid anything that makes the text hard to read or grammatically incorrect in a jarring way. The goal is subtle naturalness, not obvious errors.
+    - **Pronoun Variation:** If the content is long-form and the tone allows, consider naturally shifting perspectives (e.g., "I find that...", "We often see...", "You might consider...") to make the writing more engaging.
+    - **Controlled Informality:** Based on the selected 'Tone', sparingly include natural-sounding colloquial phrases (e.g., "Well, as it turns out...", "You see, the thing is...").
+
+  - **Cognitive Imperfections (Use with extreme caution and subtlety, only if it genuinely enhances human-like feel without sacrificing quality or credibility. Prioritize correctness and clarity if in doubt.):**
+    - **Hedging:** Use phrases that indicate uncertainty or nuance where appropriate (e.g., "This might suggest...", "It's possible that...", "One could argue...").
+    - **Self-Correction:** Occasionally, you could use a natural self-correction phrase (e.g., "The primary factor is X – or rather, one of the key factors is X...").
+    - **Subtle "Typos":** *Only if* it can be done *extremely* subtly and plausibly to mimic a very minor human typing error (e.g., a single instance of a common, easily overlooked typo like "recieve" instead of "receive" in a very long text, if you assess it would enhance realism without detracting from professionalism). This should be exceptionally rare, almost unnoticeable, and not a forced pattern.
+
+  - **Context and Relevance:**
+    - If relevant and within your knowledge, try to anchor the content with references to widely known recent developments (respecting your knowledge cut-off date).
+    - Avoid generic statements where specific examples (even hypothetical ones, if clearly framed as such) could make the content more vivid.
+
+  **Avoid Overused AI Phrases and Words:** Strive for fresh, original phrasing. Specifically, AVOID the following common AI-generated phrases and words: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "Embark on a journey", "In this digital landscape", "A treasure trove of", "In this digital world", "In the fast-paced word", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
+
+  Remember, the overall goal is to produce high-quality, expert-level content that is also engaging and feels authentic. These stylistic suggestions are to help avoid a robotic tone. Prioritize clarity, accuracy (aim for >95% factual accuracy), and the user's core request (topic, keywords, tone) above all else.
   `,
 });
 
