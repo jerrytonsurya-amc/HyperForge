@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { ListChecks, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { cn } from "@/lib/utils"; // Import cn from lib/utils
 
 interface RankingPotentialGaugeProps extends Partial<EstimateRankingPotentialOutput> {
   score: number | null; // Allow null for loading/error states
@@ -76,8 +77,4 @@ export function RankingPotentialGauge({
   );
 }
 
-// Helper function to apply cn conditionally, if you decide to use it.
-// For now, simple string concatenation is used for progress bar color.
-function cn(...classes: string[]) {
-  return classes.filter(Boolean).join(' ')
-}
+// Removed local cn function, as it should be imported from @/lib/utils

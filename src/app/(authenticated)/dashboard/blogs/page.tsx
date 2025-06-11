@@ -4,7 +4,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { PlusCircle, Loader2 } from "lucide-react";
+import { PlusCircle, Loader2, Send, Eye } from "lucide-react"; // Added Eye for consistency if needed
 import { BlogCardActions } from './BlogCardActions';
 import { useAuth } from '@/contexts/AuthContext';
 import { getUserBlogs, deleteBlogPost, type BlogDocument } from '@/lib/firebase/firestoreService';
@@ -50,7 +50,7 @@ export default function MyBlogsPage() {
     queryKey: ['userBlogs', user?.uid],
     queryFn: () => {
       if (!user?.uid) throw new Error("User not authenticated");
-      // getUserBlogs now fetches blogs with workspaceId === null
+      // getUserBlogs now fetches ALL blogs by the user
       return getUserBlogs(user.uid);
     },
     enabled: !!user && !authLoading,
@@ -66,6 +66,8 @@ export default function MyBlogsPage() {
       toast({ title: "Blog Deleted", description: "The blog post has been successfully deleted." });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
       queryClient.removeQueries({ queryKey: ['blogPost', blogId] });
+      // Also invalidate workspace blogs if a blog that was in a workspace is deleted
+      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] });
     },
     onError: (error: Error) => {
       toast({ title: "Delete Failed", description: error.message || "Could not delete blog post.", variant: "destructive" });
@@ -93,8 +95,9 @@ export default function MyBlogsPage() {
   
   const handleBlogSentToWorkspace = () => {
     toast({ title: "Blog Sent to Workspace", description: "The blog is now ready for review in the selected workspace."});
-    queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] }); // Refresh "My Blogs" list
-    // Future: Invalidate queries for the specific workspace's blog list if it's cached.
+    queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] }); 
+    // Invalidate workspace blogs as a new blog has been added there.
+    queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] }); 
   };
 
   if (authLoading || (blogsLoading && !blogs && !blogsError)) {
@@ -120,8 +123,8 @@ export default function MyBlogsPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-headline font-semibold">My Personal Blogs</h1>
-            <p className="text-muted-foreground">Manage your personal blog posts. Blogs sent for review will appear in the respective workspace.</p>
+            <h1 className="text-2xl font-headline font-semibold">My Blogs</h1>
+            <p className="text-muted-foreground">Manage all your blog posts. You can send personal blogs for review in a workspace.</p>
           </div>
           <Button asChild>
             <Link href="/dashboard">
@@ -133,7 +136,7 @@ export default function MyBlogsPage() {
         {!blogs || blogs.length === 0 ? (
           <Card>
             <CardContent className="p-6 text-center">
-              <p className="text-muted-foreground">You haven&apos;t saved any personal blogs yet, or all your blogs have been sent for review.</p>
+              <p className="text-muted-foreground">You haven&apos;t saved any blogs yet.</p>
               <Button variant="link" asChild className="mt-2">
                 <Link href="/dashboard">Start writing your first blog!</Link>
               </Button>
@@ -147,6 +150,7 @@ export default function MyBlogsPage() {
                   <CardTitle className="font-headline text-lg line-clamp-2">{blog.title}</CardTitle>
                   <CardDescription className="text-xs">
                     By {blog.writerName} on {formatDate(blog.createdAt)}
+                    {blog.workspaceId && <span className="block text-primary dark:text-primary/80 mt-1"> (In Workspace Review: {blog.reviewStatus || 'Draft'})</span>}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex-grow">
@@ -158,8 +162,9 @@ export default function MyBlogsPage() {
                   <BlogCardActions
                     blogId={blog.id}
                     blogTitle={blog.title}
+                    workspaceId={blog.workspaceId} 
                     onDelete={handleDeleteBlog}
-                    onSendToWorkspace={() => handleOpenSendToWorkspaceDialog(blog.id, blog.title)}
+                    onSendToWorkspace={!blog.workspaceId ? () => handleOpenSendToWorkspaceDialog(blog.id, blog.title) : undefined}
                     isDeleting={isDeletingMutation && currentDeletingBlogId === blog.id}
                   />
                 </CardFooter>

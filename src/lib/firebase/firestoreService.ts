@@ -9,8 +9,8 @@ export interface BlogData {
   metaTitle: string;
   metaDescription: string;
   writerName: string;
-  workspaceId?: string | null; // Optional: To associate blog with a workspace, can be null
-  reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null; // For review workflow, can be null
+  workspaceId?: string | null; 
+  reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null; 
   reviewerId?: string;
   reviewComments?: string;
   createdAt: Timestamp;
@@ -30,7 +30,7 @@ export interface Workspace {
 }
 
 export interface WorkspaceMember {
-  id: string; // document id from workspaceMembers collection
+  id: string; 
   workspaceId: string;
   userId: string;
   email: string;
@@ -40,7 +40,7 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvitation {
-  id: string; // Firestore document ID
+  id: string; 
   workspaceId: string;
   token: string;
   createdBy: string;
@@ -68,8 +68,8 @@ export const saveBlogPost = async (
       metaTitle,
       metaDescription,
       writerName,
-      workspaceId: null, // Explicitly null for personal blogs
-      reviewStatus: null,  // Explicitly null for personal blogs
+      workspaceId: null, 
+      reviewStatus: null,  
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -89,7 +89,6 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
       throw new Error("Blog not found or user is not the owner.");
     }
 
-    // Optional: Verify user is a member of the target workspace (good practice)
     const memberQuery = query(
       collection(db, 'workspaceMembers'),
       where('workspaceId', '==', workspaceId),
@@ -103,7 +102,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', // Initial status when sent to workspace
+      reviewStatus: 'draft', 
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -114,12 +113,12 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 };
 
 
-// Function to get all personal blog posts for a user (not in a workspace)
+// Function to get ALL blog posts for a user, regardless of workspace assignment
 export const getUserBlogs = async (userId: string): Promise<BlogDocument[]> => {
   try {
     const blogsCollection = collection(db, 'blogs');
-    // Fetch blogs where workspaceId is explicitly null
-    const q = query(blogsCollection, where('userId', '==', userId), where('workspaceId', '==', null));
+    // Fetch all blogs by userId
+    const q = query(blogsCollection, where('userId', '==', userId));
     const querySnapshot = await getDocs(q);
     const blogs: BlogDocument[] = [];
     querySnapshot.forEach((doc) => {
@@ -135,6 +134,29 @@ export const getUserBlogs = async (userId: string): Promise<BlogDocument[]> => {
     throw new Error('Could not fetch user blogs.');
   }
 };
+
+// Function to get all blogs assigned to a specific workspace
+export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocument[]> => {
+  try {
+    const blogsCollection = collection(db, 'blogs');
+    const q = query(blogsCollection, where('workspaceId', '==', workspaceId));
+    const querySnapshot = await getDocs(q);
+    const blogs: BlogDocument[] = [];
+    querySnapshot.forEach((doc) => {
+      blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
+    });
+    // Sort by updatedAt or createdAt as preferred for review queue
+    return blogs.sort((a, b) => {
+      const timeA = (a.updatedAt instanceof Timestamp ? a.updatedAt.seconds : (a.createdAt instanceof Timestamp ? a.createdAt.seconds : 0)) ?? 0;
+      const timeB = (b.updatedAt instanceof Timestamp ? b.updatedAt.seconds : (b.createdAt instanceof Timestamp ? b.createdAt.seconds : 0)) ?? 0;
+      return timeB - timeA;
+    });
+  } catch (error) {
+    console.error(`Error fetching blogs for workspace ${workspaceId}: `, error);
+    throw new Error('Could not fetch workspace blogs.');
+  }
+};
+
 
 // Function to get a single blog post by its ID
 export const getBlogById = async (blogId: string): Promise<BlogDocument | null> => {
@@ -155,7 +177,7 @@ export const getBlogById = async (blogId: string): Promise<BlogDocument | null> 
 };
 
 
-// Function to update an existing blog post (personal, before sending to workspace)
+// Function to update an existing blog post
 export const updateBlogPost = async (
   blogId: string,
   title: string,
@@ -165,8 +187,6 @@ export const updateBlogPost = async (
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
-    // Ensure this update is only for personal blogs or doesn't overwrite workspace-related fields if called directly.
-    // The assignBlogToWorkspace function specifically handles workspace updates.
     await updateDoc(blogRef, {
       title,
       contentHtml,
@@ -236,6 +256,7 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     if (workspaceIds.length === 0) {
       return [];
     }
+    
     // Fetch workspace documents individually
     const workspacePromises = workspaceIds.map(id => getDoc(doc(db, 'workspaces', id)));
     const workspaceDocSnapshots = await Promise.all(workspacePromises);
@@ -266,14 +287,14 @@ export const getWorkspaceByIdForUser = async (workspaceId: string, userId: strin
     );
     const memberSnapshot = await getDocs(memberQuery);
     if (memberSnapshot.empty) {
-      return null;
+      return null; // User is not an active member of this workspace
     }
     const workspaceRef = doc(db, 'workspaces', workspaceId);
     const workspaceSnap = await getDoc(workspaceRef);
     if (workspaceSnap.exists()) {
       return { id: workspaceSnap.id, ...workspaceSnap.data() } as Workspace;
     } else {
-      return null;
+      return null; // Workspace itself doesn't exist
     }
   } catch (error) {
     console.error(`Error fetching workspace ${workspaceId} for user ${userId}: `, error);
@@ -404,7 +425,7 @@ export const generateWorkspaceInvitationToken = async (workspaceId: string, owne
 
   const batch = writeBatch(db);
   existingPendingInvites.forEach(docSnap => {
-    batch.update(docSnap.ref, { status: 'expired' });
+    batch.update(docSnap.ref, { status: 'expired' }); // Expire old pending invites for this workspace
   });
 
   const newInviteRef = doc(collection(db, 'workspaceInvitations'));
