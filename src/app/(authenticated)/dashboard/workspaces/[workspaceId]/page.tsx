@@ -5,15 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
-import { 
-  getWorkspaceByIdForUser, 
-  generateWorkspaceInvitationToken, 
-  type Workspace, 
-  getWorkspaceMembers, 
-  type WorkspaceMember, 
+import {
+  getWorkspaceByIdForUser,
+  generateWorkspaceInvitationToken,
+  type Workspace,
+  getWorkspaceMembers,
+  type WorkspaceMember,
   removeWorkspaceMember,
-  getWorkspaceBlogs, // Import new function
-  type BlogDocument as WorkspaceBlogDocument // Use existing or specific type
+  getWorkspaceBlogs,
+  type BlogDocument as WorkspaceBlogDocument
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye } from "lucide-react";
@@ -32,10 +32,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Timestamp } from "firebase/firestore"; // Import Timestamp
+import { Timestamp } from "firebase/firestore";
+import { Badge } from "@/components/ui/badge";
 
 
-// Helper functions (can be moved to a utils file if used elsewhere)
+// Helper functions
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
   if (typeof window === 'undefined' || !html) return "No content preview available.";
   try {
@@ -54,6 +55,16 @@ const formatWorkspaceBlogDate = (timestamp: Timestamp | Date | undefined): strin
   const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
   return date.toLocaleDateString();
 };
+
+const getStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus']) => {
+    switch (status) {
+      case 'approved': return 'default'; // Or a success-like color
+      case 'rejected': return 'destructive';
+      case 'inReview': return 'secondary'; // Or a warning-like color
+      case 'draft': return 'outline';
+      default: return 'outline';
+    }
+  };
 
 
 export default function WorkspaceDetailPage() {
@@ -87,14 +98,13 @@ export default function WorkspaceDetailPage() {
     enabled: !!workspaceId && !!user,
   });
 
-  // Fetch shared blogs for this workspace
   const { data: sharedBlogs, isLoading: sharedBlogsLoading, error: sharedBlogsError } = useQuery<WorkspaceBlogDocument[], Error>({
     queryKey: ['workspaceBlogs', workspaceId],
     queryFn: () => {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceBlogs(workspaceId);
     },
-    enabled: !!workspaceId && !!user, 
+    enabled: !!workspaceId && !!user,
   });
 
 
@@ -124,7 +134,7 @@ export default function WorkspaceDetailPage() {
     onSuccess: (_, memberDocId) => {
       toast({ title: "Member Removed", description: "The member has been removed from the workspace." });
       queryClient.invalidateQueries({ queryKey: ['workspaceMembers', workspaceId] });
-      setMemberToRemove(null); 
+      setMemberToRemove(null);
     },
     onError: (error: Error) => {
       toast({ title: "Removal Failed", description: error.message, variant: "destructive" });
@@ -209,7 +219,7 @@ export default function WorkspaceDetailPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <CardTitle className="font-headline text-2xl">{workspace.name}</CardTitle>
               {isOwner && (
-                <Button variant="outline" size="sm" disabled> 
+                <Button variant="outline" size="sm" disabled>
                   <Settings className="mr-2 h-4 w-4" />
                   Workspace Settings
                 </Button>
@@ -218,8 +228,7 @@ export default function WorkspaceDetailPage() {
             <CardDescription>Manage members, shared blogs, and review workflows for this workspace.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-8">
-            
-            {/* --- Members Section --- */}
+
             <section>
               <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
                 <Users className="h-5 w-5 text-primary" /> Members
@@ -257,7 +266,6 @@ export default function WorkspaceDetailPage() {
               )}
             </section>
 
-            {/* --- Invite Collaborators Section --- */}
             {isOwner && (
               <section>
                 <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
@@ -298,14 +306,13 @@ export default function WorkspaceDetailPage() {
               </section>
             )}
 
-            {/* --- Shared Blogs Section --- */}
             <section>
               <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
                 <FileText className="h-5 w-5 text-primary" /> Shared Blogs for Review
               </h2>
               {sharedBlogsLoading && <div className="flex justify-center py-4"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
               {sharedBlogsError && <Alert variant="destructive"><AlertTitle>Error Loading Blogs</AlertTitle><AlertDescription>{sharedBlogsError.message}</AlertDescription></Alert>}
-              
+
               {!sharedBlogsLoading && !sharedBlogsError && (!sharedBlogs || sharedBlogs.length === 0) && (
                 <Card className="bg-muted/30">
                   <CardContent className="p-6 text-center">
@@ -315,15 +322,20 @@ export default function WorkspaceDetailPage() {
               )}
 
               {sharedBlogs && sharedBlogs.length > 0 && (
-                <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-2"> {/* Changed to 1 or 2 cols for better display */}
+                <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-2">
                   {sharedBlogs.map((blog) => (
                     <Card key={blog.id} className="shadow-md flex flex-col">
                       <CardHeader>
                         <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
-                        <CardDescription className="text-xs">
-                          By: {blog.writerName} | Status: <span className="font-semibold">{blog.reviewStatus || 'Draft'}</span>
+                        <CardDescription className="text-xs space-y-0.5">
+                          <span>By: {blog.writerName}</span>
                           <br />
-                          Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}
+                          <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span>
+                           {blog.reviewStatus && (
+                             <Badge variant={getStatusBadgeVariant(blog.reviewStatus)} className="ml-2 capitalize text-xs px-1.5 py-0.5">
+                               {blog.reviewStatus.replace('inReview', 'In Review')}
+                             </Badge>
+                           )}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="flex-grow">
@@ -333,16 +345,10 @@ export default function WorkspaceDetailPage() {
                       </CardContent>
                       <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
                         <Button variant="outline" size="sm" asChild>
-                          {/* This link should eventually go to a dedicated review page for this blog */}
-                          <Link href={`/dashboard/blogs/${blog.id}?workspaceView=true`}> 
+                          <Link href={`/dashboard/blogs/${blog.id}?workspaceView=true&workspaceId=${workspaceId}`}>
                             <Eye className="mr-2 h-4 w-4" /> View / Review
                           </Link>
                         </Button>
-                        {/* 
-                          Future actions for workspace blogs:
-                          - If user is owner/editor and status is 'draft': Button "Request Review" (changes status to 'inReview')
-                          - If user is reviewer and status is 'inReview': Buttons "Approve", "Reject", "Add Comment"
-                        */}
                       </CardFooter>
                     </Card>
                   ))}

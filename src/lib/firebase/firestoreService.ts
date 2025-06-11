@@ -9,10 +9,10 @@ export interface BlogData {
   metaTitle: string;
   metaDescription: string;
   writerName: string;
-  workspaceId?: string | null; 
-  reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null; 
-  reviewerId?: string;
-  reviewComments?: string;
+  workspaceId?: string | null;
+  reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
+  reviewerId?: string | null; // UID of the user who last changed the status
+  reviewComments?: string | null; // For future use
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -22,7 +22,7 @@ export interface BlogDocument extends BlogData {
 }
 
 export interface Workspace {
-  id: string;
+  id:string;
   name: string;
   ownerId: string;
   createdAt: Timestamp;
@@ -30,7 +30,7 @@ export interface Workspace {
 }
 
 export interface WorkspaceMember {
-  id: string; 
+  id: string;
   workspaceId: string;
   userId: string;
   email: string;
@@ -40,7 +40,7 @@ export interface WorkspaceMember {
 }
 
 export interface WorkspaceInvitation {
-  id: string; 
+  id: string;
   workspaceId: string;
   token: string;
   createdBy: string;
@@ -68,8 +68,10 @@ export const saveBlogPost = async (
       metaTitle,
       metaDescription,
       writerName,
-      workspaceId: null, 
-      reviewStatus: null,  
+      workspaceId: null,
+      reviewStatus: 'draft', // Personal blogs start as 'draft'
+      reviewerId: null,
+      reviewComments: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -102,7 +104,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', 
+      reviewStatus: 'draft', // Status when sent to workspace
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -113,11 +115,10 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 };
 
 
-// Function to get ALL blog posts for a user, regardless of workspace assignment
+// Function to get ALL blog posts for a user
 export const getUserBlogs = async (userId: string): Promise<BlogDocument[]> => {
   try {
     const blogsCollection = collection(db, 'blogs');
-    // Fetch all blogs by userId
     const q = query(blogsCollection, where('userId', '==', userId));
     const querySnapshot = await getDocs(q);
     const blogs: BlogDocument[] = [];
@@ -145,7 +146,6 @@ export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocume
     querySnapshot.forEach((doc) => {
       blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
     });
-    // Sort by updatedAt or createdAt as preferred for review queue
     return blogs.sort((a, b) => {
       const timeA = (a.updatedAt instanceof Timestamp ? a.updatedAt.seconds : (a.createdAt instanceof Timestamp ? a.createdAt.seconds : 0)) ?? 0;
       const timeB = (b.updatedAt instanceof Timestamp ? b.updatedAt.seconds : (b.createdAt instanceof Timestamp ? b.createdAt.seconds : 0)) ?? 0;
@@ -177,8 +177,8 @@ export const getBlogById = async (blogId: string): Promise<BlogDocument | null> 
 };
 
 
-// Function to update an existing blog post
-export const updateBlogPost = async (
+// Function to update an existing blog post's content
+export const updateBlogPostContent = async (
   blogId: string,
   title: string,
   contentHtml: string,
@@ -195,10 +195,37 @@ export const updateBlogPost = async (
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    console.error('Error updating blog post: ', error);
-    throw new Error('Could not update blog post.');
+    console.error('Error updating blog post content: ', error);
+    throw new Error('Could not update blog post content.');
   }
 };
+
+// Function to update a blog's review status
+export const updateBlogReviewStatus = async (
+  blogId: string,
+  newStatus: BlogDocument['reviewStatus'],
+  reviewerId: string, // UID of the user performing the review action
+  workspaceId: string // To ensure context and for potential rule validation
+): Promise<void> => {
+  try {
+    const blogRef = doc(db, 'blogs', blogId);
+    // Optional: Fetch the blog to ensure it belongs to the workspaceId before updating, though rules should cover this.
+    // const blogSnap = await getDoc(blogRef);
+    // if (!blogSnap.exists() || blogSnap.data()?.workspaceId !== workspaceId) {
+    //   throw new Error("Blog does not belong to the specified workspace or does not exist.");
+    // }
+
+    await updateDoc(blogRef, {
+      reviewStatus: newStatus,
+      reviewerId: reviewerId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error(`Error updating review status for blog ${blogId} to ${newStatus}: `, error);
+    throw new Error('Could not update blog review status.');
+  }
+};
+
 
 // Function to delete a blog post
 export const deleteBlogPost = async (blogId: string): Promise<void> => {
@@ -256,15 +283,14 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     if (workspaceIds.length === 0) {
       return [];
     }
-    
-    // Fetch workspace documents individually
+
     const workspacePromises = workspaceIds.map(id => getDoc(doc(db, 'workspaces', id)));
     const workspaceDocSnapshots = await Promise.all(workspacePromises);
 
     const workspaces: Workspace[] = workspaceDocSnapshots
       .filter(snapshot => snapshot.exists())
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() } as Workspace));
-    
+
     return workspaces.sort((a,b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0) );
   } catch (error) {
     console.error('Error fetching user workspaces: ', error);
