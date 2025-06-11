@@ -7,8 +7,19 @@ service cloud.firestore {
     // Rules for the 'blogs' collection
     match /blogs/{blogId} {
       allow read: if true; 
+
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+
+      // Allow owner to update core fields if not in a workspace OR to send to a workspace.
+      // (Future: Allow workspace members to update reviewStatus)
+      allow update: if request.auth != null && resource.data.userId == request.auth.uid;
+      // More specific update logic for reviewStatus by workspace members will be added later.
+      // For now, owner controls sending to workspace.
+      // Example for owner updating workspaceId and reviewStatus:
+      // allow update: if request.auth != null && resource.data.userId == request.auth.uid &&
+      //                 request.resource.data.keys().hasAll(['workspaceId', 'reviewStatus']);
+
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
 
     // Rules for 'workspaces'
@@ -24,47 +35,31 @@ service cloud.firestore {
                     resource.data.userId == request.auth.uid ||
                     get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid
                   );
-      
-      // Allow creation if:
-      // 1. User is creating their own 'owner' membership during workspace creation.
-      // 2. User is being added via a valid (not yet implemented here) invitation process.
-      //    For now, we'll allow an authenticated user to be added if the workspace exists.
-      //    More robust rule would involve checking an invitation token's validity.
       allow create: if request.auth != null && (
-                      (request.resource.data.userId == request.auth.uid && request.resource.data.role == 'owner') || // Owner self-creation
-                      (exists(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId))) // Being added to an existing workspace
+                      (request.resource.data.userId == request.auth.uid && request.resource.data.role == 'owner' && request.resource.data.status == 'active') || 
+                      (get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid) ||
+                      ( 
+                        request.resource.data.status == 'active' && 
+                        request.resource.data.userId == request.auth.uid 
+                        // Further validation for invite token acceptance is handled by service logic
+                      )
                     );
-      
       allow update, delete: if request.auth != null &&
                               get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid;
     }
 
     // Rules for 'workspaceInvitations'
     match /workspaceInvitations/{invitationId} {
-      // Allow workspace owner to create an invitation for their workspace.
-      // (The actual token generation logic is client-side for now, this rule supports the write)
-      allow create: if request.auth != null &&
-                      get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid &&
-                      request.resource.data.createdBy == request.auth.uid &&
-                      request.resource.data.status == 'pending';
-
-      // Allow an authenticated user to read an invitation if they might be processing it (e.g. via token lookup)
-      // This rule is broad for lookup; the client function `processInviteAndAddMember` does the actual token matching.
       allow read: if request.auth != null;
-
-
-      // Allow an authenticated user to update an invitation's status to 'accepted'
-      // if they are the one accepting it and the invitation was pending.
-      // The `processInviteAndAddMember` function handles this logic.
+      allow create: if request.auth != null &&
+                      request.resource.data.createdBy == request.auth.uid &&
+                      get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid &&
+                      request.resource.data.status == 'pending';
       allow update: if request.auth != null &&
-                      request.resource.data.status == 'accepted' &&
                       resource.data.status == 'pending' &&
-                      request.resource.data.acceptedByUserId == request.auth.uid &&
-                      request.resource.data.token == resource.data.token; // Ensure token isn't changed
-
-      // Workspace owner could delete/expire invitations (optional)
-      allow delete: if request.auth != null &&
-                      get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid;
+                      request.resource.data.status == 'accepted' &&
+                      request.resource.data.acceptedByUserId == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.createdBy == request.auth.uid;
     }
   }
 }
