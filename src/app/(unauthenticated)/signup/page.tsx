@@ -63,7 +63,7 @@ export default function SignupPage() {
       // You can set displayName here if you add a name field to the form
       // await updateProfile(userCredential.user, { displayName: "New User" }); 
       toast({ title: "Signup Successful", description: "Your account has been created." });
-      router.push("/dashboard");
+      router.push("/dashboard"); // Redirect after successful signup
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -89,6 +89,8 @@ export default function SignupPage() {
     }
   };
 
+  // Display loading spinner while AuthContext is resolving authentication state.
+  // AuthContext will handle redirection if user is already logged in.
   if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -96,17 +98,10 @@ export default function SignupPage() {
       </div>
     );
   }
-
-  if (user) {
-     router.replace('/dashboard');
-     return (
-        <div className="flex h-screen items-center justify-center">
-          <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          <p className="ml-2">Redirecting to dashboard...</p>
-        </div>
-     );
-  }
-
+  
+  // If user is resolved by AuthContext and they are logged in,
+  // AuthContext should have already redirected them.
+  // If user is null (and authLoading is false), show the signup form.
   return (
     <Card className="shadow-2xl">
       <CardHeader>

@@ -50,7 +50,7 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
       toast({ title: "Login Successful", description: "Welcome back!" });
-      router.push("/dashboard");
+      router.push("/dashboard"); // Redirect after successful login
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -75,6 +75,8 @@ export default function LoginPage() {
     }
   };
   
+  // Display loading spinner while AuthContext is resolving authentication state.
+  // AuthContext will handle redirection if user is already logged in.
   if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -83,17 +85,9 @@ export default function LoginPage() {
     );
   }
 
-  if (user) {
-     router.replace('/dashboard');
-     return (
-        <div className="flex h-screen items-center justify-center">
-          <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          <p className="ml-2">Redirecting to dashboard...</p>
-        </div>
-     );
-  }
-
-
+  // If user is resolved by AuthContext and they are logged in,
+  // AuthContext should have already redirected them.
+  // If user is null (and authLoading is false), show the login form.
   return (
     <Card className="shadow-2xl">
       <CardHeader>
