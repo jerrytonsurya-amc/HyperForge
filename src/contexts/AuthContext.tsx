@@ -1,3 +1,4 @@
+
 // src/contexts/AuthContext.tsx
 "use client";
 
@@ -15,12 +16,14 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const PUBLIC_PATHS = ['/login', '/signup'];
+const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
+const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login';
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const pathname = usePathname();
-  // useRouter might be needed if there are other routing requirements from AuthContext in the future.
-  // For now, it's not directly used after removing login/signup redirections.
   const router = useRouter(); 
 
   useEffect(() => {
@@ -31,13 +34,32 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubscribe();
   }, []);
   
-  // If still loading and trying to access dashboard, show spinner.
-  // src/app/page.tsx will handle the main redirect to /dashboard.
-  // This spinner covers cases where AuthContext is still determining user state
-  // during direct navigation to a dashboard page or while the initial redirect is processing.
-  if (loading && pathname?.startsWith('/dashboard')) {
+  useEffect(() => {
+    if (!loading && pathname) {
+      const isPublicPath = PUBLIC_PATHS.includes(pathname);
+      const isRootPath = pathname === "/";
+
+      if (user) { // User is logged in
+        if (isPublicPath || isRootPath) {
+          router.replace(DEFAULT_AUTHENTICATED_REDIRECT);
+        }
+      } else { // User is not logged in
+        if (!isPublicPath && !isRootPath) { // Trying to access a protected route
+          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT);
+        }
+        // If it's a public path or root, and user is not logged in, they can stay.
+        // The root path "/" will redirect to "/dashboard" via its own useEffect,
+        // which will then trigger this context to redirect to "/login" if not authenticated.
+      }
+    }
+  }, [user, loading, pathname, router]);
+
+
+  // Show a global loader if auth state is loading and user is trying to access a non-public page,
+  // or if redirection is likely happening.
+  if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/") {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
