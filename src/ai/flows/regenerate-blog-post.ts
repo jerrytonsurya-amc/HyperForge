@@ -12,8 +12,14 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
-import { fetchUrlContentTool, type FetchUrlContentOutput, FetchUrlContentOutputSchema } from '@/ai/tools/fetch-url-content-tool';
+import { fetchUrlContentTool, type FetchUrlContentOutput } from '@/ai/tools/fetch-url-content-tool';
 
+// Local definition for FetchUrlContentOutputSchema
+const FetchUrlContentOutputSchema = z.object({
+  url: z.string().url().describe('The URL from which content was fetched.'),
+  htmlContent: z.string().optional().describe('The fetched HTML content of the page. Empty if fetching failed or if content type was not HTML.'),
+  error: z.string().optional().describe('An error message if fetching failed.'),
+});
 
 const RegenerateBlogPostInputSchema = z.object({
   blogTitle: z.string().describe('The title of the blog post.'),
@@ -281,5 +287,3 @@ const regenerateBlogPostFlow = ai.defineFlow(
     return { ...revisedResponse.output, referenceFetchResults };
   }
 );
-
-    

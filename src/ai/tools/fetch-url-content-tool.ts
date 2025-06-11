@@ -16,7 +16,7 @@ const FetchUrlContentInputSchema = z.object({
 });
 export type FetchUrlContentInput = z.infer<typeof FetchUrlContentInputSchema>;
 
-export const FetchUrlContentOutputSchema = z.object({
+const FetchUrlContentOutputSchema = z.object({
   url: z.string().url().describe('The URL from which content was fetched.'),
   htmlContent: z.string().optional().describe('The fetched HTML content of the page. Empty if fetching failed or if content type was not HTML.'),
   error: z.string().optional().describe('An error message if fetching failed.'),
