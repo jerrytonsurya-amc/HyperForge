@@ -95,7 +95,7 @@ export default function BlogPostEditor() {
   const [generatedContent, setGeneratedContent] = useState(''); 
   const [generatedMetaTitle, setGeneratedMetaTitle] = useState('');
   const [generatedMetaDescription, setGeneratedMetaDescription] = useState('');
-  const [referenceFetchResults, setReferenceFetchResults] = useState<GenerateBlogPostOutput['referenceFetchResults']>([]);
+  const [referenceFetchResults, setReferenceFetchResults] = useState<RegenerateBlogPostOutput['referenceFetchResults']>([]);
   const [editorWordCount, setEditorWordCount] = useState(0);
 
 
@@ -353,10 +353,10 @@ export default function BlogPostEditor() {
     }
 
     setIsEstimatingRanking(true);
-    setRankingPotential(prev => prev ? {...prev, justification: "Estimating..."} : { score: 0, justification: 'Estimating...', positivePoints: [], areasForImprovement: [], potentialScore: 0 });
+    setRankingPotential(prev => prev ? {...prev, justification: "Estimating..."} : { score: 0, justification: 'Estimating...', positivePoints: [], areasForImprovement: [] });
     try {
       const rankingInput: EstimateRankingPotentialInput = {
-        blogHtml: content, // Changed from blogHtmlContent
+        blogHtml: content,
         primaryKeyword: primaryKeyword,
         metaTitle: metaTitle || title, 
         metaDescription: metaDesc || `A blog post about ${title}.`,
@@ -364,15 +364,15 @@ export default function BlogPostEditor() {
       };
       const rankingResult = await estimateRankingPotential(rankingInput);
       setRankingPotential(rankingResult);
-      if (rankingResult.score !== null) { // Changed from potentialScore
+      if (rankingResult.score !== null) {
         toast({
-          title: `On-Page SEO Potential: ${rankingResult.score}%`, // Changed from potentialScore
+          title: `On-Page SEO Potential: ${rankingResult.score}%`,
           description: rankingResult.justification,
           duration: 8000,
         });
       }
     } catch (e: any) {
-      setRankingPotential({ score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."], potentialScore: 0 });
+      setRankingPotential({ score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."] });
       toast({ title: 'Ranking Estimation Failed', description: e.message, variant: 'destructive' });
     } finally {
       setIsEstimatingRanking(false);
@@ -389,26 +389,32 @@ export default function BlogPostEditor() {
 
     if (editorRef.current) editorRef.current.innerHTML = '';
     try {
+      const referenceUrlsInput = [values.referenceUrl1, values.referenceUrl2, values.referenceUrl3];
+      const validReferenceUrls = referenceUrlsInput.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
+      
       const inputForAI: GenerateBlogPostInput = {
         ...values,
-        knowledgeBase: knowledgeFileContent ?? undefined, // Changed from knowledgeBaseFileContent
-        brandGuidelines: brandGuidelinesFileContent ?? undefined, // Changed from brandGuidelinesFileContent
-        referenceBlogUrls: [values.referenceUrl1, values.referenceUrl2, values.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
+        knowledgeBase: knowledgeFileContent ?? undefined,
+        brandGuidelines: brandGuidelinesFileContent ?? undefined,
+        referenceBlogUrls: validReferenceUrls,
       };
       const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
-      setGeneratedContent(result.blogPostContent);  // Changed from blogPost
+      setGeneratedContent(result.blogPostContent);
       setGeneratedMetaTitle(result.metaTitle);
       setGeneratedMetaDescription(result.metaDescription);
-      // Assuming referenceFetchResults is part of GenerateBlogPostOutput as per the type, if not, adjust
-      // setReferenceFetchResults(result.referenceFetchResults || []); 
+      
+      if (result.referenceFetchResults) {
+        setReferenceFetchResults(result.referenceFetchResults);
+        result.referenceFetchResults.forEach(fetchAttempt => {
+          if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
+          else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url} for structural analysis.`, duration: 5000 });
+        });
+      }
 
-      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent; // Changed from blogPost
+
+      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
       
-      // result.referenceFetchResults?.forEach(fetchAttempt => { // This depends on how referenceFetchResults is structured now
-      //   if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
-      //   else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url} for structural analysis.`, duration: 5000 });
-      // });
       await runPostGenerationAnalyses(result.blogPostContent, values.blogTitle, values.primaryKeyword, result.metaTitle, result.metaDescription, values.targetWordCount);
     } catch (error: any) {
       toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
@@ -429,31 +435,36 @@ export default function BlogPostEditor() {
 
     setIsRegenerating(true);
     resetScoresAndHighlights();
-    // setReferenceFetchResults([]); // This depends on how referenceFetchResults is structured now
+    setReferenceFetchResults([]);
     try {
+      const referenceUrlsInputRegen = [currentValues.referenceUrl1, currentValues.referenceUrl2, currentValues.referenceUrl3];
+      const validReferenceUrlsRegen = referenceUrlsInputRegen.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
+
       const inputForAI: RegenerateBlogPostInput = {
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
         secondaryKeyword: currentValues.secondaryKeyword,
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
-        referenceBlogUrls: [currentValues.referenceUrl1, currentValues.referenceUrl2, currentValues.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
-        knowledgeBase: knowledgeFileContent ?? undefined, 
-        brandGuidelines: brandGuidelinesFileContent ?? undefined,
+        referenceUrl1: validReferenceUrlsRegen[0], // Pass individual URLs if schema expects them
+        referenceUrl2: validReferenceUrlsRegen[1],
+        referenceUrl3: validReferenceUrlsRegen[2],
+        knowledgeBaseFileContent: knowledgeFileContent ?? undefined, 
+        brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
       };
       const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
-      setGeneratedContent(result.blogPostContent); // Changed from blogPost
+      setGeneratedContent(result.blogPost);
       setGeneratedMetaTitle(result.metaTitle);
       setGeneratedMetaDescription(result.metaDescription);
-      // setReferenceFetchResults(result.referenceFetchResults || []); // This depends on how referenceFetchResults is structured now
-      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent; // Changed from blogPost
+      setReferenceFetchResults(result.referenceFetchResults || []);
+      if (editorRef.current) editorRef.current.innerHTML = result.blogPost;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
 
-      // result.referenceFetchResults?.forEach(fetchAttempt => { // This depends on how referenceFetchResults is structured now
-      //   if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
-      //   else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url}.`, duration: 5000 });
-      // });
-      await runPostGenerationAnalyses(result.blogPostContent, currentValues.blogTitle, currentValues.primaryKeyword, result.metaTitle, result.metaDescription, Number(currentValues.targetWordCount));
+      result.referenceFetchResults?.forEach(fetchAttempt => {
+        if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
+        else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url}.`, duration: 5000 });
+      });
+      await runPostGenerationAnalyses(result.blogPost, currentValues.blogTitle, currentValues.primaryKeyword, result.metaTitle, result.metaDescription, Number(currentValues.targetWordCount));
     } catch (error: any) {
       toast({ title: 'Regeneration Failed', description: error.message || 'Could not regenerate blog post.', variant: 'destructive' });
     } finally {
@@ -552,15 +563,15 @@ export default function BlogPostEditor() {
     removeHighlights(); 
     const currentEditorText = contentToCheck || editorRef.current?.innerText;
     if (!currentEditorText || !currentEditorText.trim()) {
-      setAiContentAnalysis({ score: 0, justification: "N/A", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
+      setAiContentAnalysis({ score: 0, justification: "N/A", flaggedSegments: [] });
       return;
     }
     setIsCheckingAIScore(true);
-    setAiContentAnalysis({ score: 0, justification: "Checking...", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
+    setAiContentAnalysis({ score: 0, justification: "Checking...", flaggedSegments: [] });
     try {
-      const result = await analyzeContentAuthenticity({ content: currentEditorText }); // Changed textContent to content
+      const result = await analyzeContentAuthenticity({ content: currentEditorText });
       setAiContentAnalysis(result);
-      let toastMessage = `AI Content Score: ${result.score}% (Estimated). ${result.justification}`; // Changed aiLikelihoodScore to score
+      let toastMessage = `AI Content Score: ${result.score}% (Estimated). ${result.justification}`;
       if (result.flaggedSegments && result.flaggedSegments.length > 0) {
         highlightFlaggedSegments(result.flaggedSegments);
         toastMessage += " Problematic segments highlighted with suggestions on hover.";
@@ -568,12 +579,12 @@ export default function BlogPostEditor() {
         toastMessage += " No specific problematic segments were automatically highlighted by the AI for this score."
       }
       toast({
-        title: `AI Score: ${result.score}%`, // Changed aiLikelihoodScore to score
+        title: `AI Score: ${result.score}%`,
         description: toastMessage,
         duration: 10000, 
       });
     } catch (error: any) {
-      setAiContentAnalysis({ score: 0, justification: "Error", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
+      setAiContentAnalysis({ score: 0, justification: "Error", flaggedSegments: [] });
       toast({ title: 'AI Score Check Failed', description: error.message || 'Could not analyze content authenticity.', variant: 'destructive' });
     } finally {
       setIsCheckingAIScore(false);
@@ -611,25 +622,30 @@ export default function BlogPostEditor() {
     let currentMetaDescription = generatedMetaDescription;
 
     try {
+        const referenceUrlsInputHumanize = [currentFormValues.referenceUrl1, currentFormValues.referenceUrl2, currentFormValues.referenceUrl3];
+        const validReferenceUrlsHumanize = referenceUrlsInputHumanize.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
+
         const regenInput: RegenerateBlogPostInput = {
             blogTitle: currentFormValues.blogTitle,
             primaryKeyword: currentFormValues.primaryKeyword,
             secondaryKeyword: currentFormValues.secondaryKeyword,
             tone: currentFormValues.tone,
             targetWordCount: Number(currentFormValues.targetWordCount),
-            referenceBlogUrls: [currentFormValues.referenceUrl1, currentFormValues.referenceUrl2, currentFormValues.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
-            knowledgeBase: knowledgeFileContent ?? undefined,
-            brandGuidelines: brandGuidelinesFileContent ?? undefined,
+            referenceUrl1: validReferenceUrlsHumanize[0], 
+            referenceUrl2: validReferenceUrlsHumanize[1],
+            referenceUrl3: validReferenceUrlsHumanize[2],
+            knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
+            brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
         };
         const regenResult = await regenerateBlogPost(regenInput);
-        contentForIteration = regenResult.blogPostContent; // Changed from blogPost
+        contentForIteration = regenResult.blogPost;
         currentMetaTitle = regenResult.metaTitle;
         currentMetaDescription = regenResult.metaDescription;
 
         setGeneratedContent(contentForIteration);
         setGeneratedMetaTitle(currentMetaTitle);
         setGeneratedMetaDescription(currentMetaDescription);
-        // setReferenceFetchResults(regenResult.referenceFetchResults || []); // Depends on regenResult structure
+        setReferenceFetchResults(regenResult.referenceFetchResults || []);
         if (editorRef.current) editorRef.current.innerHTML = contentForIteration;
         toast({ title: 'Humanize Stage 1/2 Complete!', description: 'Base content regenerated. Now starting iterative refinement.' });
     } catch (error: any) {
@@ -662,11 +678,11 @@ export default function BlogPostEditor() {
             if (!plainTextForScore.trim()) {
                 lastAchievedAIScore = 100; 
                 toast({ title: `Humanize Attempt ${attempt} Result`, description: "Content became empty, stopping refinement." });
-                setAiContentAnalysis({score: lastAchievedAIScore, justification: "Content became empty during humanization.", flaggedSegments: []}); // Changed aiLikelihoodScore to score
+                setAiContentAnalysis({score: lastAchievedAIScore, justification: "Content became empty during humanization.", flaggedSegments: []});
                 break;
             }
-            const scoreResult = await analyzeContentAuthenticity({ content: plainTextForScore }); // Changed textContent to content
-            lastAchievedAIScore = scoreResult.score; // Changed aiLikelihoodScore to score
+            const scoreResult = await analyzeContentAuthenticity({ content: plainTextForScore });
+            lastAchievedAIScore = scoreResult.score;
             setAiContentAnalysis(scoreResult); 
             
             let toastMessage = `Refinement Attempt ${attempt} - AI Score: ${lastAchievedAIScore}%. ${scoreResult.justification}`;
@@ -977,7 +993,7 @@ export default function BlogPostEditor() {
           <div className="mt-6">
             {(rankingPotential || isEstimatingRanking) ? (
                 <RankingPotentialGauge
-                    score={rankingPotential?.score ?? (isEstimatingRanking ? null : 0) } // Changed from potentialScore
+                    score={rankingPotential?.score ?? (isEstimatingRanking ? null : 0) }
                     justification={rankingPotential?.justification}
                     positivePoints={rankingPotential?.positivePoints}
                     areasForImprovement={rankingPotential?.areasForImprovement}
@@ -1121,5 +1137,3 @@ export default function BlogPostEditor() {
     </div>
   );
 }
-
-    
