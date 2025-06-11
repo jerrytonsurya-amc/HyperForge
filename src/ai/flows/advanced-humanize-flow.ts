@@ -11,7 +11,7 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
-export const AdvancedHumanizeTextInputSchema = z.object({
+const AdvancedHumanizeTextInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to humanize.'),
   blogTitle: z.string().describe('The title of the blog post.'),
   primaryKeyword: z.string().describe('The primary keyword for SEO.'),
@@ -33,7 +33,7 @@ export const AdvancedHumanizeTextInputSchema = z.object({
 });
 export type AdvancedHumanizeTextInput = z.infer<typeof AdvancedHumanizeTextInputSchema>;
 
-export const AdvancedHumanizeTextOutputSchema = z.object({
+const AdvancedHumanizeTextOutputSchema = z.object({
   humanizedHtmlContent: z.string().describe('The humanized HTML content.'),
 });
 export type AdvancedHumanizeTextOutput = z.infer<typeof AdvancedHumanizeTextOutputSchema>;
