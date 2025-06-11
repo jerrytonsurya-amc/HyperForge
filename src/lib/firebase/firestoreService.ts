@@ -1,6 +1,6 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, documentId } from 'firebase/firestore';
 
 export interface BlogData {
   userId: string;
@@ -203,7 +203,6 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     const workspacesCollection = collection(db, 'workspaces');
     // Fetch workspace documents where the document ID is in the workspaceIds list
     // This requires using FieldPath.documentId()
-    const { documentId } = require('firebase/firestore'); // Ensure this import is available
     const workspaceQuery = query(workspacesCollection, where(documentId(), 'in', workspaceIds));
     
     const workspaceSnapshots = await getDocs(workspaceQuery);
