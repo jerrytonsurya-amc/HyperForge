@@ -23,33 +23,33 @@ body {
     --border: 220 15% 88%;
     --input: 220 15% 88%;
 
-    --primary: 270 33% 39%; /* Deep Indigo #4F3674 */
-    --primary-foreground: 270 33% 98%; /* Light color for text on primary */
+    --primary: 291 35% 15%; /* New Purple #301934 */
+    --primary-foreground: 291 35% 98%; /* Light color for text on primary */
 
-    --secondary: 270 20% 85%; /* Lighter shade of violet/indigo */
-    --secondary-foreground: 270 33% 20%; /* Darker color for text on secondary */
+    --secondary: 291 20% 85%; /* Lighter shade, new hue */
+    --secondary-foreground: 291 33% 20%; /* Darker color for text on secondary, new hue */
 
-    --accent: 270 15% 52%; /* Muted Violet #7B6891 */
-    --accent-foreground: 270 15% 98%; /* Light color for text on accent */
+    --accent: 291 15% 52%; /* Muted Violet, new hue */
+    --accent-foreground: 291 15% 98%; /* Light color for text on accent, new hue */
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 270 33% 50%;
+    --ring: 291 35% 26%; /* Related to new primary hue, adjusted lightness */
 
     --radius: 0.5rem;
 
-    /* Sidebar specific colors, can be adjusted if sidebar has a different theme */
-    --sidebar-background: 270 33% 25%; /* Darker Indigo for sidebar */
-    --sidebar-foreground: 270 33% 85%; /* Lighter text for sidebar */
-    --sidebar-primary: 270 25% 70%; /* For active/hover items in sidebar */
-    --sidebar-primary-foreground: 270 33% 98%;
-    --sidebar-accent: 270 15% 40%; /* Accent for sidebar elements */
-    --sidebar-accent-foreground: 270 15% 90%;
-    --sidebar-border: 270 33% 30%;
-    --sidebar-ring: 270 33% 60%;
-    --chart-1: 270 33% 39%;
-    --chart-2: 270 15% 52%;
+    /* Sidebar specific colors, light mode */
+    --sidebar-background: 291 35% 12%; /* Darker than new primary */
+    --sidebar-foreground: 291 35% 85%;
+    --sidebar-primary: 291 25% 70%; 
+    --sidebar-primary-foreground: 291 33% 98%;
+    --sidebar-accent: 291 15% 40%;
+    --sidebar-accent-foreground: 291 15% 90%;
+    --sidebar-border: 291 35% 18%; /* Lighter than new sidebar-background */
+    --sidebar-ring: 291 33% 60%;
+    --chart-1: 291 35% 15%; /* New primary */
+    --chart-2: 291 15% 52%; /* New accent */
     --chart-3: 210 40% 56%;
     --chart-4: 160 60% 45%;
     --chart-5: 30 80% 55%;
@@ -71,31 +71,31 @@ body {
     --border: 220 10% 20%;
     --input: 220 10% 20%;
 
-    --primary: 270 33% 60%; /* Lighter Deep Indigo for dark mode */
-    --primary-foreground: 270 33% 98%;
+    --primary: 291 35% 36%; /* Derived from new primary, for dark mode */
+    --primary-foreground: 291 35% 98%;
 
-    --secondary: 270 20% 25%; /* Darker shade for secondary */
-    --secondary-foreground: 270 20% 85%;
+    --secondary: 291 20% 25%; /* Darker shade for secondary, new hue */
+    --secondary-foreground: 291 20% 85%;
 
-    --accent: 270 15% 65%; /* Lighter Muted Violet for dark mode */
-    --accent-foreground: 270 15% 98%;
+    --accent: 291 15% 65%; /* Lighter Muted Violet for dark mode, new hue */
+    --accent-foreground: 291 15% 98%;
 
     --destructive: 0 63% 31%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 270 33% 70%;
+    --ring: 291 35% 46%; /* Related to new dark primary hue, adjusted lightness */
     
     /* Sidebar specific colors for dark mode */
-    --sidebar-background: 224 71% 8%; /* Slightly lighter dark for sidebar */
-    --sidebar-foreground: 220 20% 80%;
-    --sidebar-primary: 270 33% 65%;
-    --sidebar-primary-foreground: 270 33% 98%;
-    --sidebar-accent: 270 15% 55%;
-    --sidebar-accent-foreground: 270 15% 95%;
-    --sidebar-border: 220 10% 15%;
-    --sidebar-ring: 270 33% 75%;
-    --chart-1: 270 33% 60%;
-    --chart-2: 270 15% 65%;
+    --sidebar-background: 224 71% 8%; /* Slightly lighter dark for sidebar - NOT purple based */
+    --sidebar-foreground: 220 20% 80%; /* NOT purple based */
+    --sidebar-primary: 291 33% 65%; /* Purple based - new hue */
+    --sidebar-primary-foreground: 291 33% 98%;
+    --sidebar-accent: 291 15% 55%; /* Purple based - new hue */
+    --sidebar-accent-foreground: 291 15% 95%;
+    --sidebar-border: 220 10% 15%; /* NOT purple based */
+    --sidebar-ring: 291 33% 75%; /* Purple based - new hue */
+    --chart-1: 291 35% 36%; /* New dark primary */
+    --chart-2: 291 15% 65%; /* New dark accent */
     --chart-3: 210 40% 66%;
     --chart-4: 160 60% 55%;
     --chart-5: 30 80% 65%;
