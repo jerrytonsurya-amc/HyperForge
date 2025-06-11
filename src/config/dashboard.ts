@@ -1,7 +1,9 @@
+
 import type { LucideIcon } from 'lucide-react';
 import {
   PenSquare,
   FileText,
+  Users, // Icon for Workspaces
 } from 'lucide-react';
 
 export interface NavItem {
@@ -23,5 +25,10 @@ export const navItems: NavItem[] = [
     title: 'My Blogs',
     href: '/dashboard/blogs',
     icon: FileText,
+  },
+  {
+    title: 'Workspaces',
+    href: '/dashboard/workspaces',
+    icon: Users, // Added Workspaces navigation item
   },
 ];
