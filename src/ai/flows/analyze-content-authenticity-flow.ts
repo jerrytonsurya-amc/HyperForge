@@ -17,7 +17,7 @@ const AnalyzeContentAuthenticityInputSchema = z.object({
 });
 export type AnalyzeContentAuthenticityInput = z.infer<typeof AnalyzeContentAuthenticityInputSchema>;
 
-export const FlaggedSegmentSchema = z.object({
+const FlaggedSegmentSchema = z.object({
   segment: z.string().describe('The actual text segment that was flagged.'),
   startIndex: z.number().optional().describe('The starting index of the segment in the original text.'),
   endIndex: z.number().optional().describe('The ending index of the segment in the original text.'),
