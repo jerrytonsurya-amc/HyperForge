@@ -1,516 +1,1125 @@
 
-"use client";
+'use client';
 
-import { useState, useRef, useEffect, ChangeEvent } from "react";
-import { useForm, Controller } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/use-toast";
-import { generateBlogPost, type GenerateBlogPostInput } from "@/ai/flows/generate-blog-post";
-import { analyzeContentAuthenticity } from "@/ai/flows/analyze-content-authenticity";
-import { estimateRankingPotential } from "@/ai/flows/estimate-ranking-potential";
-import { 
-  Loader2, FileText, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, Copy, Save, 
-  BarChartHorizontalBig, ShieldCheck, Wand2, Settings2, RotateCcw, Info, UploadCloud, Strikethrough, Heading1, Heading2, Heading3, Heading4, Link as LinkIcon, Link2Off, QuoteIcon, RemoveFormattingIcon
-} from "lucide-react";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { useToast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext'; // Corrected import path
+import { saveBlogPost } from '@/lib/firebase/firestoreService';
+import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
+import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
+import { analyzeContentAuthenticity, type AnalyzeContentAuthenticityOutput, type FlaggedSegment } from '@/ai/flows/analyze-content-authenticity-flow';
+import { rewritePlagiarismFree, type RewritePlagiarismFreeInput } from '@/ai/flows/rewrite-plagiarism-free-flow';
+import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
+import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
+import React, { useState, useRef, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import {
+  Loader2, Copy, RefreshCw, Wand2, Save, Sparkles, Replace, Percent, ShieldCheck,
+  Bold, Italic, Underline, Strikethrough, PilcrowSquare, Heading1, Heading2, Heading3, Heading4,
+  List, ListOrdered, AlignLeft, AlignCenter, AlignRight, AlignJustify, Undo2, Redo2,
+  FileCheck, ListChecks, Upload, Info, GaugeCircle
+} from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
-const blogWriterSchema = z.object({
-  blogTitle: z.string().min(1, "Blog title is required"),
-  primaryKeyword: z.string().min(1, "Primary keyword is required"),
-  secondaryKeyword: z.string().min(1, "Secondary keyword is required"),
+
+const blogGenerationSchema = z.object({
+  blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
+  primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
+  secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
   tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
-  targetWordCount: z.coerce.number().min(50, "Target word count must be at least 50"),
-  referenceBlogUrl1: z.string().url().optional().or(z.literal('')),
-  referenceBlogUrl2: z.string().url().optional().or(z.literal('')),
-  referenceBlogUrl3: z.string().url().optional().or(z.literal('')),
-  knowledgeBase: z.instanceof(File).optional().nullable().or(z.custom<FileList>((val) => val instanceof FileList && val.length === 0).optional().nullable()),
-  brandGuidelines: z.instanceof(File).optional().nullable().or(z.custom<FileList>((val) => val instanceof FileList && val.length === 0).optional().nullable()),
+  targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
+  referenceUrl1: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
+  referenceUrl2: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
+  referenceUrl3: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
 });
 
-type BlogWriterFormValues = z.infer<typeof blogWriterSchema>;
+type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const TONES: BlogWriterFormValues['tone'][] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
+const toneOptions: BlogGenerationFormValues['tone'][] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
 
-const MAX_META_TITLE_LENGTH = 70;
-const MAX_META_DESC_LENGTH = 160;
-
-interface FileUploadBoxProps {
-  id: string;
-  title: string;
-  description: string;
-  fileInfo: string;
-  icon: React.ElementType;
-  fileName: string | null;
-  onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
-  accept?: string;
-  error?: string;
-}
-
-const FileUploadBox: React.FC<FileUploadBoxProps> = ({ id, title, description, fileInfo, icon: Icon, fileName, onFileChange, accept, error }) => {
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
+const RichTextToolbarMock = ({
+  onUndo, onRedo, onBold, onItalic, onUnderline, onStrikethrough,
+  onParagraph, onH1, onH2, onH3, onH4, onUl, onOl,
+  onAlignLeft, onAlignCenter, onAlignRight, onAlignJustify,
+}: {
+  onUndo: () => void; onRedo: () => void; onBold: () => void; onItalic: () => void; onUnderline: () => void; onStrikethrough: () => void;
+  onParagraph: () => void; onH1: () => void; onH2: () => void; onH3: () => void; onH4: () => void; onUl: () => void; onOl: () => void;
+  onAlignLeft: () => void; onAlignCenter: () => void; onAlignRight: () => void; onAlignJustify: () => void;
+}) => {
+  const iconSize = 18;
+  const buttonClass = "p-2 h-auto";
   return (
-    <div
-      className="border-2 border-dashed border-muted-foreground/50 rounded-lg p-6 text-center cursor-pointer hover:border-primary transition-colors h-full flex flex-col justify-center items-center bg-muted/20"
-      onClick={() => fileInputRef.current?.click()}
-    >
-      <Icon className="h-10 w-10 text-primary mb-3" />
-      <h4 className="text-lg font-semibold mb-1">{title}</h4>
-      <p className="text-xs text-muted-foreground mb-2">{description}</p>
-      <input
-        type="file"
-        id={id}
-        ref={fileInputRef}
-        onChange={onFileChange}
-        className="hidden"
-        accept={accept || ".txt"}
-      />
-      <p className="text-xs text-muted-foreground mt-1">
-        {fileName ? `Selected: ${fileName}` : "No file chosen"}
-      </p>
-      <p className="text-xs text-muted-foreground/80">{fileInfo}</p>
-      {error && <p className="text-xs text-destructive mt-1">{error}</p>}
+    <div className="flex flex-wrap items-center gap-1 rounded-t-md border border-b-0 p-2 bg-muted/50">
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Undo" onClick={onUndo}><Undo2 size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Redo" onClick={onRedo}><Redo2 size={iconSize} /></Button>
+      <Separator orientation="vertical" className="h-6 mx-1" />
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Bold" onClick={onBold}><Bold size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Italic" onClick={onItalic}><Italic size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Underline" onClick={onUnderline}><Underline size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Strikethrough" onClick={onStrikethrough}><Strikethrough size={iconSize} /></Button>
+      <Separator orientation="vertical" className="h-6 mx-1" />
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Paragraph" onClick={onParagraph}><PilcrowSquare size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Heading 1" onClick={onH1}><Heading1 size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Heading 2" onClick={onH2}><Heading2 size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Heading 3" onClick={onH3}><Heading3 size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Heading 4" onClick={onH4}><Heading4 size={iconSize} /></Button>
+      <Separator orientation="vertical" className="h-6 mx-1" />
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Unordered List" onClick={onUl}><List size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Ordered List" onClick={onOl}><ListOrdered size={iconSize} /></Button>
+      <Separator orientation="vertical" className="h-6 mx-1" />
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Align Left" onClick={onAlignLeft}><AlignLeft size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Align Center" onClick={onAlignCenter}><AlignCenter size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Align Right" onClick={onAlignRight}><AlignRight size={iconSize} /></Button>
+      <Button variant="ghost" size="icon" className={buttonClass} aria-label="Align Justify" onClick={onAlignJustify}><AlignJustify size={iconSize} /></Button>
     </div>
   );
 };
 
 
-export default function AiBlogWriterPage() {
+export default function BlogPostEditor() {
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
-  const [generatedContent, setGeneratedContent] = useState({
-    metaTitle: "",
-    metaDescription: "",
-    blogPostContent: "",
-  });
-  const [wordCount, setWordCount] = useState(0);
+  const { user: currentUser } = useAuth(); // Renamed to currentUser for clarity
+  const queryClient = useQueryClient();
+
+  const [generatedContent, setGeneratedContent] = useState(''); 
+  const [generatedMetaTitle, setGeneratedMetaTitle] = useState('');
+  const [generatedMetaDescription, setGeneratedMetaDescription] = useState('');
+  const [referenceFetchResults, setReferenceFetchResults] = useState<GenerateBlogPostOutput['referenceFetchResults']>([]);
+  const [editorWordCount, setEditorWordCount] = useState(0);
+
+
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isHumanizing, setIsHumanizing] = useState(false);
+  const [isCheckingAIScore, setIsCheckingAIScore] = useState(false);
+  const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
+  const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
+  const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
+
+  const [aiContentAnalysis, setAiContentAnalysis] = useState<AnalyzeContentAuthenticityOutput | null>(null);
+  const [plagiarismScore, setPlagiarismScore] = useState<string | number>("N/A");
+  const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
+
+  const editorRef = useRef<HTMLDivElement>(null);
+
+  const [knowledgeFileName, setKnowledgeFileName] = useState('');
+  const [knowledgeFileContent, setKnowledgeFileContent] = useState<string | null>(null);
+  const [brandGuidelinesFileName, setBrandGuidelinesFileName] = useState('');
+  const [brandGuidelinesFileContent, setBrandGuidelinesFileContent] = useState<string | null>(null);
+
+  const knowledgeFileRef = useRef<HTMLInputElement>(null);
+  const brandFileRef = useRef<HTMLInputElement>(null);
+
+  const countWords = (text: string): number => {
+    if (!text.trim()) return 0;
+    return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+  };
+
+  const escapeRegex = (string: string): string => {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  };
+
+  const removeHighlights = () => {
+    if (!editorRef.current) return;
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+
+    const highlights = Array.from(editor.querySelectorAll('span.ai-highlight'));
+    highlights.forEach(span => {
+      const parent = span.parentNode;
+      if (parent) {
+        while (span.firstChild) {
+          parent.insertBefore(span.firstChild, span);
+        }
+        parent.removeChild(span);
+        parent.normalize(); 
+      }
+    });
+
+    if (selection && range) {
+        try {
+            selection.removeAllRanges();
+            selection.addRange(range);
+        } catch (e) {
+            // console.warn("Could not restore selection after removing highlights:", e);
+        }
+    }
+  };
+
+  const highlightFlaggedSegments = (segments: FlaggedSegment[]) => {
+    if (!editorRef.current || !segments || segments.length === 0) return;
+    const editor = editorRef.current;
+
+    const selection = window.getSelection();
+    const currentRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+    
+    const sortedSegments = [...segments].sort((a, b) => b.segment.length - a.segment.length);
+
+    function walkAndHighlight(node: Node) {
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        if ((node as HTMLElement).classList?.contains('ai-highlight') || 
+            ['SCRIPT', 'STYLE', 'BUTTON', 'INPUT', 'TEXTAREA'].includes((node as HTMLElement).tagName)) {
+          return;
+        }
+        const children = Array.from(node.childNodes);
+        for (const child of children) {
+          walkAndHighlight(child);
+        }
+        return;
+      }
+
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent) {
+        return;
+      }
+      
+      // Re-implementing a safer recursive highlighting:
+      function highlightNodeRecursively(targetNode: Node, segmentsToHighlight: FlaggedSegment[]) {
+        if (targetNode.nodeType === Node.TEXT_NODE && targetNode.textContent) {
+          let currentSegmentText = targetNode.textContent;
+          const parent = targetNode.parentNode;
+          if (!parent) return;
+
+          for (const { segment, suggestion } of segmentsToHighlight) {
+            const index = currentSegmentText.toLowerCase().indexOf(segment.toLowerCase());
+            if (index !== -1) {
+              const before = currentSegmentText.substring(0, index);
+              const matchedText = currentSegmentText.substring(index, index + segment.length);
+              const after = currentSegmentText.substring(index + segment.length);
+
+              if (before) parent.insertBefore(document.createTextNode(before), targetNode);
+              
+              const span = document.createElement('span');
+              span.className = 'ai-highlight';
+              span.title = suggestion;
+              span.textContent = matchedText;
+              parent.insertBefore(span, targetNode);
+
+              parent.removeChild(targetNode); // Remove original text node
+
+              if (after) {
+                const afterNode = document.createTextNode(after);
+                parent.insertBefore(afterNode, span.nextSibling); // Insert after the span
+                highlightNodeRecursively(afterNode, segmentsToHighlight); // Recurse on the remainder
+              }
+              return; // Process one segment match at a time for this node, then re-evaluate
+            }
+          }
+        } else if (targetNode.nodeType === Node.ELEMENT_NODE) {
+          if ((targetNode as HTMLElement).classList?.contains('ai-highlight') ||
+              ['SCRIPT', 'STYLE', 'BUTTON', 'INPUT', 'TEXTAREA'].includes((targetNode as HTMLElement).tagName)) {
+            return;
+          }
+          // Iterate over a static copy of childNodes for safe modification
+          Array.from(targetNode.childNodes).forEach(child => highlightNodeRecursively(child, segmentsToHighlight));
+        }
+      }
+      // Start the recursive highlighting from the current node
+      highlightNodeRecursively(node, sortedSegments);
+    }
+    
+    // Iterate over a static copy of childNodes of the editor for safe modification
+    Array.from(editor.childNodes).forEach(child => walkAndHighlight(child));
+
+
+    if (selection && currentRange) {
+        try {
+            selection.removeAllRanges();
+            selection.addRange(currentRange);
+        } catch (e) {
+            // console.warn("Could not restore selection after highlighting:", e);
+        }
+    }
+  };
   
-  const [analysisStatus, setAnalysisStatus] = useState({
-    aiScoreChecked: false,
-    seoScoreChecked: false,
-    plagiarismScoreChecked: false,
-  });
-  
-  const [aiScore, setAiScore] = useState<number | null>(null);
-  const [aiScoreJustification, setAiScoreJustification] = useState<string | null>(null); 
-  const [plagiarismScore, setPlagiarismScore] = useState<number | null>(null); 
-  const [seoScore, setSeoScore] = useState<{ score: number; justification: string; positivePoints: string[]; areasForImprovement: string[] } | null>(null);
+  useEffect(() => {
+    if (editorRef.current) {
+      const currentEditorHTML = editorRef.current.innerHTML;
+      if (generatedContent && currentEditorHTML !== generatedContent) {
+        editorRef.current.innerHTML = generatedContent;
+      }
+      const textContent = editorRef.current.innerText;
+      setEditorWordCount(countWords(textContent));
+    }
+  }, [generatedContent]);
 
 
-  const contentEditableRef = useRef<HTMLDivElement>(null);
-
-  const [knowledgeBaseFileName, setKnowledgeBaseFileName] = useState<string | null>(null);
-  const [brandGuidelinesFileName, setBrandGuidelinesFileName] = useState<string | null>(null);
-
-
-  const form = useForm<BlogWriterFormValues>({
-    resolver: zodResolver(blogWriterSchema),
+  const form = useForm<BlogGenerationFormValues>({
+    resolver: zodResolver(blogGenerationSchema),
     defaultValues: {
+      blogTitle: '',
+      primaryKeyword: '',
+      secondaryKeyword: '',
       tone: 'Informative',
       targetWordCount: 500,
-      blogTitle: "",
-      primaryKeyword: "",
-      secondaryKeyword: "",
-      referenceBlogUrl1: "",
-      referenceBlogUrl2: "",
-      referenceBlogUrl3: "",
-      knowledgeBase: null,
-      brandGuidelines: null,
+      referenceUrl1: '',
+      referenceUrl2: '',
+      referenceUrl3: '',
     },
   });
 
-  const handleFileChange = (event: ChangeEvent<HTMLInputElement>, fieldName: "knowledgeBase" | "brandGuidelines", setFileName: (name: string | null) => void) => {
+  const readFileContent = (file: File, setContent: (content: string | null) => void, setFileName: (name: string) => void) => {
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) { 
+        toast({ title: 'File Too Large', description: 'Please upload a .txt file smaller than 5MB.', variant: 'destructive' });
+        setContent(null);
+        setFileName('');
+        if (setContent === setKnowledgeFileContent && knowledgeFileRef.current) {
+            knowledgeFileRef.current.value = '';
+        } else if (setContent === setBrandGuidelinesFileContent && brandFileRef.current) {
+            brandFileRef.current.value = '';
+        }
+        return;
+      }
+      if (file.type !== 'text/plain') {
+        toast({ title: 'Invalid File Type', description: 'Please upload a .txt file.', variant: 'destructive' });
+        setContent(null);
+        setFileName('');
+         if (setContent === setKnowledgeFileContent && knowledgeFileRef.current) {
+            knowledgeFileRef.current.value = '';
+        } else if (setContent === setBrandGuidelinesFileContent && brandFileRef.current) {
+            brandFileRef.current.value = '';
+        }
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        setContent(e.target?.result as string);
+        setFileName(file.name);
+        toast({ title: 'File Loaded', description: `${file.name} has been loaded.` });
+      };
+      reader.onerror = () => {
+        toast({ title: 'File Read Error', description: `Could not read ${file.name}.`, variant: 'destructive' });
+        setContent(null);
+        setFileName('');
+      };
+      reader.readAsText(file);
+    } else {
+      setContent(null);
+      setFileName('');
+    }
+  };
+
+  const handleKnowledgeFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      form.setValue(fieldName, file as any); 
-      setFileName(file.name);
+      readFileContent(file, setKnowledgeFileContent, setKnowledgeFileName);
     } else {
-      form.setValue(fieldName, null);
-      setFileName(null);
+      setKnowledgeFileContent(null);
+      setKnowledgeFileName('');
     }
   };
 
-
-  useEffect(() => {
-    if (contentEditableRef.current) {
-      const text = contentEditableRef.current.innerText || "";
-      setWordCount(text.trim().split(/\s+/).filter(Boolean).length);
+  const handleBrandGuidelinesFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      readFileContent(file, setBrandGuidelinesFileContent, setBrandGuidelinesFileName);
+    } else {
+      setBrandGuidelinesFileContent(null);
+      setBrandGuidelinesFileName('');
     }
-  }, [generatedContent.blogPostContent]);
+  };
 
-  const handleGenerateBlog = async (values: BlogWriterFormValues) => {
-    setIsLoading(true);
-    setGeneratedContent({ metaTitle: "", metaDescription: "", blogPostContent: "" });
-    setAnalysisStatus({ aiScoreChecked: false, seoScoreChecked: false, plagiarismScoreChecked: false });
-    setAiScore(null); 
-    setPlagiarismScore(null); 
-    setSeoScore(null);
-    setAiScoreJustification(null);
+  const resetHumanizationTracking = () => {
+    // This function seems to be for a more complex humanization loop state,
+    // currently the loop is self-contained in handleHumanize. Keeping it for now.
+  };
 
+  const resetScoresAndHighlights = () => {
+    setAiContentAnalysis(null);
+    setPlagiarismScore("N/A");
+    setRankingPotential(null);
+    removeHighlights();
+    resetHumanizationTracking();
+  };
+
+  const runPostGenerationAnalyses = async (content: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
+    if (!content.trim() || !primaryKeyword.trim() || !title.trim()) {
+       toast({ title: 'Missing Info for SEO Score', description: 'Blog Title and Primary Keyword are needed for SEO score.', variant: 'destructive', duration: 6000 });
+       setRankingPotential(null); 
+       return;
+    }
+
+    setIsEstimatingRanking(true);
+    setRankingPotential(prev => prev ? {...prev, justification: "Estimating..."} : { score: 0, justification: 'Estimating...', positivePoints: [], areasForImprovement: [], potentialScore: 0 });
     try {
-      let knowledgeBaseContent: string | undefined;
-      let brandGuidelinesContent: string | undefined;
-
-      const knowledgeBaseFile = values.knowledgeBase instanceof File ? values.knowledgeBase : null;
-      const brandGuidelinesFile = values.brandGuidelines instanceof File ? values.brandGuidelines : null;
-
-      if (knowledgeBaseFile) {
-        knowledgeBaseContent = await knowledgeBaseFile.text();
-      }
-      if (brandGuidelinesFile) {
-        brandGuidelinesContent = await brandGuidelinesFile.text();
-      }
-
-      const referenceBlogUrls = [values.referenceBlogUrl1, values.referenceBlogUrl2, values.referenceBlogUrl3].filter(url => url && url.trim() !== '') as string[];
-      
-      const input: GenerateBlogPostInput = {
-        blogTitle: values.blogTitle,
-        primaryKeyword: values.primaryKeyword,
-        secondaryKeyword: values.secondaryKeyword,
-        tone: values.tone,
-        targetWordCount: values.targetWordCount,
-        referenceBlogUrls: referenceBlogUrls.length > 0 ? referenceBlogUrls : undefined,
-        knowledgeBase: knowledgeBaseContent,
-        brandGuidelines: brandGuidelinesContent,
+      const rankingInput: EstimateRankingPotentialInput = {
+        blogHtml: content, // Changed from blogHtmlContent
+        primaryKeyword: primaryKeyword,
+        metaTitle: metaTitle || title, 
+        metaDescription: metaDesc || `A blog post about ${title}.`,
+        targetWordCount: wordCount,
       };
-
-      const result = await generateBlogPost(input);
-      setGeneratedContent(result);
-      if (contentEditableRef.current) {
-        contentEditableRef.current.innerHTML = result.blogPostContent;
+      const rankingResult = await estimateRankingPotential(rankingInput);
+      setRankingPotential(rankingResult);
+      if (rankingResult.score !== null) { // Changed from potentialScore
+        toast({
+          title: `On-Page SEO Potential: ${rankingResult.score}%`, // Changed from potentialScore
+          description: rankingResult.justification,
+          duration: 8000,
+        });
       }
-      toast({ title: "Blog Post Generated", description: "Your blog post has been successfully generated." });
-    } catch (error) {
-      console.error("Error generating blog post:", error);
-      toast({ title: "Error", description: "Failed to generate blog post.", variant: "destructive" });
+    } catch (e: any) {
+      setRankingPotential({ score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."], potentialScore: 0 });
+      toast({ title: 'Ranking Estimation Failed', description: e.message, variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      setIsEstimatingRanking(false);
     }
   };
 
-  const handleContentChange = () => {
-    if (contentEditableRef.current) {
-      const text = contentEditableRef.current.innerText || "";
-      setWordCount(text.trim().split(/\s+/).filter(Boolean).length);
-      setGeneratedContent(prev => ({...prev, blogPostContent: contentEditableRef.current?.innerHTML || ""}));
+  const handleGenerate = async (values: BlogGenerationFormValues) => {
+    setIsGenerating(true);
+    setGeneratedContent(''); 
+    setGeneratedMetaTitle('');
+    setGeneratedMetaDescription('');
+    setReferenceFetchResults([]);
+    resetScoresAndHighlights();
+
+    if (editorRef.current) editorRef.current.innerHTML = '';
+    try {
+      const inputForAI: GenerateBlogPostInput = {
+        ...values,
+        knowledgeBase: knowledgeFileContent ?? undefined, // Changed from knowledgeBaseFileContent
+        brandGuidelines: brandGuidelinesFileContent ?? undefined, // Changed from brandGuidelinesFileContent
+        referenceBlogUrls: [values.referenceUrl1, values.referenceUrl2, values.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
+      };
+      const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
+      setGeneratedContent(result.blogPostContent);  // Changed from blogPost
+      setGeneratedMetaTitle(result.metaTitle);
+      setGeneratedMetaDescription(result.metaDescription);
+      // Assuming referenceFetchResults is part of GenerateBlogPostOutput as per the type, if not, adjust
+      // setReferenceFetchResults(result.referenceFetchResults || []); 
+
+      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent; // Changed from blogPost
+      toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
+      
+      // result.referenceFetchResults?.forEach(fetchAttempt => { // This depends on how referenceFetchResults is structured now
+      //   if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
+      //   else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url} for structural analysis.`, duration: 5000 });
+      // });
+      await runPostGenerationAnalyses(result.blogPostContent, values.blogTitle, values.primaryKeyword, result.metaTitle, result.metaDescription, values.targetWordCount);
+    } catch (error: any) {
+      toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
+    } finally {
+      setIsGenerating(false);
     }
   };
 
-  const execCommand = (command: string, value?: string) => {
-    if (command === 'createLink') {
-      const url = prompt('Enter the URL:');
-      if (url) {
-        document.execCommand(command, false, url);
-      }
-    } else {
+  const handleRegenerate = async () => {
+    const currentValues = form.getValues();
+    const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'secondaryKeyword', 'tone', 'targetWordCount'];
+    const allRequiredFieldsValid = await form.trigger(requiredFields);
+
+    if (!allRequiredFieldsValid) {
+        toast({ title: 'Cannot Regenerate', description: 'Please fill the form (Title, Keywords, Tone, Word Count) correctly.', variant: 'destructive'});
+        return;
+    }
+
+    setIsRegenerating(true);
+    resetScoresAndHighlights();
+    // setReferenceFetchResults([]); // This depends on how referenceFetchResults is structured now
+    try {
+      const inputForAI: RegenerateBlogPostInput = {
+        blogTitle: currentValues.blogTitle,
+        primaryKeyword: currentValues.primaryKeyword,
+        secondaryKeyword: currentValues.secondaryKeyword,
+        tone: currentValues.tone,
+        targetWordCount: Number(currentValues.targetWordCount), 
+        referenceBlogUrls: [currentValues.referenceUrl1, currentValues.referenceUrl2, currentValues.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
+        knowledgeBase: knowledgeFileContent ?? undefined, 
+        brandGuidelines: brandGuidelinesFileContent ?? undefined,
+      };
+      const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
+      setGeneratedContent(result.blogPostContent); // Changed from blogPost
+      setGeneratedMetaTitle(result.metaTitle);
+      setGeneratedMetaDescription(result.metaDescription);
+      // setReferenceFetchResults(result.referenceFetchResults || []); // This depends on how referenceFetchResults is structured now
+      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent; // Changed from blogPost
+      toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
+
+      // result.referenceFetchResults?.forEach(fetchAttempt => { // This depends on how referenceFetchResults is structured now
+      //   if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
+      //   else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url}.`, duration: 5000 });
+      // });
+      await runPostGenerationAnalyses(result.blogPostContent, currentValues.blogTitle, currentValues.primaryKeyword, result.metaTitle, result.metaDescription, Number(currentValues.targetWordCount));
+    } catch (error: any) {
+      toast({ title: 'Regeneration Failed', description: error.message || 'Could not regenerate blog post.', variant: 'destructive' });
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
+
+  const handleCopy = () => {
+    const editor = editorRef.current;
+    if (!editor || !editor.innerText.trim()) {
+      toast({ title: 'Nothing to Copy', description: 'Generate or write content first.', variant: 'destructive' });
+      return;
+    }
+    navigator.clipboard.writeText(editor.innerText);
+    toast({ title: 'Copied to Clipboard!', description: 'Blog content (plain text) copied.' });
+  };
+
+  const executeCommand = (command: string, value?: string) => {
+    if (editorRef.current) {
+      editorRef.current.focus();
       document.execCommand(command, false, value);
+      handleEditorInput({ currentTarget: editorRef.current } as unknown as React.FormEvent<HTMLDivElement>); 
+    } else {
+      toast({ title: 'Editor not available', description: 'Cannot apply formatting.', variant: 'destructive'});
     }
-    handleContentChange();
-    contentEditableRef.current?.focus();
   };
-  
-  const handleCheckAiScore = async () => {
-    if (!contentEditableRef.current?.innerText) {
-      toast({ title: "Error", description: "No content to analyze.", variant: "destructive" });
+
+  const richTextHandlers = {
+    onUndo: () => executeCommand('undo'),
+    onRedo: () => executeCommand('redo'),
+    onBold: () => executeCommand('bold'),
+    onItalic: () => executeCommand('italic'),
+    onUnderline: () => executeCommand('underline'),
+    onStrikethrough: () => executeCommand('strikeThrough'),
+    onParagraph: () => executeCommand('formatBlock', '<p>'),
+    onH1: () => executeCommand('formatBlock', '<h1>'),
+    onH2: () => executeCommand('formatBlock', '<h2>'),
+    onH3: () => executeCommand('formatBlock', '<h3>'),
+    onH4: () => executeCommand('formatBlock', '<h4>'),
+    onUl: () => executeCommand('insertUnorderedList'),
+    onOl: () => executeCommand('insertOrderedList'),
+    onAlignLeft: () => executeCommand('justifyLeft'),
+    onAlignCenter: () => executeCommand('justifyCenter'),
+    onAlignRight: () => executeCommand('justifyRight'),
+    onAlignJustify: () => executeCommand('justifyFull'),
+  };
+
+  const getCleanedHtmlForSave = (): string => {
+    if (!editorRef.current) return '';
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = editorRef.current.innerHTML; 
+    const highlights = Array.from(tempDiv.querySelectorAll('span.ai-highlight'));
+    highlights.forEach(span => {
+      const parent = span.parentNode;
+      if (parent) {
+        while (span.firstChild) { parent.insertBefore(span.firstChild, span); }
+        parent.removeChild(span);
+        parent.normalize(); 
+      }
+    });
+    return tempDiv.innerHTML;
+  };
+
+  const handleSaveContent = async () => {
+    if (!currentUser || !currentUser.uid) {
+      toast({ title: 'Not Authenticated', description: 'User ID is missing. Please log in again.', variant: 'destructive' });
       return;
     }
-    setIsLoading(true);
+    const contentToSave = getCleanedHtmlForSave();
+    if (!contentToSave.trim()) {
+      toast({ title: 'Nothing to Save', description: 'Please generate or write content first.', variant: 'destructive' });
+      return;
+    }
+    const blogTitle = form.getValues('blogTitle');
+    if (!blogTitle.trim()) {
+      form.setError('blogTitle', { type: 'manual', message: 'Blog title is required to save.' });
+      toast({ title: 'Title Required', description: 'Please provide a blog title before saving.', variant: 'destructive' });
+      return;
+    }
+    setIsSaving(true);
     try {
-      const result = await analyzeContentAuthenticity({ content: contentEditableRef.current.innerText });
-      setAiScore(result.score);
-      setAiScoreJustification(result.justification);
-      setAnalysisStatus(prev => ({ ...prev, aiScoreChecked: true }));
-      toast({ title: "AI Content Score Checked", description: `Likelihood of AI generation: ${result.score}%. Justification: ${result.justification}` });
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to check AI score.", variant: "destructive" });
-      setAnalysisStatus(prev => ({ ...prev, aiScoreChecked: false }));
+      const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
+      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName); // Added meta fields
+      toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
+      queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
+      setGeneratedContent(contentToSave); 
+      resetHumanizationTracking(); 
+    } catch (error: any) {
+      toast({ title: 'Save Failed', description: `Error: ${error.message || 'Could not save blog post.'}`, variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      setIsSaving(false);
     }
   };
 
-  const handleCheckPlagiarismScore = () => {
-    setIsLoading(true);
-    setTimeout(() => {
-      const score = Math.floor(Math.random() * 10) + 1; 
-      setPlagiarismScore(score);
-      setAnalysisStatus(prev => ({ ...prev, plagiarismScoreChecked: true }));
-      toast({ title: "Plagiarism Score Checked", description: `Simulated plagiarism: ${score}%` });
-      setIsLoading(false);
-    }, 1000);
-  };
-
-  const handleCheckSeoScore = async () => {
-    if (!contentEditableRef.current?.innerHTML || !generatedContent.metaTitle || !form.getValues("primaryKeyword")) {
-      toast({ title: "Error", description: "Missing content, meta title, or primary keyword for SEO analysis.", variant: "destructive" });
+ const handleCheckAIScoreInternal = async (contentToCheck?: string) => {
+    removeHighlights(); 
+    const currentEditorText = contentToCheck || editorRef.current?.innerText;
+    if (!currentEditorText || !currentEditorText.trim()) {
+      setAiContentAnalysis({ score: 0, justification: "N/A", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
       return;
     }
-    setIsLoading(true);
+    setIsCheckingAIScore(true);
+    setAiContentAnalysis({ score: 0, justification: "Checking...", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
     try {
-      const result = await estimateRankingPotential({
-        blogHtml: contentEditableRef.current.innerHTML,
-        primaryKeyword: form.getValues("primaryKeyword"),
-        metaTitle: generatedContent.metaTitle,
-        metaDescription: generatedContent.metaDescription,
-        targetWordCount: form.getValues("targetWordCount"),
+      const result = await analyzeContentAuthenticity({ content: currentEditorText }); // Changed textContent to content
+      setAiContentAnalysis(result);
+      let toastMessage = `AI Content Score: ${result.score}% (Estimated). ${result.justification}`; // Changed aiLikelihoodScore to score
+      if (result.flaggedSegments && result.flaggedSegments.length > 0) {
+        highlightFlaggedSegments(result.flaggedSegments);
+        toastMessage += " Problematic segments highlighted with suggestions on hover.";
+      } else {
+        toastMessage += " No specific problematic segments were automatically highlighted by the AI for this score."
+      }
+      toast({
+        title: `AI Score: ${result.score}%`, // Changed aiLikelihoodScore to score
+        description: toastMessage,
+        duration: 10000, 
       });
-      setSeoScore(result);
-      setAnalysisStatus(prev => ({ ...prev, seoScoreChecked: true }));
-      toast({ title: "On-Page SEO Score Checked", description: `Score: ${result.score}/100. ${result.justification}` });
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to check SEO score.", variant: "destructive" });
-       setAnalysisStatus(prev => ({ ...prev, seoScoreChecked: false }));
+    } catch (error: any) {
+      setAiContentAnalysis({ score: 0, justification: "Error", flaggedSegments: [] }); // Changed aiLikelihoodScore to score
+      toast({ title: 'AI Score Check Failed', description: error.message || 'Could not analyze content authenticity.', variant: 'destructive' });
     } finally {
-      setIsLoading(false);
+      setIsCheckingAIScore(false);
     }
   };
   
-  const handleCopyToClipboard = () => {
-    if (contentEditableRef.current?.innerText) { 
-      navigator.clipboard.writeText(contentEditableRef.current.innerText)
-        .then(() => toast({ title: "Copied!", description: "Blog content copied to clipboard as plain text." }))
-        .catch(() => toast({ title: "Error", description: "Failed to copy content.", variant: "destructive" }));
+  const handleCheckPlagiarismScoreInternal = () => {
+    setIsCheckingPlagiarism(true);
+    setPlagiarismScore("Checking...");
+    setTimeout(() => {
+      const scoreValue = Math.floor(Math.random() * 15); 
+      setPlagiarismScore(scoreValue + "%");
+      toast({ title: `Plagiarism Score: ${scoreValue}% (Simulated)`, description: 'This is a placeholder. Real plagiarism detection needs specialized services.', duration: 7000 });
+      setIsCheckingPlagiarism(false);
+    }, 1500); 
+  };
+
+  const handleHumanize = async () => {
+    removeHighlights();
+    const currentFormValues = form.getValues();
+    const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'secondaryKeyword', 'tone', 'targetWordCount'];
+    const allFieldsValid = await form.trigger(requiredFields);
+
+    if (!allFieldsValid) {
+        toast({ title: 'Form Incomplete for Humanization', description: 'Humanization requires Blog Title, Keywords, Tone, and Word Count.', variant: 'destructive', duration: 7000 });
+        return;
+    }
+
+    setIsHumanizing(true);
+    resetScoresAndHighlights(); 
+    
+    toast({ title: 'Humanize Stage 1/2: Regenerating Content...', description: 'Creating a highly humanized base text.' });
+    let contentForIteration = '';
+    let currentMetaTitle = generatedMetaTitle; 
+    let currentMetaDescription = generatedMetaDescription;
+
+    try {
+        const regenInput: RegenerateBlogPostInput = {
+            blogTitle: currentFormValues.blogTitle,
+            primaryKeyword: currentFormValues.primaryKeyword,
+            secondaryKeyword: currentFormValues.secondaryKeyword,
+            tone: currentFormValues.tone,
+            targetWordCount: Number(currentFormValues.targetWordCount),
+            referenceBlogUrls: [currentFormValues.referenceUrl1, currentFormValues.referenceUrl2, currentFormValues.referenceUrl3].filter(url => url && url.trim() !== '') as string[],
+            knowledgeBase: knowledgeFileContent ?? undefined,
+            brandGuidelines: brandGuidelinesFileContent ?? undefined,
+        };
+        const regenResult = await regenerateBlogPost(regenInput);
+        contentForIteration = regenResult.blogPostContent; // Changed from blogPost
+        currentMetaTitle = regenResult.metaTitle;
+        currentMetaDescription = regenResult.metaDescription;
+
+        setGeneratedContent(contentForIteration);
+        setGeneratedMetaTitle(currentMetaTitle);
+        setGeneratedMetaDescription(currentMetaDescription);
+        // setReferenceFetchResults(regenResult.referenceFetchResults || []); // Depends on regenResult structure
+        if (editorRef.current) editorRef.current.innerHTML = contentForIteration;
+        toast({ title: 'Humanize Stage 1/2 Complete!', description: 'Base content regenerated. Now starting iterative refinement.' });
+    } catch (error: any) {
+        toast({ title: 'Humanize Stage 1 Failed (Regeneration)', description: error.message || 'Could not regenerate base content.', variant: 'destructive' });
+        setIsHumanizing(false);
+        return; 
+    }
+
+    let lastAchievedAIScore: number | null = null;
+    const MAX_HUMANIZE_ATTEMPTS = 3;
+
+    for (let attempt = 1; attempt <= MAX_HUMANIZE_ATTEMPTS; attempt++) {
+        toast({ title: `Humanize Stage 2: Attempt ${attempt}/${MAX_HUMANIZE_ATTEMPTS}...`, description: "AI is further refining..." });
+        try {
+            const humanizeInput: AdvancedHumanizeTextInput = {
+                htmlContent: contentForIteration, 
+                blogTitle: currentFormValues.blogTitle,
+                primaryKeyword: currentFormValues.primaryKeyword,
+                secondaryKeyword: currentFormValues.secondaryKeyword,
+                tone: currentFormValues.tone,
+                targetWordCount: Number(currentFormValues.targetWordCount),
+            };
+            const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
+            contentForIteration = humanizationResult.humanizedHtmlContent; 
+            
+            setGeneratedContent(contentForIteration); 
+            if (editorRef.current) editorRef.current.innerHTML = contentForIteration;
+
+            const plainTextForScore = editorRef.current?.innerText || "";
+            if (!plainTextForScore.trim()) {
+                lastAchievedAIScore = 100; 
+                toast({ title: `Humanize Attempt ${attempt} Result`, description: "Content became empty, stopping refinement." });
+                setAiContentAnalysis({score: lastAchievedAIScore, justification: "Content became empty during humanization.", flaggedSegments: []}); // Changed aiLikelihoodScore to score
+                break;
+            }
+            const scoreResult = await analyzeContentAuthenticity({ content: plainTextForScore }); // Changed textContent to content
+            lastAchievedAIScore = scoreResult.score; // Changed aiLikelihoodScore to score
+            setAiContentAnalysis(scoreResult); 
+            
+            let toastMessage = `Refinement Attempt ${attempt} - AI Score: ${lastAchievedAIScore}%. ${scoreResult.justification}`;
+            if (scoreResult.flaggedSegments && scoreResult.flaggedSegments.length > 0 && (lastAchievedAIScore <= 5 || attempt === MAX_HUMANIZE_ATTEMPTS) ) {
+                 highlightFlaggedSegments(scoreResult.flaggedSegments);
+                 toastMessage += " Problematic segments highlighted.";
+            }
+            toast({ title: `Refinement Attempt ${attempt} AI Score: ${lastAchievedAIScore}%`, description: toastMessage, duration: 8000 });
+            
+            if (typeof lastAchievedAIScore === 'number' && lastAchievedAIScore <= 5) {
+                toast({ title: 'Humanization Successful!', description: `AI score reached ${lastAchievedAIScore}%. Stopping early.` });
+                break; 
+            }
+            if (attempt < MAX_HUMANIZE_ATTEMPTS) {
+                await new Promise(resolve => setTimeout(resolve, 1000)); 
+            }
+        } catch (error: any) {
+            toast({ title: `Humanize Refinement Attempt ${attempt} Failed`, description: error.message || 'Could not refine content.', variant: 'destructive' });
+            break; 
+        }
+    }
+    
+    setIsHumanizing(false);
+    if (editorRef.current) { 
+        handleCheckPlagiarismScoreInternal(); 
+        await runPostGenerationAnalyses(editorRef.current.innerHTML, currentFormValues.blogTitle, currentFormValues.primaryKeyword, currentMetaTitle, currentMetaDescription, Number(currentFormValues.targetWordCount));
     }
   };
-  
-  const handleSaveContent = () => {
-     toast({ title: "Content Saved (Simulated)", description: "Blog post would be saved to database." });
+
+  const handleRewritePlagiarism = async () => {
+    removeHighlights();
+    const currentEditorContent = editorRef.current?.innerHTML;
+    if (!currentEditorContent || !currentEditorContent.trim()) {
+      toast({ title: 'Nothing to Rewrite', description: 'Please generate or write content first.', variant: 'destructive' });
+      return;
+    }
+    const currentFormValues = form.getValues();
+    const allFieldsValid = await form.trigger();
+    if (!allFieldsValid) {
+      toast({ title: 'Form Incomplete for Rewriting', description: 'Rewriting requires Blog Title, Keywords, Tone, and Word Count.', variant: 'destructive', duration: 7000 });
+      return;
+    }
+    setIsRewritingPlagiarism(true);
+    resetScoresAndHighlights(); 
+    try {
+      const inputForAI: RewritePlagiarismFreeInput = {
+        htmlContent: currentEditorContent,
+        blogTitle: currentFormValues.blogTitle,
+        primaryKeyword: currentFormValues.primaryKeyword,
+        secondaryKeyword: currentFormValues.secondaryKeyword,
+        tone: currentFormValues.tone,
+        targetWordCount: Number(currentFormValues.targetWordCount),
+      };
+      const result = await rewritePlagiarismFree(inputForAI);
+      const newContent = result.rewrittenHtmlContent;
+      setGeneratedContent(newContent);
+      if (editorRef.current) editorRef.current.innerHTML = newContent;
+      toast({ title: 'Content Rewritten (Plagiarism-Free)!', description: 'The blog post has been processed. Scores will be updated.' });
+
+      await handleCheckAIScoreInternal(editorRef.current?.innerText);
+      handleCheckPlagiarismScoreInternal();
+      await runPostGenerationAnalyses(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+    } catch (error: any) {
+      toast({ title: 'Rewrite Failed', description: error.message || 'Could not rewrite the content.', variant: 'destructive' });
+    } finally {
+      setIsRewritingPlagiarism(false);
+    }
   };
+
+  const handleCheckOnPageSEOScoreManually = async () => {
+    const currentEditorContent = getCleanedHtmlForSave(); 
+    if (!currentEditorContent.trim()) {
+      toast({ title: 'Nothing to Analyze', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
+      return;
+    }
+    const currentFormValues = form.getValues();
+    const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'targetWordCount'];
+    const allRequiredFieldsValid = await form.trigger(requiredFields);
+    if (!allRequiredFieldsValid) {
+      toast({ title: 'Form Incomplete for SEO Analysis', description: 'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.', variant: 'destructive', duration: 8000 });
+      requiredFields.forEach(field => {
+        if (!form.getFieldState(field).isDirty && !form.getValues(field)) {
+          form.setError(field, { type: 'manual', message: `${field.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())} is required.` });
+        }
+      });
+      return;
+    }
+    await runPostGenerationAnalyses(currentEditorContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+  };
+
+  const handleEditorInput = (e: React.FormEvent<HTMLDivElement>) => {
+    const currentText = e.currentTarget.innerText;
+    setEditorWordCount(countWords(currentText));
   
-  const handleHumanize = () => toast({ title: "Humanize Content", description: "Humanize functionality to be implemented."});
-  const handleRewrite = () => toast({ title: "Rewrite Content", description: "Rewrite functionality to be implemented."});
+    const isUserEdit = e.nativeEvent instanceof InputEvent; 
+    if (isUserEdit) {
+        setAiContentAnalysis(null); 
+        setPlagiarismScore("N/A");
+        setRankingPotential(null);
+        resetHumanizationTracking();
+    }
+  };
+
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingAIScore || isCheckingPlagiarism || isRewritingPlagiarism || isEstimatingRanking;
 
   return (
-    <div className="container mx-auto py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-8">
-        <Card className="lg:col-span-2 shadow-lg h-fit">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Wand2 className="h-6 w-6 text-primary" />
-              <CardTitle className="font-headline text-xl">Blog Generator</CardTitle>
-            </div>
-            <CardDescription>Fill in the details to generate your blog post.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={form.handleSubmit(handleGenerateBlog)} className="space-y-6">
-              <div>
-                <Label htmlFor="blogTitle">Blog Title</Label>
-                <Input id="blogTitle" {...form.register("blogTitle")} placeholder="e.g., The Future of AI Writing" />
-                {form.formState.errors.blogTitle && <p className="text-sm text-destructive mt-1">{form.formState.errors.blogTitle.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="primaryKeyword">Primary Keyword</Label>
-                <Input id="primaryKeyword" {...form.register("primaryKeyword")} placeholder="e.g., AI writing tools" />
-                {form.formState.errors.primaryKeyword && <p className="text-sm text-destructive mt-1">{form.formState.errors.primaryKeyword.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="secondaryKeyword">Secondary Keyword</Label>
-                <Input id="secondaryKeyword" {...form.register("secondaryKeyword")} placeholder="e.g., content creation" />
-                {form.formState.errors.secondaryKeyword && <p className="text-sm text-destructive mt-1">{form.formState.errors.secondaryKeyword.message}</p>}
-              </div>
-              <div>
-                <Label htmlFor="tone">Tone</Label>
-                <Controller
-                  name="tone"
-                  control={form.control}
-                  render={({ field }) => (
+    <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <Card className="lg:col-span-1 shadow-lg rounded-xl">
+        <CardHeader>
+          <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> Blog Generator</CardTitle>
+          <CardDescription>Fill in the details to generate your blog post.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
+              <FormField
+                control={form.control}
+                name="blogTitle"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Blog Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., The Future of AI Writing" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="primaryKeyword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Primary Keyword</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., AI writing tools" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="secondaryKeyword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Secondary Keyword</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., content creation" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="tone"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Tone</FormLabel>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <SelectTrigger><SelectValue placeholder="Select tone" /></SelectTrigger>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select a tone" />
+                        </SelectTrigger>
+                      </FormControl>
                       <SelectContent>
-                        {TONES.map(tone => <SelectItem key={tone} value={tone}>{tone}</SelectItem>)}
+                        {toneOptions.map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
-                  )}
-                />
-              </div>
-              <div>
-                <Label htmlFor="targetWordCount">Target Word Count</Label>
-                <Input id="targetWordCount" type="number" {...form.register("targetWordCount")} placeholder="500" />
-                {form.formState.errors.targetWordCount && <p className="text-sm text-destructive mt-1">{form.formState.errors.targetWordCount.message}</p>}
-              </div>
-              
-              <div className="space-y-1">
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="targetWordCount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Target Word Count</FormLabel>
+                    <FormControl>
+                      <Input type="number" placeholder="e.g., 500" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="space-y-4">
                 <div className="flex items-center gap-2">
-                  <Label>Reference Blogs (Optional)</Label>
+                  <h3 className="text-lg font-medium">Reference Blogs (Optional)</h3>
                   <TooltipProvider>
                     <Tooltip>
-                      <TooltipTrigger asChild><Button variant="ghost" size="icon" className="h-5 w-5 p-0"><Info className="h-4 w-4 text-muted-foreground" /></Button></TooltipTrigger>
-                      <TooltipContent><p>Provide URLs of blogs for structural or stylistic inspiration.</p></TooltipContent>
+                      <TooltipTrigger asChild>
+                         <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
+                           <Info className="h-4 w-4 text-muted-foreground" />
+                         </Button>
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-xs">
+                        <p>Provide URLs of up to 3 top-ranking blogs for your primary keyword or topic. The AI will analyze their structure (headings, flow) for inspiration. Content will NOT be copied. Fetching might fail for sites with anti-bot measures or heavy JavaScript.</p>
+                      </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
                 </div>
-                <Input {...form.register("referenceBlogUrl1")} placeholder="Reference URL 1: https://example.com/blog-post-1"/>
-                {form.formState.errors.referenceBlogUrl1 && <p className="text-sm text-destructive mt-1">{form.formState.errors.referenceBlogUrl1.message}</p>}
-                <Input {...form.register("referenceBlogUrl2")} placeholder="Reference URL 2: https://example.com/blog-post-2"/>
-                 {form.formState.errors.referenceBlogUrl2 && <p className="text-sm text-destructive mt-1">{form.formState.errors.referenceBlogUrl2.message}</p>}
-                <Input {...form.register("referenceBlogUrl3")} placeholder="Reference URL 3: https://example.com/blog-post-3"/>
-                 {form.formState.errors.referenceBlogUrl3 && <p className="text-sm text-destructive mt-1">{form.formState.errors.referenceBlogUrl3.message}</p>}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <FileUploadBox
-                  id="knowledgeBase"
-                  title="Knowledge Base"
-                  description="Upload a .txt file with specific SEO instructions or content guidelines."
-                  fileInfo="Max 5MB. For SEO, keywords, guidelines."
-                  icon={UploadCloud}
-                  fileName={knowledgeBaseFileName}
-                  onFileChange={(e) => handleFileChange(e, "knowledgeBase", setKnowledgeBaseFileName)}
-                  error={form.formState.errors.knowledgeBase?.message as string | undefined}
-                />
-                <FileUploadBox
-                  id="brandGuidelines"
-                  title="Brand Guidelines"
-                  description="Upload a .txt file with compliance rules, do's & don'ts for your brand."
-                  fileInfo="Max 5MB. For compliance, brand voice."
-                  icon={UploadCloud}
-                  fileName={brandGuidelinesFileName}
-                  onFileChange={(e) => handleFileChange(e, "brandGuidelines", setBrandGuidelinesFileName)}
-                  error={form.formState.errors.brandGuidelines?.message as string | undefined}
-                />
+                {[1, 2, 3].map((num) => (
+                  <FormField
+                    key={num}
+                    control={form.control}
+                    name={`referenceUrl${num}` as keyof BlogGenerationFormValues}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel htmlFor={`referenceUrl${num}`}>Reference URL {num}</FormLabel>
+                        <FormControl>
+                          <Input id={`referenceUrl${num}`} placeholder={`https://example.com/blog-post-${num}`} {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                ))}
               </div>
               
-              <Button type="submit" className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={isLoading}>
-                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Generate Blog"}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Card className="shadow-md">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <FileCheck className="h-5 w-5 text-primary" />
+                      Knowledge Base
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Upload a .txt file with specific SEO instructions or content guidelines.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Input
+                          id="knowledgeFile"
+                          type="file"
+                          accept=".txt"
+                          className="hidden"
+                          onChange={handleKnowledgeFileChange}
+                          ref={knowledgeFileRef}
+                        />
+                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
+                          <label htmlFor="knowledgeFile" className="cursor-pointer flex items-center justify-center w-full h-full">
+                            <Upload className="h-4 w-4" />
+                          </label>
+                        </Button>
+                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={knowledgeFileName || 'No file chosen'}>
+                          {knowledgeFileName || 'No file chosen'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Max 5MB. For SEO instructions, keywords, or content guidelines.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="shadow-md">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <ListChecks className="h-5 w-5 text-primary" />
+                      Brand Guidelines
+                    </CardTitle>
+                    <CardDescription className="text-xs">
+                      Upload a .txt file with compliance rules, do's & don'ts for your brand.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-2">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <Input
+                          id="brandFile"
+                          type="file"
+                          accept=".txt"
+                          className="hidden"
+                          onChange={handleBrandGuidelinesFileChange}
+                          ref={brandFileRef}
+                        />
+                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
+                           <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
+                            <Upload className="h-4 w-4" />
+                          </label>
+                        </Button>
+                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={brandGuidelinesFileName || 'No file chosen'}>
+                          {brandGuidelinesFileName || 'No file chosen'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Max 5MB. For compliance, brand voice, or other specific requirements.
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+              <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                Generate Blog
               </Button>
             </form>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-3 shadow-lg">
-          <CardHeader>
-            <CardTitle className="font-headline text-xl">Generated Content</CardTitle>
-            <CardDescription>Review and edit your AI-generated blog post and meta tags below.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div>
-              <Label htmlFor="metaTitleGenerated">Meta Title</Label>
-              <Input 
-                id="metaTitleGenerated" 
-                value={generatedContent.metaTitle} 
-                onChange={(e) => setGeneratedContent(p => ({...p, metaTitle: e.target.value.slice(0, MAX_META_TITLE_LENGTH)}))} 
-                placeholder="Generated Meta Title will appear here..." 
-              />
-              <p className="text-xs text-muted-foreground text-right mt-1">{generatedContent.metaTitle.length}/{MAX_META_TITLE_LENGTH} characters</p>
-            </div>
-            <div>
-              <Label htmlFor="metaDescriptionGenerated">Meta Description</Label>
-              <Textarea 
-                id="metaDescriptionGenerated" 
-                value={generatedContent.metaDescription} 
-                onChange={(e) => setGeneratedContent(p => ({...p, metaDescription: e.target.value.slice(0, MAX_META_DESC_LENGTH)}))} 
-                placeholder="Generated Meta Description will appear here..." 
-                rows={3} 
-              />
-              <p className="text-xs text-muted-foreground text-right mt-1">{generatedContent.metaDescription.length}/{MAX_META_DESC_LENGTH} characters</p>
-            </div>
-            
-            <div>
-              <Label>Blog Content</Label>
-              <div className="mt-1 border rounded-md shadow-sm">
-                <div className="flex flex-wrap items-center gap-1 p-2 border-b bg-muted rounded-t-md overflow-x-auto">
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('undo')} title="Undo"><Undo size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('redo')} title="Redo"><Redo size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('bold')} title="Bold"><Bold size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('italic')} title="Italic"><Italic size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('underline')} title="Underline"><Underline size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('strikeThrough')} title="Strikethrough"><Strikethrough size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H1')} title="Heading 1"><Heading1 size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H2')} title="Heading 2"><Heading2 size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H3')} title="Heading 3"><Heading3 size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H4')} title="Heading 4"><Heading4 size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'p')} title="Paragraph"><Pilcrow size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('insertUnorderedList')} title="Unordered List"><List size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('insertOrderedList')} title="Ordered List"><ListOrdered size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'blockquote')} title="Quote"><QuoteIcon size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('createLink')} title="Insert Link"><LinkIcon size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('unlink')} title="Unlink"><Link2Off size={18}/></Button>
-                  <Button variant="ghost" size="icon" onClick={() => execCommand('removeFormat')} title="Clear Formatting"><RemoveFormattingIcon size={18}/></Button>
-                </div>
-                <ScrollArea className="h-[400px] sm:h-[600px]">
-                <div
-                  ref={contentEditableRef}
-                  contentEditable
-                  onInput={handleContentChange}
-                  className="prose prose-sm dark:prose-invert max-w-none p-4 focus:outline-none min-h-[200px]"
-                  dangerouslySetInnerHTML={{ __html: generatedContent.blogPostContent }}
+          </Form>
+          <div className="mt-6">
+            {(rankingPotential || isEstimatingRanking) ? (
+                <RankingPotentialGauge
+                    score={rankingPotential?.score ?? (isEstimatingRanking ? null : 0) } // Changed from potentialScore
+                    justification={rankingPotential?.justification}
+                    positivePoints={rankingPotential?.positivePoints}
+                    areasForImprovement={rankingPotential?.areasForImprovement}
                 />
-                </ScrollArea>
-                <div className="text-xs text-muted-foreground text-right p-2 border-t">
-                  Word Count: {wordCount}
-                </div>
-              </div>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2 shadow-lg rounded-xl">
+        <CardHeader>
+          <CardTitle className="text-2xl">Generated Content</CardTitle>
+          <CardDescription>Review and edit your AI-generated blog post and meta tags below. Highlighted words indicate potential AI-like phrases with suggestions on hover.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col">
+        <TooltipProvider>
+          <div className="space-y-4 mb-4">
+            <div>
+              <Label htmlFor="metaTitleOutput" className="text-sm font-medium">Meta Title</Label>
+              <Input
+                id="metaTitleOutput"
+                value={generatedMetaTitle}
+                onChange={(e) => {setGeneratedMetaTitle(e.target.value); setRankingPotential(null);}}
+                placeholder="Generated Meta Title will appear here..."
+                className="mt-1 bg-muted/30"
+              />
+              <p className="text-xs text-muted-foreground text-right mt-1">
+                {generatedMetaTitle.length} characters
+              </p>
             </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-2 mt-4">
-              <Button variant="outline" onClick={() => form.handleSubmit(handleGenerateBlog)()} disabled={isLoading} className="flex-1 sm:flex-none">
-                <RotateCcw className="mr-2 h-4 w-4" />Regenerate
-              </Button>
-              <Button onClick={handleCopyToClipboard} disabled={!generatedContent.blogPostContent || isLoading} className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white">
-                <Copy className="mr-2 h-4 w-4" />Copy to Clipboard
-              </Button>
+            <div>
+              <Label htmlFor="metaDescriptionOutput" className="text-sm font-medium">Meta Description</Label>
+              <Textarea
+                id="metaDescriptionOutput"
+                value={generatedMetaDescription}
+                onChange={(e) => {setGeneratedMetaDescription(e.target.value); setRankingPotential(null);}}
+                placeholder="Generated Meta Description will appear here..."
+                rows={3}
+                className="mt-1 bg-muted/30"
+              />
+              <p className="text-xs text-muted-foreground text-right mt-1">
+                {generatedMetaDescription.length} characters
+              </p>
             </div>
+          </div>
+          <Separator className="mb-4" />
 
-
-            <div className="mt-6 space-y-4">
-               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <Button 
-                  onClick={handleHumanize} 
-                  disabled={isLoading || !generatedContent.blogPostContent}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                >
-                  <Wand2 className="mr-2 h-4 w-4" />Humanize it
-                </Button>
-                <Button 
-                  onClick={handleRewrite} 
-                  disabled={isLoading || !generatedContent.blogPostContent}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
-                >
-                  <Settings2 className="mr-2 h-4 w-4" />Rewrite (Plagiarism-Free)
-                </Button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <Button variant={analysisStatus.aiScoreChecked ? "default" : "outline"} onClick={handleCheckAiScore} disabled={isLoading || !generatedContent.blogPostContent} className="w-full justify-start text-left">
-                  <ShieldCheck className={cn("mr-2 h-4 w-4", analysisStatus.aiScoreChecked && "text-green-500")} /> Check AI Score
-                </Button>
-                <Button variant={analysisStatus.seoScoreChecked ? "default" : "outline"} onClick={handleCheckSeoScore} disabled={isLoading || !generatedContent.blogPostContent} className="w-full justify-start text-left">
-                  <BarChartHorizontalBig className={cn("mr-2 h-4 w-4", analysisStatus.seoScoreChecked && "text-green-500")} /> Check On-Page SEO Score
-                </Button>
-                <Button variant={analysisStatus.plagiarismScoreChecked ? "default" : "outline"} onClick={handleCheckPlagiarismScore} disabled={isLoading || !generatedContent.blogPostContent} className="w-full justify-start text-left">
-                  <FileText className={cn("mr-2 h-4 w-4", analysisStatus.plagiarismScoreChecked && "text-green-500")} /> Check Plagiarism Score
-                </Button>
-              </div>
-              
-            </div>
-          </CardContent>
-          <CardFooter>
-            <Button onClick={handleSaveContent} disabled={!generatedContent.blogPostContent || isLoading} className="w-full bg-blue-600 hover:bg-blue-700 text-white">
-              <Save className="mr-2 h-4 w-4" />Save Content
+          <RichTextToolbarMock {...richTextHandlers} />
+          <div className="my-2 flex flex-col sm:flex-row gap-2 border-x border-b p-2 rounded-b-md">
+            <Button onClick={handleRegenerate} variant="outline" className="flex-1" disabled={allOperationsDisabled}>
+              {isRegenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Regenerate
             </Button>
-          </CardFooter>
-        </Card>
-      </div>
+            <Button onClick={handleCopy} variant="outline" className="flex-1 text-accent-foreground bg-accent hover:bg-accent/90 border-accent">
+              <Copy className="mr-2 h-4 w-4" />
+              Copy to Clipboard
+            </Button>
+          </div>
+
+          <div
+            ref={editorRef}
+            contentEditable={true}
+            onInput={handleEditorInput}
+            className="editable-div mt-2 flex-grow min-h-[400px] w-full rounded-md border border-input bg-background px-3 py-2 text-base leading-relaxed ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+            data-placeholder="Your generated blog post will appear here..."
+          />
+          <p className="text-xs text-muted-foreground text-right mt-1">
+            {editorWordCount} words
+          </p>
+
+          <div className="mt-6 space-y-6"> 
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
+                      {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                      Humanize it
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>Regenerates content then iteratively humanizes & checks AI score (up to 3 times or until score &lt;= 5%).</p>
+                  </TooltipContent>
+                </Tooltip>
+                <Button onClick={handleRewritePlagiarism} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
+                  {isRewritingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Replace className="mr-2 h-4 w-4" />}
+                  Rewrite (Plagiarism-Free)
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <Button onClick={() => handleCheckAIScoreInternal()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingAIScore}>
+                  {isCheckingAIScore ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Percent className="mr-2 h-4 w-4" />}
+                  Check AI Score
+                </Button>
+                <Button onClick={handleCheckPlagiarismScoreInternal} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
+                  {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+                  Check Plagiarism Score
+                </Button>
+              </div>
+               <div className="mt-2"> 
+                <Button 
+                  onClick={handleCheckOnPageSEOScoreManually} 
+                  variant="outline" 
+                  className="w-full" 
+                  disabled={allOperationsDisabled || !editorRef.current?.innerHTML.trim()}
+                >
+                  {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
+                  Check On-Page SEO Score
+                </Button>
+              </div>
+            </div>
+             <Button onClick={handleSaveContent} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
+              {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              Save Content
+            </Button>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader className="p-4">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">AI Content Score</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-0 text-center">
+                  <p className="text-4xl font-bold">
+                    {aiContentAnalysis ? `${aiContentAnalysis.score}%` : 'N/A'} 
+                  </p>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="p-4">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">Plagiarism Score</CardTitle>
+                </CardHeader>
+                <CardContent className="p-4 pt-0 text-center">
+                  <p className="text-4xl font-bold">{plagiarismScore}</p>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </TooltipProvider>
+        </CardContent>
+      </Card>
     </div>
   );
 }
-    
-
-    
-
-    
-
-    
-
-    
 
     
