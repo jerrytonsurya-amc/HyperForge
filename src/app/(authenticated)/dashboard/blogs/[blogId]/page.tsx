@@ -11,10 +11,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getBlogById, updateBlogPost, deleteBlogPost, type BlogDocument } from '@/lib/firebase/firestoreService'; // Updated imports
-import { useAuth } from '@/contexts/AuthContext'; // For checking ownership or workspace edit rights
+import { getBlogById, updateBlogPost, deleteBlogPost, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { useAuth } from '@/contexts/AuthContext';
 
-// Debounce helper function
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
   let timeout: ReturnType<typeof setTimeout> | null = null;
   return (...args: Parameters<F>): Promise<ReturnType<F>> =>
@@ -63,7 +62,6 @@ export default function EditBlogPage() {
     }
   }, []);
 
-  // Fetch blog data
   useEffect(() => {
     if (!blogId) {
       toast({ title: "Error", description: "Blog ID is missing.", variant: "destructive" });
@@ -83,10 +81,7 @@ export default function EditBlogPage() {
             setMetaTitle(blogData.metaTitle || "");
             setMetaDescription(blogData.metaDescription || "");
             const currentContent = blogData.contentHtml || "";
-            setEditorContentHtml(currentContent);
-            if (contentEditableRef.current) {
-              contentEditableRef.current.innerHTML = currentContent;
-            }
+            setEditorContentHtml(currentContent); // Update state, useEffect below will handle DOM
             updateWordCount(currentContent);
             
             setInitialBlogData({
@@ -119,6 +114,13 @@ export default function EditBlogPage() {
     };
   }, [blogId, router, toast, updateWordCount]);
 
+  // Effect to synchronize editorContentHtml state with the contentEditable div's innerHTML
+  useEffect(() => {
+    if (contentEditableRef.current && contentEditableRef.current.innerHTML !== editorContentHtml) {
+      contentEditableRef.current.innerHTML = editorContentHtml;
+    }
+  }, [editorContentHtml]);
+
 
   const performSave = useCallback(async (currentData: EditableBlogData) => {
     if (!blogId) return;
@@ -127,13 +129,11 @@ export default function EditBlogPage() {
         return;
     }
 
-    // Compare with initial data to prevent saving if nothing changed
     if (initialBlogData &&
         currentData.title === initialBlogData.title &&
         currentData.contentHtml === initialBlogData.contentHtml &&
         currentData.metaTitle === initialBlogData.metaTitle &&
         currentData.metaDescription === initialBlogData.metaDescription) {
-      // console.log("No changes detected, skipping save.");
       return;
     }
 
@@ -143,12 +143,8 @@ export default function EditBlogPage() {
 
     try {
       await updateBlogPost(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription);
-      setInitialBlogData(currentData); // Update initial data to current saved state
+      setInitialBlogData(currentData); 
       setSaveStatus("saved");
-      // Toast for manual save, subtle indication for auto-save
-      if (!isAutoSaving) { // This check might be tricky with debouncing; consider if toast always needed
-         // toast({ title: "Blog Saved", description: "Your changes have been saved." });
-      }
     } catch (error: any) {
       toast({ title: "Save Failed", description: error.message || "Could not save changes.", variant: "destructive" });
       setSaveStatus("idle");
@@ -157,15 +153,16 @@ export default function EditBlogPage() {
       setIsAutoSaving(false);
       setTimeout(() => {
         if (saveStatus === "saved") setSaveStatus("idle");
-      }, 2000); // Reset "Saved" status after a bit
+      }, 2000); 
     }
-  }, [blogId, toast, user, initialBlogData, isAutoSaving, saveStatus]); // Added saveStatus to dependencies
+  }, [blogId, toast, user, initialBlogData, saveStatus]); 
 
   const debouncedSave = useCallback(debounce(performSave, 2000), [performSave]);
 
   useEffect(() => {
     if (!isLoading && initialBlogData) {
         const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription };
+        // Check if currentData is actually different from initialBlogData before calling debouncedSave
         if (JSON.stringify(currentData) !== JSON.stringify(initialBlogData)) {
             debouncedSave(currentData);
         }
@@ -176,16 +173,16 @@ export default function EditBlogPage() {
   const handleEditorInput = () => {
     if (contentEditableRef.current) {
       const newHtml = contentEditableRef.current.innerHTML;
-      setEditorContentHtml(newHtml); // This will trigger the autosave useEffect
+      setEditorContentHtml(newHtml); 
       updateWordCount(newHtml);
     }
   };
   
   const execCommand = (command: string, value?: string) => {
     if (contentEditableRef.current) {
-        contentEditableRef.current.focus(); // Ensure editor has focus
+        contentEditableRef.current.focus(); 
         document.execCommand(command, false, value);
-        handleEditorInput(); // Trigger content update and autosave
+        handleEditorInput(); 
     }
   };
 
@@ -213,7 +210,7 @@ export default function EditBlogPage() {
   
   const handleDownloadDoc = () => {
     const contentToDownload = `Title: ${title}\n\nMeta Title: ${metaTitle}\nMeta Description: ${metaDescription}\n\nContent:\n${contentEditableRef.current?.innerText || editorContentHtml.replace(/<[^>]+>/g, '')}`;
-    const blob = new Blob([contentToDownload], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([contentToDownload], { type: 'text/plain;charset=utf-utf-8' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = `${title.replace(/\s+/g, '_') || 'blog_post'}.txt`;
@@ -278,7 +275,6 @@ export default function EditBlogPage() {
                 ref={contentEditableRef}
                 contentEditable
                 onInput={handleEditorInput}
-                // dangerouslySetInnerHTML={{ __html: editorContentHtml }} // Managed via ref now for direct manipulation sync
                 className="prose prose-sm dark:prose-invert max-w-none p-4 focus:outline-none min-h-[200px]"
               />
             </ScrollArea>
@@ -298,5 +294,3 @@ export default function EditBlogPage() {
     </Card>
   );
 }
-
-        
