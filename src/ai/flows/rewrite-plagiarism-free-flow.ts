@@ -11,7 +11,7 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
-export const RewritePlagiarismFreeInputSchema = z.object({
+const RewritePlagiarismFreeInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to rewrite to be plagiarism-free.'),
   blogTitle: z.string().describe('The title of the blog post, for context.'),
   primaryKeyword: z.string().describe('The primary keyword, for context and to ensure it remains.'),
@@ -33,7 +33,7 @@ export const RewritePlagiarismFreeInputSchema = z.object({
 });
 export type RewritePlagiarismFreeInput = z.infer<typeof RewritePlagiarismFreeInputSchema>;
 
-export const RewritePlagiarismFreeOutputSchema = z.object({
+const RewritePlagiarismFreeOutputSchema = z.object({
   rewrittenHtmlContent: z.string().describe('The rewritten HTML content, designed to be plagiarism-free.'),
 });
 export type RewritePlagiarismFreeOutput = z.infer<typeof RewritePlagiarismFreeOutputSchema>;
