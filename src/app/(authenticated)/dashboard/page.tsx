@@ -1057,7 +1057,7 @@ export default function BlogPostEditor() {
             ref={editorRef}
             contentEditable={true}
             onInput={handleEditorInput}
-            className="editable-div mt-2 flex-grow min-h-[400px] w-full rounded-md border border-input bg-background px-3 py-2 text-base leading-relaxed ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:text-sm"
+            className="editable-div mt-2 flex-grow min-h-[400px] w-full rounded-md border border-input bg-background px-3 py-2 leading-relaxed ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 prose prose-sm dark:prose-invert max-w-none"
             data-placeholder="Your generated blog post will appear here..."
           />
           <p className="text-xs text-muted-foreground text-right mt-1">

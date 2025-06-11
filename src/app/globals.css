@@ -113,7 +113,7 @@ body {
 
   /* Custom prose styles for blog content font sizes */
   .prose-sm h1 {
-    @apply text-xl; /* 20px */
+    @apply text-[22px] leading-tight; /* 22px */
   }
   .prose-sm h2 {
     @apply text-lg; /* 18px */
