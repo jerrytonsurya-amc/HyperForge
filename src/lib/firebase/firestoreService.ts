@@ -33,10 +33,22 @@ export interface WorkspaceMember {
   id: string; // document id from workspaceMembers collection
   workspaceId: string;
   userId: string;
-  email: string; // Denormalized for display, useful for pending invites
-  role: 'owner' | 'editor' | 'reviewer';
-  status: 'pending' | 'active';
+  email: string; 
+  role: 'owner' | 'editor' | 'reviewer' | 'member'; // Added 'member' role
+  status: 'pending' | 'active'; // 'pending' can be for email invites not yet accepted
   joinedAt?: Timestamp;
+}
+
+export interface WorkspaceInvitation {
+  id: string; // Firestore document ID
+  workspaceId: string;
+  token: string; // Unique invitation token (should be cryptographically secure in production)
+  createdBy: string; // userId of the owner who created the invite
+  createdAt: Timestamp;
+  status: 'pending' | 'accepted' | 'expired'; // Status of the invitation
+  acceptedByUserId?: string; // userId of the user who accepted
+  acceptedAt?: Timestamp;
+  // email?: string; // Optional: if invites are targeted to specific emails
 }
 
 
@@ -58,8 +70,8 @@ export const saveBlogPost = async (
       metaTitle,
       metaDescription,
       writerName,
-      workspaceId: workspaceId || null, // Store null if not provided
-      reviewStatus: workspaceId ? 'draft' : null, // Initial status if in workspace
+      workspaceId: workspaceId || null, 
+      reviewStatus: workspaceId ? 'draft' : null, 
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -70,11 +82,10 @@ export const saveBlogPost = async (
   }
 };
 
-// Function to get all blog posts for a user (personal blogs, not workspace blogs yet)
+// Function to get all blog posts for a user (personal blogs)
 export const getUserBlogs = async (userId: string): Promise<BlogDocument[]> => {
   try {
     const blogsCollection = collection(db, 'blogs');
-    // Fetch blogs where userId matches and workspaceId is not set (or null)
     const q = query(blogsCollection, where('userId', '==', userId), where('workspaceId', '==', null));
     const querySnapshot = await getDocs(q);
     const blogs: BlogDocument[] = [];
@@ -147,14 +158,11 @@ export const deleteBlogPost = async (blogId: string): Promise<void> => {
 
 // --- Workspace Functions ---
 
-// Function to create a new workspace
 export const createWorkspace = async (userId: string, userEmail: string, workspaceName: string): Promise<string> => {
   if (!userId || !userEmail) {
     throw new Error("User ID and Email are required to create a workspace.");
   }
   const batch = writeBatch(db);
-
-  // 1. Create Workspace document
   const workspaceRef = doc(collection(db, 'workspaces'));
   batch.set(workspaceRef, {
     name: workspaceName,
@@ -162,18 +170,15 @@ export const createWorkspace = async (userId: string, userEmail: string, workspa
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
-
-  // 2. Create WorkspaceMember document for the owner
   const memberRef = doc(collection(db, 'workspaceMembers'));
   batch.set(memberRef, {
     workspaceId: workspaceRef.id,
     userId: userId,
-    email: userEmail, // Store the owner's email
+    email: userEmail, 
     role: 'owner',
     status: 'active',
     joinedAt: serverTimestamp(),
   });
-
   try {
     await batch.commit();
     return workspaceRef.id;
@@ -183,7 +188,6 @@ export const createWorkspace = async (userId: string, userEmail: string, workspa
   }
 };
 
-// Function to get all workspaces a user is a member of
 export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> => {
   try {
     const membersCollection = collection(db, 'workspaceMembers');
@@ -193,13 +197,11 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     if (memberSnapshots.empty) {
       return [];
     }
-
-    const workspaceIds = memberSnapshots.docs.map(memberDoc => memberDoc.data().workspaceId as string);
-    
+    const workspaceIds = memberSnapshots.docs.map(memberDoc => memberDoc.data().workspaceId as string).filter(id => !!id);
     if (workspaceIds.length === 0) {
       return [];
     }
-
+    
     // Fetch each workspace document individually
     const workspacePromises = workspaceIds.map(id => getDoc(doc(db, 'workspaces', id)));
     const workspaceDocSnapshots = await Promise.all(workspacePromises);
@@ -209,7 +211,6 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() } as Workspace));
     
     return workspaces.sort((a,b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0) );
-
   } catch (error) {
     console.error('Error fetching user workspaces: ', error);
     const typedError = error as any;
@@ -220,11 +221,8 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
   }
 };
 
-
-// Function to get a single workspace by ID (ensure user has access)
 export const getWorkspaceByIdForUser = async (workspaceId: string, userId: string): Promise<Workspace | null> => {
   try {
-    // First, verify the user is a member of this workspace
     const membersCollection = collection(db, 'workspaceMembers');
     const memberQuery = query(
       membersCollection,
@@ -233,21 +231,15 @@ export const getWorkspaceByIdForUser = async (workspaceId: string, userId: strin
       where('status', '==', 'active')
     );
     const memberSnapshot = await getDocs(memberQuery);
-
     if (memberSnapshot.empty) {
-      console.warn(`User ${userId} is not an active member of workspace ${workspaceId} or workspace does not exist.`);
-      return null; // User is not a member or workspace doesn't exist for them
+      return null; 
     }
-
-    // If user is a member, fetch the workspace details
     const workspaceRef = doc(db, 'workspaces', workspaceId);
     const workspaceSnap = await getDoc(workspaceRef);
-
     if (workspaceSnap.exists()) {
       return { id: workspaceSnap.id, ...workspaceSnap.data() } as Workspace;
     } else {
-      console.warn(`Workspace ${workspaceId} not found, though user ${userId} has a membership record.`);
-      return null; // Should ideally not happen if membership exists
+      return null; 
     }
   } catch (error) {
     console.error(`Error fetching workspace ${workspaceId} for user ${userId}: `, error);
@@ -255,3 +247,100 @@ export const getWorkspaceByIdForUser = async (workspaceId: string, userId: strin
   }
 };
 
+// --- Workspace Invitation Functions ---
+
+/**
+ * Processes an invitation token, adds the user to the workspace, and updates the invitation status.
+ * This function is called after a new user signs up with an inviteToken.
+ */
+export const processInviteAndAddMember = async (
+  newUserId: string,
+  newUserEmail: string,
+  token: string,
+  defaultRole: WorkspaceMember['role'] = 'member' // Default role for invited user
+): Promise<{ workspaceId: string; workspaceName: string } | null> => {
+  const invitationsRef = collection(db, 'workspaceInvitations');
+  const q = query(invitationsRef, where('token', '==', token), where('status', '==', 'pending'));
+  const inviteSnapshots = await getDocs(q);
+
+  if (inviteSnapshots.empty) {
+    console.warn(`No pending invitation found for token: ${token}`);
+    return null; // Token invalid or already used/expired
+  }
+
+  const inviteDoc = inviteSnapshots.docs[0]; // Should be unique
+  const invitation = { id: inviteDoc.id, ...inviteDoc.data() } as WorkspaceInvitation;
+
+  // Optional: Check for expiration if 'expiresAt' field is used in WorkspaceInvitation
+  // if (invitation.expiresAt && invitation.expiresAt.toMillis() < Date.now()) {
+  //   console.warn(`Invitation token ${token} has expired.`);
+  //   // Optionally update status to 'expired' here
+  //   await updateDoc(doc(db, 'workspaceInvitations', invitation.id), { status: 'expired' });
+  //   return null;
+  // }
+
+  const workspaceId = invitation.workspaceId;
+
+  // Check if user is already a member (should ideally not happen if token is single-use)
+  const membersCollection = collection(db, 'workspaceMembers');
+  const existingMemberQuery = query(membersCollection, where('workspaceId', '==', workspaceId), where('userId', '==', newUserId));
+  const existingMemberSnap = await getDocs(existingMemberQuery);
+  if (!existingMemberSnap.empty) {
+    console.warn(`User ${newUserId} is already a member of workspace ${workspaceId}.`);
+    // Still mark invitation as accepted if it was pending for this user.
+     await updateDoc(doc(db, 'workspaceInvitations', invitation.id), {
+      status: 'accepted',
+      acceptedByUserId: newUserId,
+      acceptedAt: serverTimestamp(),
+    });
+    const workspaceData = await getDoc(doc(db, 'workspaces', workspaceId));
+    return workspaceData.exists() ? { workspaceId, workspaceName: workspaceData.data()?.name || 'Unnamed Workspace' } : null;
+  }
+
+  const batch = writeBatch(db);
+
+  // 1. Add user to workspaceMembers
+  const newMemberRef = doc(collection(db, 'workspaceMembers'));
+  batch.set(newMemberRef, {
+    workspaceId: workspaceId,
+    userId: newUserId,
+    email: newUserEmail,
+    role: defaultRole,
+    status: 'active',
+    joinedAt: serverTimestamp(),
+  });
+
+  // 2. Update invitation status to 'accepted'
+  const inviteRef = doc(db, 'workspaceInvitations', invitation.id);
+  batch.update(inviteRef, {
+    status: 'accepted',
+    acceptedByUserId: newUserId,
+    acceptedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    const workspaceData = await getDoc(doc(db, 'workspaces', workspaceId));
+    if (workspaceData.exists()) {
+      return { workspaceId, workspaceName: workspaceData.data()?.name || 'Unnamed Workspace' };
+    }
+    return null;
+  } catch (error) {
+    console.error('Error processing invitation and adding member:', error);
+    throw new Error('Failed to add user to workspace via invitation.');
+  }
+};
+
+// Placeholder for generating an invite token (to be called by workspace owner UI later)
+// For now, this is NOT CALLED by the current changes but is here for completeness.
+export const generateWorkspaceInvitationToken = async (workspaceId: string, ownerId: string): Promise<string> => {
+  const token = `dummytoken_${workspaceId}_${Date.now()}`; // Replace with secure token generation
+  await addDoc(collection(db, 'workspaceInvitations'), {
+    workspaceId,
+    token,
+    createdBy: ownerId,
+    createdAt: serverTimestamp(),
+    status: 'pending',
+  });
+  return token;
+};

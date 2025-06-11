@@ -16,13 +16,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import Link from "next/link";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, UserPlus } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
+import { processInviteAndAddMember } from "@/lib/firebase/firestoreService";
 
 const signupSchema = z
   .object({
@@ -39,9 +40,19 @@ type SignupFormValues = z.infer<typeof signupSchema>;
 
 export default function SignupPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const { user, loading: authLoading } = useAuth();
+  const { loading: authLoading } = useAuth(); // Removed 'user' as AuthContext handles redirection
+
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+
+  useEffect(() => {
+    const token = searchParams.get('inviteToken');
+    if (token) {
+      setInviteToken(token);
+    }
+  }, [searchParams]);
 
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -62,8 +73,27 @@ export default function SignupPage() {
       );
       // You can set displayName here if you add a name field to the form
       // await updateProfile(userCredential.user, { displayName: "New User" }); 
-      toast({ title: "Signup Successful", description: "Your account has been created." });
-      router.push("/dashboard"); // Redirect after successful signup
+      
+      let mainMessage = "Your account has been created.";
+      let workspaceJoinedMessage = "";
+
+      if (inviteToken && userCredential.user) {
+        try {
+          const result = await processInviteAndAddMember(userCredential.user.uid, userCredential.user.email || values.email, inviteToken);
+          if (result) {
+            workspaceJoinedMessage = ` You've been added to the workspace: ${result.workspaceName}.`;
+            toast({ title: "Joined Workspace!", description: `Successfully joined workspace: ${result.workspaceName}` });
+          } else {
+            toast({ title: "Invite Invalid", description: "The invite link used is invalid or expired.", variant: "destructive" });
+          }
+        } catch (inviteError: any) {
+          console.error("Error processing invite token:", inviteError);
+          toast({ title: "Invite Processing Failed", description: inviteError.message || "Could not process workspace invitation.", variant: "destructive" });
+        }
+      }
+      
+      toast({ title: "Signup Successful", description: mainMessage + workspaceJoinedMessage });
+      router.push("/dashboard"); // Redirect after successful signup & potential invite processing
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -89,8 +119,6 @@ export default function SignupPage() {
     }
   };
 
-  // Display loading spinner while AuthContext is resolving authentication state.
-  // AuthContext will handle redirection if user is already logged in.
   if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -99,14 +127,14 @@ export default function SignupPage() {
     );
   }
   
-  // If user is resolved by AuthContext and they are logged in,
-  // AuthContext should have already redirected them.
-  // If user is null (and authLoading is false), show the signup form.
   return (
     <Card className="shadow-2xl">
       <CardHeader>
         <CardTitle className="text-2xl font-headline">Create Account</CardTitle>
-        <CardDescription>Enter your details to sign up for VisionX AI.</CardDescription>
+        <CardDescription>
+          Enter your details to sign up for VisionX AI.
+          {inviteToken && <span className="block mt-1 text-sm text-primary">You're signing up with an invite!</span>}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
