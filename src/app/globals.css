@@ -124,4 +124,10 @@ body {
   .prose-sm p {
     @apply text-xs; /* 12px */
   }
+  .prose-sm a {
+    @apply no-underline; /* Remove underline from links */
+  }
+  .prose-sm a:hover {
+    @apply underline; /* Optional: Add underline back on hover */
+  }
 }
