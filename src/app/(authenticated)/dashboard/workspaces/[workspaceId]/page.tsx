@@ -137,9 +137,7 @@ export default function WorkspaceDetailPage() {
             <Card className="bg-muted/30">
               <CardContent className="p-4 text-center">
                 <p className="text-sm text-muted-foreground">Member management coming soon.</p>
-                {user?.uid === workspace.ownerId && (
-                     <Button variant="outline" size="sm" className="mt-2" disabled>Invite Members</Button>
-                )}
+                {/* Removed Invite Members button from here */}
               </CardContent>
             </Card>
           </section>
@@ -202,5 +200,3 @@ export default function WorkspaceDetailPage() {
     </div>
   );
 }
-
-    
