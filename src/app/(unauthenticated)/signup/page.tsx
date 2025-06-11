@@ -43,7 +43,7 @@ export default function SignupPage() {
   const searchParams = useSearchParams();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
-  const { loading: authLoading } = useAuth(); // Removed 'user' as AuthContext handles redirection
+  const { user, loading: authLoading } = useAuth(); // AuthContext will handle redirection
 
   const [inviteToken, setInviteToken] = useState<string | null>(null);
 
@@ -53,6 +53,18 @@ export default function SignupPage() {
       setInviteToken(token);
     }
   }, [searchParams]);
+
+  // If user is already authenticated and lands here (e.g. with an invite token),
+  // AuthContext should redirect them to the dashboard where the token will be processed by AuthenticatedLayout.
+  // We still show the loader while AuthContext is figuring this out.
+  useEffect(() => {
+    if (!authLoading && user && inviteToken) {
+      // User is logged in, AuthContext will handle redirect and token processing in AuthenticatedLayout
+      // No need to push here, as AuthContext already manages this.
+      // We keep the inviteToken state for the UI message if needed.
+    }
+  }, [user, authLoading, inviteToken, router]);
+
 
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -71,7 +83,6 @@ export default function SignupPage() {
         values.email,
         values.password
       );
-      // You can set displayName here if you add a name field to the form
       // await updateProfile(userCredential.user, { displayName: "New User" }); 
       
       let mainMessage = "Your account has been created.";
@@ -93,7 +104,8 @@ export default function SignupPage() {
       }
       
       toast({ title: "Signup Successful", description: mainMessage + workspaceJoinedMessage });
-      router.push("/dashboard"); // Redirect after successful signup & potential invite processing
+      // AuthContext will handle redirect to dashboard automatically after signup
+      // router.push("/dashboard"); // No longer needed here
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -127,13 +139,16 @@ export default function SignupPage() {
     );
   }
   
+  // If user is resolved by AuthContext and they are logged in,
+  // AuthContext should have already redirected them.
+  // This form is primarily for unauthenticated users.
   return (
     <Card className="shadow-2xl">
       <CardHeader>
         <CardTitle className="text-2xl font-headline">Create Account</CardTitle>
         <CardDescription>
           Enter your details to sign up for VisionX AI.
-          {inviteToken && <span className="block mt-1 text-sm text-primary">You're signing up with an invite!</span>}
+          {inviteToken && <span className="block mt-1 text-sm text-primary">You're signing up with an invite token!</span>}
         </CardDescription>
       </CardHeader>
       <CardContent>
