@@ -33,6 +33,7 @@ interface EditableBlogData {
   metaTitle: string;
   metaDescription: string;
   reviewStatus?: BlogDocument['reviewStatus'];
+  reviewerName?: BlogDocument['reviewerName'];
 }
 
 export default function EditBlogPage() {
@@ -56,6 +57,7 @@ export default function EditBlogPage() {
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
   const [currentReviewStatus, setCurrentReviewStatus] = useState<BlogDocument['reviewStatus']>(null);
+  const [currentReviewerName, setCurrentReviewerName] = useState<BlogDocument['reviewerName']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
@@ -96,6 +98,7 @@ export default function EditBlogPage() {
             setEditorContentHtml(currentContent);
             updateWordCount(currentContent);
             setCurrentReviewStatus(blogData.reviewStatus);
+            setCurrentReviewerName(blogData.reviewerName);
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -104,6 +107,7 @@ export default function EditBlogPage() {
               metaTitle: blogData.metaTitle || "",
               metaDescription: blogData.metaDescription || "",
               reviewStatus: blogData.reviewStatus,
+              reviewerName: blogData.reviewerName,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -180,12 +184,12 @@ export default function EditBlogPage() {
 
   useEffect(() => {
     if (!isLoading && initialBlogData && user) {
-        const currentData: EditableBlogData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus };
+        const currentData: EditableBlogData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName };
         if (JSON.stringify(currentData) !== JSON.stringify(initialBlogData)) {
             debouncedSave(currentData);
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName]);
 
 
   const handleEditorInput = () => {
@@ -205,7 +209,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName };
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
   };
@@ -250,11 +254,14 @@ export default function EditBlogPage() {
       if (!blogId || !user?.uid || !currentWorkspaceId) {
         throw new Error("Missing information to update review status.");
       }
-      return updateBlogReviewStatus(blogId, newStatus, user.uid, currentWorkspaceId);
+      const reviewerNameToStore = user.displayName || user.email || 'Anonymous Reviewer';
+      return updateBlogReviewStatus(blogId, newStatus, user.uid, reviewerNameToStore, currentWorkspaceId);
     },
     onSuccess: (_, newStatus) => {
       setCurrentReviewStatus(newStatus);
-      setInitialBlogData(prev => prev ? {...prev, reviewStatus: newStatus} : null);
+      const reviewerNameToStore = user?.displayName || user?.email || 'Anonymous Reviewer';
+      setCurrentReviewerName(reviewerNameToStore);
+      setInitialBlogData(prev => prev ? {...prev, reviewStatus: newStatus, reviewerName: reviewerNameToStore} : null);
       toast({ title: "Status Updated", description: `Blog has been ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
@@ -304,11 +311,18 @@ export default function EditBlogPage() {
             <CardDescription>
               {isWorkspaceView ? "Review the content and approve or reject." : "Modify your saved blog content below. Changes are saved automatically."}
             </CardDescription>
-            {currentReviewStatus && (
-              <Badge variant={getStatusBadgeVariant(currentReviewStatus)} className="mt-2 capitalize">
-                Status: {currentReviewStatus.replace('inReview', 'In Review')}
-              </Badge>
-            )}
+            <div className="mt-2 space-y-1">
+              {currentReviewStatus && (
+                <Badge variant={getStatusBadgeVariant(currentReviewStatus)} className="capitalize">
+                  Status: {currentReviewStatus.replace('inReview', 'In Review')}
+                </Badge>
+              )}
+              {isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected') && currentReviewerName && (
+                <p className="text-xs text-muted-foreground">
+                  {currentReviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {currentReviewerName}
+                </p>
+              )}
+            </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
             {isWorkspaceView && user && (

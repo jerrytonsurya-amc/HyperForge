@@ -336,6 +336,11 @@ export default function WorkspaceDetailPage() {
                                {blog.reviewStatus.replace('inReview', 'In Review')}
                              </Badge>
                            )}
+                          {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
+                            <span className="block text-xs text-muted-foreground mt-1">
+                              {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
+                            </span>
+                          )}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="flex-grow">

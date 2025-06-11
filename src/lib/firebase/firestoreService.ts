@@ -12,6 +12,7 @@ export interface BlogData {
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null; // UID of the user who last changed the status
+  reviewerName?: string | null; // Display name/email of the user who last changed the status
   reviewComments?: string | null; // For future use
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -71,6 +72,7 @@ export const saveBlogPost = async (
       workspaceId: null,
       reviewStatus: 'draft', // Personal blogs start as 'draft'
       reviewerId: null,
+      reviewerName: null,
       reviewComments: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -105,6 +107,8 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
       reviewStatus: 'draft', // Status when sent to workspace
+      reviewerId: null,
+      reviewerName: null,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -205,19 +209,15 @@ export const updateBlogReviewStatus = async (
   blogId: string,
   newStatus: BlogDocument['reviewStatus'],
   reviewerId: string, // UID of the user performing the review action
+  reviewerName: string, // Display name or email of the reviewer
   workspaceId: string // To ensure context and for potential rule validation
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
-    // Optional: Fetch the blog to ensure it belongs to the workspaceId before updating, though rules should cover this.
-    // const blogSnap = await getDoc(blogRef);
-    // if (!blogSnap.exists() || blogSnap.data()?.workspaceId !== workspaceId) {
-    //   throw new Error("Blog does not belong to the specified workspace or does not exist.");
-    // }
-
     await updateDoc(blogRef, {
       reviewStatus: newStatus,
       reviewerId: reviewerId,
+      reviewerName: reviewerName,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
