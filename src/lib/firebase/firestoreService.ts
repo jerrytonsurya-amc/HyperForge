@@ -1,6 +1,6 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, documentId, FieldPath } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath } from 'firebase/firestore';
 
 export interface BlogData {
   userId: string;
@@ -194,28 +194,24 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
       return [];
     }
 
-    const workspaceIds = memberSnapshots.docs.map(doc => doc.data().workspaceId);
+    const workspaceIds = memberSnapshots.docs.map(memberDoc => memberDoc.data().workspaceId as string);
     
-    // Firestore 'in' query supports up to 30 elements in the array by default with recent changes.
-    // For more, batching would be needed, but for typical user workspace counts, this should be fine.
-    if (workspaceIds.length === 0) return [];
+    if (workspaceIds.length === 0) {
+      return [];
+    }
 
-    const workspacesCollection = collection(db, 'workspaces');
-    // Fetch workspace documents where the document ID is in the workspaceIds list
-    // This requires using FieldPath.documentId()
-    const workspaceQuery = query(workspacesCollection, where(FieldPath.documentId(), 'in', workspaceIds));
-    
-    const workspaceSnapshots = await getDocs(workspaceQuery);
-    const workspaces: Workspace[] = [];
-    workspaceSnapshots.forEach((doc) => {
-      workspaces.push({ id: doc.id, ...doc.data() } as Workspace);
-    });
+    // Fetch each workspace document individually
+    const workspacePromises = workspaceIds.map(id => getDoc(doc(db, 'workspaces', id)));
+    const workspaceDocSnapshots = await Promise.all(workspacePromises);
+
+    const workspaces: Workspace[] = workspaceDocSnapshots
+      .filter(snapshot => snapshot.exists())
+      .map(snapshot => ({ id: snapshot.id, ...snapshot.data() } as Workspace));
     
     return workspaces.sort((a,b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0) );
 
   } catch (error) {
     console.error('Error fetching user workspaces: ', error);
-    // Cast error to any to access code property, or check its type
     const typedError = error as any;
     if (typedError.code === 'failed-precondition' && typedError.message.includes('The query requires an index')) {
          throw new Error('Could not fetch user workspaces. Firestore index required. Please check Firestore console for index creation link.');
