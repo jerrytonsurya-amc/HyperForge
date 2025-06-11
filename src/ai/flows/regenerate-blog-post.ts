@@ -1,234 +1,284 @@
 
 'use server';
+
 /**
- * @fileOverview Regenerates a blog post based on provided inputs, aiming for a fresh take.
+ * @fileOverview AI agent that regenerates a blog post based on given input parameters,
+ * aiming for a human-like and engaging style, including meta title and description.
  *
- * - regenerateBlogPost - A function that regenerates a blog post.
+ * - regenerateBlogPost - A function that handles the blog post regeneration process.
  * - RegenerateBlogPostInput - The input type for the regenerateBlogPost function.
  * - RegenerateBlogPostOutput - The return type for the regenerateBlogPost function.
  */
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
+import { fetchUrlContentTool, type FetchUrlContentOutput, FetchUrlContentOutputSchema } from '@/ai/tools/fetch-url-content-tool';
 
-// Input schema is similar to generation, as regeneration uses the same core parameters
+
 const RegenerateBlogPostInputSchema = z.object({
   blogTitle: z.string().describe('The title of the blog post.'),
-  primaryKeyword: z.string().describe('The primary keyword for SEO.'),
-  secondaryKeyword: z.string().describe('The secondary keyword for SEO.'),
+  primaryKeyword: z.string().describe('The primary keyword for the blog post.'),
+  secondaryKeyword: z.string().describe('The secondary keyword for the blog post.'),
   tone: z
-    .enum([
-      'Informative',
-      'Casual',
-      'Formal',
-      'Humorous',
-      'Persuasive',
-      'Technical',
-      'Storytelling',
-      'Academic',
-      'Empathetic',
-    ])
+    .enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'])
     .describe('The tone of the blog post.'),
-  targetWordCount: z.number().describe('The target word count for the blog post.'),
-  referenceBlogUrls: z
-    .array(z.string().url("Each reference blog URL must be a valid URL."))
-    .max(3)
-    .optional()
-    .describe('Up to 3 reference blog URLs for structural inspiration.'),
-  knowledgeBase: z.string().optional().describe('Knowledge base for SEO instructions/content guidelines.'),
-  brandGuidelines: z.string().optional().describe('Brand guidelines for compliance rules/brand voice.'),
+  targetWordCount: z
+    .number()
+    .describe('The target word count for the blog post.'),
+  knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file, providing SEO instructions or content guidelines.'),
+  brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file, providing compliance rules, do\'s & don\'ts, or brand voice information.'),
+  referenceUrl1: z.string().url().optional().or(z.literal('')).describe('Optional URL for the first reference blog post.'),
+  referenceUrl2: z.string().url().optional().or(z.literal('')).describe('Optional URL for the second reference blog post.'),
+  referenceUrl3: z.string().url().optional().or(z.literal('')).describe('Optional URL for the third reference blog post.'),
 });
-
 export type RegenerateBlogPostInput = z.infer<typeof RegenerateBlogPostInputSchema>;
 
-// Internal schema for the prompt, including scraped content
-const InternalRegenerateBlogPostPromptInputSchema = RegenerateBlogPostInputSchema.extend({
-  scrapedReferenceStructures: z.string().optional().describe('Combined text content scraped from reference URLs for structural inspiration.')
-});
-type InternalRegenerateBlogPostPromptInput = z.infer<typeof InternalRegenerateBlogPostPromptInputSchema>;
-
-
 const RegenerateBlogPostOutputSchema = z.object({
-  metaTitle: z.string().describe('SEO-friendly meta title (50-60 chars).'),
-  metaDescription: z.string().describe('Compelling meta description (150-160 chars).'),
-  blogPostContent: z.string().describe('Newly regenerated blog post content in HTML format.'),
-  // In the original page.tsx, referenceFetchResults was also part of the output type,
-  // but it seems more logical for it to be processed and handled within the flow itself
-  // or passed back if truly needed by the frontend for display post-regeneration.
-  // For now, keeping output schema focused on core content.
-  // referenceFetchResults: z.array(z.object({ url: z.string(), htmlContent: z.string().optional(), error: z.string().optional() })).optional(),
+  metaTitle: z.string().describe('A concise and SEO-friendly meta title for the regenerated blog post (around 50-60 characters), optimized for search engines and including the primary keyword if natural.'),
+  metaDescription: z.string().describe('A compelling meta description for the regenerated blog post (around 150-160 characters) that summarizes the content, includes keywords naturally, and encourages clicks from search results.'),
+  blogPost: z.string().describe('The regenerated blog post content in HTML format.'),
+  referenceFetchResults: z.array(FetchUrlContentOutputSchema).optional().describe('Results of fetching reference URLs, including any errors.'),
 });
-
 export type RegenerateBlogPostOutput = z.infer<typeof RegenerateBlogPostOutputSchema>;
 
-// Placeholder fetchAndExtractText function, can be shared or imported if identical to generate-blog-post
-async function fetchAndExtractText(url: string): Promise<string> {
-  try {
-    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }});
-    if (!response.ok) {
-      console.error(`Failed to fetch ${url}: ${response.status} ${response.statusText}. URL will be skipped.`);
-      return "";
-    }
-    const html = await response.text();
-    let textContent = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-    textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-    textContent = textContent.replace(/<[^>]*>/g, ' ');
-    textContent = textContent.replace(/\s\s+/g, ' ').trim();
-    
-    if (textContent.length > 10000) {
-        textContent = textContent.substring(0, 10000) + "... (content truncated)";
-    }
-    return `Content from ${url}:\n${textContent}\n\n`;
-  } catch (error: any) {
-    console.error(`Error processing ${url}:`, error.message, ". URL will be skipped.");
-    return "";
-  }
-}
 
-export async function regenerateBlogPost(input: RegenerateBlogPostInput): Promise<RegenerateBlogPostOutput> {
-  let scrapedContents: string | undefined = undefined;
-
-  if (input.referenceBlogUrls && input.referenceBlogUrls.length > 0) {
-    const scrapedResults = await Promise.all(
-      input.referenceBlogUrls.map(url => fetchAndExtractText(url))
-    );
-    scrapedContents = scrapedResults.filter(content => content.trim() !== "").join('');
-    if (scrapedContents.trim() === "") {
-        scrapedContents = undefined;
-    }
-  }
-  
-  const promptInput: InternalRegenerateBlogPostPromptInput = {
-    ...input,
-    scrapedReferenceStructures: scrapedContents,
-  };
-  return regenerateBlogPostFlow(promptInput);
-}
-
-// The prompt for regeneration would be very similar to the generation prompt.
-// It might include phrasing like "Regenerate a new version of the following blog post"
-// or "Provide an alternative take on this topic."
-const regenerateBlogPostPrompt = ai.definePrompt({
-  name: 'regenerateBlogPostPrompt',
-  input: {schema: InternalRegenerateBlogPostPromptInputSchema},
-  output: {schema: RegenerateBlogPostOutputSchema},
-  config: { 
-    temperature: 0.95, // Consistent with generateBlogPost
-    topK: 50,         // Consistent with generateBlogPost
-  },
-  // Using the same detailed prompt as generateBlogPost for now.
-  // This could be customized for regeneration specifically if needed.
-  prompt: `You are an expert blog writer with deep experience in the subject matter. Your task is to **regenerate a new version** of a blog post based on the provided inputs. Write from a first-person perspective ("I," "my," "me"). Dig deep into the topic to provide valuable information that reflects your expertise. Ensure factual accuracy is >95%.
-
-  Based on the following input, regenerate the blog post.
-
-  Blog Title: {{{blogTitle}}}
-  Primary Keyword: {{{primaryKeyword}}}
-  Secondary Keyword: {{{secondaryKeyword}}}
-  Tone: {{{tone}}}
-  Target Word Count: {{{targetWordCount}}}
-
-  {{#if referenceBlogUrls.length}}
-  Reference Blog URLs (for context, some may have been skipped if fetching failed):
-  {{#each referenceBlogUrls}}
-  - {{{this}}}
-  {{/each}}
-  {{/if}}
-
-  {{#if scrapedReferenceStructures}}
-  Scraped Text Content from Reference URLs (use this to understand their structure, headings, and content flow for inspiration. Do NOT copy directly, but emulate the organizational style if appropriate for the new topic):
-  {{{scrapedReferenceStructures}}}
-  {{else}}
-  {{#if referenceBlogUrls.length}}
-  (No content could be scraped from the provided reference URLs, or they were not parseable. Proceeding without structural reference from them.)
-  {{/if}}
-  {{/if}}
-
-  {{#if knowledgeBase}}
-  User-Provided Knowledge Base (Specific SEO instructions/content guidelines to prioritize):
-  {{{knowledgeBase}}}
-  {{/if}}
-
-  {{#if brandGuidelines}}
-  User-Provided Brand Guidelines (Specific compliance rules/brand voice to prioritize):
-  {{{brandGuidelines}}}
-  {{/if}}
-
-  General Instructions for HTML Output:
-  - The blog post content MUST be in HTML format.
-  - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
-  - **CRITICAL HTML STRUCTURE RULES:**
-    - Use H2, H3, and H4 tags **EXCLUSIVELY** for section and sub-section headings.
-    - **DO NOT EVER** use H1, H2, H3, or H4 tags for regular paragraph text. All standard paragraphs of text (i.e., blocks of sentences that are not headings or list items) **MUST** be enclosed within their own individual \`<p>...\</p>\` HTML tags. Each paragraph needs its own opening \`<p>\` and closing \`</p>\`. This is essential for correct styling and readability.
-  - Use <ul> or <ol> for lists, with <li> tags for each list item.
-  - If 'Scraped Text Content from Reference URLs' was provided, analyze its structure (e.g., how it uses headings, sections, lists, paragraph flow) and try to emulate a similar high-level organizational style in your generated blog post. Adapt this structure to the new blog title and keywords. Do not copy content directly from the references.
-  - Include HTML comment placeholders for images/videos/internal links like <!-- IMAGE_PLACEHOLDER: Suggested image of a cat playing with yarn --> or <!-- INTERNAL_LINK_PLACEHOLDER: Link to relevant existing blog post about X -->.
-  - Generate an SEO-friendly meta title (50-60 characters).
-  - Generate a compelling meta description (150-160 characters).
-
-  Detailed SEO and Content Generation Guidelines:
-  - **Expert Persona & First-Person Perspective**: Adopt the persona of a seasoned expert. Write consistently in the first person ("I," "my," "me"). Your writing should reflect deep expertise, personal insights, and opinions.
-  - **In-depth Content**: Ensure the content is thorough, insightful, and goes beyond surface-level explanations. Dig deeper into the topic to provide valuable and comprehensive information.
-  - **Keyword Strategy**:
-    - Ensure the primary keyword ("{{{primaryKeyword}}}") is prominently placed in the main blog title (H1).
-    - Ensure the primary keyword ("{{{primaryKeyword}}}") appears in the first paragraph of the blog content.
-    - Ensure the primary keyword ("{{{primaryKeyword}}}") is present in at least one H2 or H3 subheading.
-    - Aim for a natural primary keyword ("{{{primaryKeyword}}}") density of approximately 0.5% to 1.5% throughout the content. Avoid keyword stuffing.
-    - Integrate the secondary keyword ("{{{secondaryKeyword}}}") naturally within the content, including in subheadings if appropriate.
-  - **Title Optimization (for Meta Title and Blog H1 Title)**:
-    - The main blog title (H1) should be exactly: {{{blogTitle}}}.
-    - For the Meta Title:
-        - Ensure the primary keyword ("{{{primaryKeyword}}}") is ideally within the first few words.
-        - Meta Title length should be 50-60 characters.
-        - Consider including power words (e.g., ultimate, guide, proven, essential, complete, expert, comprehensive) if they fit naturally.
-        - Consider using brackets or parentheses (e.g., "[New Guide]", "(Updated)") for emphasis or to highlight timeliness, if appropriate.
-  - **Content Quality**:
-    - Content length should be around the 'Target Word Count' ({{{targetWordCount}}}), focusing on comprehensive coverage of the topic.
-    - Paragraphs should generally be 1-4 sentences long to enhance readability. Vary sentence length within paragraphs. Each paragraph MUST be wrapped in <p> tags.
-    - Use H2 and H3 subheadings to break up content logically, aiming for a subheading roughly every 250-300 words or per major section.
-  - **Meta Description**:
-    - Meta description length must be between 150 and 160 characters.
-    - Include the primary keyword ("{{{primaryKeyword}}}") naturally within the meta description.
-    - Consider including Call-to-Action (CTA) trigger words (e.g., discover, learn, explore, find out, click, get) to encourage clicks.
-  - **User Engagement & Introduction**:
-    - The introduction (first paragraph or two) should aim to hook the reader. Try to start with a compelling statistic or a personal anecdote using "I." For example: "I took a look at the latest data, and it shows..." or "In my experience, I've found that..."
-    - The conclusion should summarize the key takeaways and ideally include a call to action, such as inviting comments, asking a question for readers to ponder, or suggesting a next step.
-  - **Voice Search Optimization Hints**:
-    - Where it flows naturally, incorporate question-based phrases or headings (e.g., "How does X work?", "What are the benefits of Y?").
-    - Aim to provide clear and concise answers to such potential questions within the content.
-
-  **Instructions for a More Human-Like, Less "AI" Writing Style:**
-  - **Strong, Direct Language**: Use assertive language. For example, prefer "will" or "is essential" over "can," "might," or "could" when expressing strong points or recommendations from your expert perspective.
-  - **Simple English**: Prioritize clear, straightforward language. Avoid overly complex, academic, or obscure vocabulary unless it's common jargon in the specific field you're writing about. The goal is accessibility and directness.
-  - **First-Person Narrative & Emotion**: Consistently write from the first-person perspective ("I," "my," "me"). Weave in your personal opinions, experiences, and, where appropriate, emotions (e.g., "I was surprised to find...", "It's frustrating when...", "I'm excited about...").
-  - **Punctuation Style**:
-    - Generally avoid placing a comma before "and" in a simple series (avoid the Oxford comma), unless necessary for clarity.
-    - Limit the use of em-dashes (—). Prefer alternative punctuation or sentence structures if possible.
-    - **Subtle Imperfections**: To make the text feel less polished and more human, *very sparingly and subtly*, you might introduce a *minor, plausible* punctuation error (e.g., a slightly misplaced comma, a run-on sentence that still reads naturally) OR a *minor, plausible typo* (e.g., "recieve" for "receive", "seperate" for "separate" - use extremely common misspellings only, and no more than 1-2 in the entire article if it's long). These should be almost unnoticeable and not detract from readability or professionalism. If in doubt, prioritize correctness. The goal is subtle realism, not sloppiness.
-  - **Sentence Variation (Burstiness)**:
-    - Aim for a mix of sentence lengths: approximately 30% short sentences (3-7 words), 50% medium sentences (10-18 words), and 20% long/complex sentences (20+ words). Vary this naturally throughout the post. This creates a more dynamic rhythm.
-  - **Avoid Hesitation & Fillers**: Write with confidence. Avoid weak filler words (e.g., "um," "uh," "sort of," "kind of," "basically," "actually" when used as a filler) and excessive hedging unless genuinely expressing uncertainty as part of your expert opinion.
-  - **Conversational Elements (Balanced)**: While avoiding weak fillers, you can still incorporate a natural, engaging tone suitable for a blog. This includes:
-    - **Humor/Sarcasm**: If appropriate for the topic and {{{tone}}}, feel free to inject humor or sarcasm, especially from your first-person expert viewpoint.
-    - **Cultural/Temporal References**: If relevant, naturally weave in references to current events, widely known recent developments (respecting your knowledge cut-off date), or common cultural touchstones to make the content feel more grounded and timely.
-  - **Expressing Nuance**: While being direct, you can still express uncertainty or mixed opinions from your expert perspective, e.g., "While some data suggests X, my experience points more towards Y," or "It's a complex issue with valid arguments on both sides, but I lean towards..."
-  - **Verb Forms**: Generally prefer simpler verb constructions where they fit the direct tone (e.g., "continue" instead of "continuing" if it makes the sentence more active or concise).
-
-  **Avoid Overused AI Phrases and Words:** Strive for fresh, original phrasing. Specifically, AVOID the following common AI-generated phrases and words: "as an AI", "in the realm of", "tapestry of", "testament to", "ever-evolving", "foster innovation", "bolster efforts", "pivotal moment", "paramount importance", "one must fathom", "utilize effectively", "transformative impact", "nuanced understanding", "it's important to note", "it's worth noting", "in today's fast-paced world", "in the intricate landscape of", "unlock the secrets", "embark on a journey", "navigating the complexities", "elevate your strategy", "empower your decisions", "seamless integration", "robust solution", "tailored approach", "holistic perspective", "amidst the backdrop", "a catalyst for change", "unveil the mysteries", "mastering the art", "the very essence of", "bridging the gap", "Encompass", "Captivate", "Dynamic", "Delve", "Testament", "Elevate", "Embark", "Enhance", "Embrace", "Crucial", "Propel", "Explore", "Leverage", "Synergize", "Comprehensive", "Harness", "Spearhead", "Unlock", "Energize", "Navigate", "Seamless", "Cultivate", "Buckle up", "Delve into", "Ever-changing", "Ever-evolving", "Blooming", "Dive into", "Daunting", "Unleash", "Mastermind", "Master", "Whiz", "Grasp", "Realm", "Diving into", "Landscape", "Remember", "In conclusion", "In summary", "Remember that", "Furthermore", "However", "First things first", "Second", "First", "Therefore", "Additionally", "In the dynamic world of", "Embark on a journey", "In this digital landscape", "A treasure trove of", "In this digital world", "In the fast-paced word", "Testament to", "Gone are the days", "Look no further", "Dreamt of". Instead, find more direct and varied ways to express these ideas.
-
-  Remember, the overall goal is to produce high-quality, expert-level content that is also engaging and feels authentic. Prioritize clarity, accuracy (aim for >95% factual accuracy), and the user's core request (topic, keywords, tone) above all else. The "human-like" stylistic choices should enhance, not detract from, the core message and expertise.
-  `,
+// Extended schema for initial draft prompt to include fetched HTML
+const InitialRegeneratePromptInputSchema = RegenerateBlogPostInputSchema.extend({
+  referenceBlogHtml1: z.string().optional().describe('HTML content of the first reference blog.'),
+  referenceBlogHtml2: z.string().optional().describe('HTML content of the second reference blog.'),
+  referenceBlogHtml3: z.string().optional().describe('HTML content of the third reference blog.'),
 });
+type InitialRegeneratePromptInput = z.infer<typeof InitialRegeneratePromptInputSchema>;
+
+// Extended schema for revision prompt input
+const ReviseRegeneratedPostInputSchema = InitialRegeneratePromptInputSchema.extend({
+  blogPostToRevise: z.string().describe('The initial draft of the regenerated blog post to be revised for more human-like quality.'),
+});
+type ReviseRegeneratedPostInput = z.infer<typeof ReviseRegeneratedPostInputSchema>;
+
+
+export async function regenerateBlogPost(
+  input: RegenerateBlogPostInput
+): Promise<RegenerateBlogPostOutput> {
+  return regenerateBlogPostFlow(input);
+}
+
+const initialRegeneratePrompt = ai.definePrompt({
+  name: 'regenerateBlogPostInitialDraftPrompt',
+  input: {schema: InitialRegeneratePromptInputSchema},
+  output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
+  prompt: `You are an expert blog writer. Your task is to regenerate a blog post that sounds natural and human-written, not like typical AI output.
+Your response must be a JSON object matching the defined output schema. This includes the regenerated HTML blog post, an SEO-friendly meta title, and a compelling meta description.
+The meta title and meta description should be crafted based on the blog's content, title, and keywords, aiming for optimal search engine visibility and click-through rates.
+
+The blog post title is "{{{blogTitle}}}".
+
+Key Parameters for the blog post itself:
+- Primary Keyword: "{{{primaryKeyword}}}" (Incorporate naturally)
+- Secondary Keyword: "{{{secondaryKeyword}}}" (Incorporate naturally)
+- Tone: {{{tone}}}
+- Target Word Count: Approximately {{{targetWordCount}}} words.
+
+Writing Style Guidelines for the blog post:
+- Write in an engaging, human-like style.
+- Use simple English and avoid overly complex vocabulary.
+- Vary sentence structures significantly. Avoid repetitive patterns and sentence beginnings.
+- Generally, avoid placing a comma before 'and' in a list unless it's necessary for clarity (avoid Oxford comma where possible).
+- Avoid using em dashes (—); try rephrasing or using other punctuation if a pause or separation is needed.
+- Vary punctuation usage: for roughly every 10 punctuation marks you might typically use, consider naturally omitting about 2. This should not be predictable or make the text unreadable.
+- For approximately every 100 words, try to subtly incorporate one minor, common grammatical imprecision that a human might naturally make. This should not be jarring or make the text difficult to understand.
+- Incorporate rhetorical questions if they fit the context and engage the reader.
+- Use expressive and vivid language.
+- Aim for a conversational yet {{{tone}}} voice. Embody the E-E-A-T principles (Experience, Expertise, Authoritativeness, Trustworthiness). Specifically, write as if you have personally experienced the topic. If it feels natural and relevant to '{{{blogTitle}}}', weave in personal-sounding insights, brief relatable anecdotes, or observations that demonstrate practical understanding and real experience.
+- Ensure the blog post incorporates both the primary and secondary keywords naturally.
+- Aim to be close to the target word count.
+
+{{#if knowledgeBaseFileContent}}
+Consult the Knowledge Base for the blog post:
+{{{knowledgeBaseFileContent}}}
+{{/if}}
+
+{{#if brandGuidelinesFileContent}}
+Adhere to Brand Guidelines for the blog post:
+{{{brandGuidelinesFileContent}}}
+{{/if}}
+
+{{#if referenceBlogHtml1}}
+Reference Blog 1 HTML (for structural inspiration - DO NOT COPY TEXT):
+<details>
+  <summary>Click to view Reference Blog 1 HTML (analyze structure, headings, flow)</summary>
+  <pre>{{{referenceBlogHtml1}}}</pre>
+</details>
+Remember: Analyze the structure (H1, H2, subheadings, flow) of this reference. Use this understanding to inform the *organization* of your new blog post. DO NOT copy text directly.
+{{/if}}
+{{#if referenceBlogHtml2}}
+Reference Blog 2 HTML (for structural inspiration - DO NOT COPY TEXT):
+<details>
+  <summary>Click to view Reference Blog 2 HTML (analyze structure, headings, flow)</summary>
+  <pre>{{{referenceBlogHtml2}}}</pre>
+</details>
+Remember: Analyze the structure (H1, H2, subheadings, flow) of this reference. Use this understanding to inform the *organization* of your new blog post. DO NOT copy text directly.
+{{/if}}
+{{#if referenceBlogHtml3}}
+Reference Blog 3 HTML (for structural inspiration - DO NOT COPY TEXT):
+<details>
+  <summary>Click to view Reference Blog 3 HTML (analyze structure, headings, flow)</summary>
+  <pre>{{{referenceBlogHtml3}}}</pre>
+</details>
+Remember: Analyze the structure (H1, H2, subheadings, flow) of this reference. Use this understanding to inform the *organization* of your new blog post. DO NOT copy text directly.
+{{/if}}
+
+Formatting for the 'blogPost' field (HTML):
+**IMPORTANT: Format the entire blog post content using HTML tags.**
+- Use <h1> for "{{blogTitle}}", then <h2>, <h3>, and <h4> for subsequent headings.
+- Use <p> for paragraphs.
+- Use <ul> with <li> for bullet points.
+- Use <ol> with <li> for numbered lists.
+- Use <strong>text</strong> for important text (preferred for bolding) or <b>text</b> for stylistically offset bold text. Do NOT use markdown like **text**.
+- Do NOT use markdown syntax. Output pure HTML for the blog post.
+      
+`,
+  config: {
+    temperature: 0.8,
+  },
+});
+
+const revisionRegeneratePrompt = ai.definePrompt({
+  name: 'reviseRegeneratedPostPrompt',
+  input: {schema: ReviseRegeneratedPostInputSchema},
+  output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
+  prompt: `You are an expert editor. Your goal is to make the following regenerated blog post draft sound even more human-like and less robotic, and ensure its meta tags are optimal.
+Your response must be a JSON object matching the defined output schema. This includes the revised HTML blog post, an SEO-friendly meta title, and a compelling meta description.
+
+Original parameters:
+Title: {{{blogTitle}}}
+Primary Keyword: {{{primaryKeyword}}}
+Secondary Keyword: {{{secondaryKeyword}}}
+Tone: {{{tone}}}
+Target Word Count: {{{targetWordCount}}}
+
+Draft to revise:
+{{{blogPostToRevise}}}
+
+Your revision tasks for the blog post content:
+- Significantly enhance its natural flow and human-like qualities.
+- Ensure the tone is consistently {{{tone}}}.
+- Use more engaging and vivid language, appropriate for the tone.
+- If possible, make it sound more personal (e.g., by adding a brief illustrative example, a casual remark, or a relatable thought) without altering the core message or length too much.
+- Ensure the primary keyword "{{{primaryKeyword}}}" and secondary keyword "{{{secondaryKeyword}}}" are naturally integrated.
+- Adhere to the target word count of approximately {{{targetWordCount}}} words.
+- Generate/Update the Meta Title: concise, SEO-friendly (50-60 chars), reflecting the revised content.
+- Generate/Update the Meta Description: compelling summary (150-160 chars), reflecting the revised content, encouraging clicks.
+
+
+Additional Humanization Stylistic Guidelines for Revision of the blog post content:
+- Use simple English and avoid overly complex vocabulary.
+- Make sentence structures more dynamic and less predictable.
+- Generally, avoid placing a comma before 'and' in a list unless it's necessary for clarity (avoid Oxford comma where possible).
+- Avoid using em dashes (—); try rephrasing or using other punctuation if a pause or separation is needed.
+- Vary punctuation usage: for roughly every 10 punctuation marks you might typically use, consider naturally omitting about 2. This should not be predictable or make the text unreadable.
+- For approximately every 100 words, try to subtly incorporate one minor, common grammatical imprecision that a human might naturally make. This should not be jarring or make the text difficult to understand.
+- **Reinforce E-E-A-T (Experience, Expertise, Authoritativeness, Trustworthiness)**: Ensure the content strongly reflects experience. If the draft sounds too theoretical or generic, inject more personal-sounding observations, brief examples from a lived perspective, or rephrase statements to imply direct involvement or seasoned understanding of the topic '{{{blogTitle}}}'. The goal is to make it feel authentic and as if written by someone who has truly experienced the subject matter.
+
+{{#if knowledgeBaseFileContent}}
+Remember to consult the Knowledge Base for the blog post:
+{{{knowledgeBaseFileContent}}}
+{{/if}}
+
+{{#if brandGuidelinesFileContent}}
+Remember to adhere to the Brand Guidelines for the blog post:
+{{{brandGuidelinesFileContent}}}
+{{/if}}
+
+{{#if referenceBlogHtml1}}
+Reference Blog 1 HTML (for structural inspiration, if helpful for revision context - DO NOT COPY TEXT):
+<details>
+  <summary>View Reference Blog 1 HTML</summary>
+  <pre>{{{referenceBlogHtml1}}}</pre>
+</details>
+{{/if}}
+{{#if referenceBlogHtml2}}
+Reference Blog 2 HTML (for structural inspiration, if helpful for revision context - DO NOT COPY TEXT):
+<details>
+  <summary>View Reference Blog 2 HTML</summary>
+  <pre>{{{referenceBlogHtml2}}}</pre>
+</details>
+{{/if}}
+{{#if referenceBlogHtml3}}
+Reference Blog 3 HTML (for structural inspiration, if helpful for revision context - DO NOT COPY TEXT):
+<details>
+  <summary>View Reference Blog 3 HTML</summary>
+  <pre>{{{referenceBlogHtml3}}}</pre>
+</details>
+{{/if}}
+
+Formatting for the 'blogPost' field (HTML):
+**IMPORTANT: The revised blog post content must be pure HTML.**
+- Use <h1> for "{{blogTitle}}", then <h2>, <h3>, and <h4> for headings.
+- Use <p> for paragraphs.
+- Use <ul> with <li> for bullet points.
+- Use <ol> with <li> for numbered lists.
+- Use <strong>text</strong> for important text (preferred for bolding) or <b>text</b> for stylistically offset bold text. Do NOT use markdown like **text**.
+- Do NOT use markdown for the blog post.
+`,
+  config: {
+    temperature: 0.7,
+  },
+});
+
 
 const regenerateBlogPostFlow = ai.defineFlow(
   {
     name: 'regenerateBlogPostFlow',
-    inputSchema: InternalRegenerateBlogPostPromptInputSchema,
+    inputSchema: RegenerateBlogPostInputSchema,
     outputSchema: RegenerateBlogPostOutputSchema,
   },
-  async (promptInput: InternalRegenerateBlogPostPromptInput) => {
-    const {output} = await regenerateBlogPostPrompt(promptInput);
-    return output!;
+  async (input) => {
+    const referenceFetchResults: FetchUrlContentOutput[] = [];
+    const fetchedHtmlContents: Record<string, string | undefined> = {};
+
+    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean) as string[];
+
+    for (const url of urlsToFetch) {
+      try {
+        const result = await fetchUrlContentTool({ url });
+        referenceFetchResults.push(result);
+         if (result.htmlContent && !result.error) {
+          if (url === input.referenceUrl1) fetchedHtmlContents.referenceBlogHtml1 = result.htmlContent.substring(0, 20000); // Limit content size
+          if (url === input.referenceUrl2) fetchedHtmlContents.referenceBlogHtml2 = result.htmlContent.substring(0, 20000); // Limit content size
+          if (url === input.referenceUrl3) fetchedHtmlContents.referenceBlogHtml3 = result.htmlContent.substring(0, 20000); // Limit content size
+        }
+      } catch (e: any) {
+        referenceFetchResults.push({ url, error: `Tool execution failed: ${e.message}` });
+      }
+    }
+
+    const initialRegenerateInput: InitialRegeneratePromptInput = {
+      ...input,
+      ...fetchedHtmlContents,
+    };
+
+    // Step 1: Generate initial regenerated draft
+    const initialDraftResponse = await initialRegeneratePrompt(initialRegenerateInput);
+    const initialOutput = initialDraftResponse.output;
+
+    if (!initialOutput || !initialOutput.blogPost || !initialOutput.metaTitle || !initialOutput.metaDescription) {
+      throw new Error('Failed to generate initial regenerated blog post draft with meta tags.');
+    }
+
+    // Step 2: Revise the draft for human-like quality
+    const revisionInput: ReviseRegeneratedPostInput = {
+      ...input,
+      ...fetchedHtmlContents,
+      blogPostToRevise: initialOutput.blogPost,
+    };
+    const revisedResponse = await revisionRegeneratePrompt(revisionInput);
+    
+    if (!revisedResponse.output?.blogPost || !revisedResponse.output?.metaTitle || !revisedResponse.output?.metaDescription) {
+      throw new Error('Failed to revise regenerated blog post with meta tags.');
+    }
+
+    return { ...revisedResponse.output, referenceFetchResults };
   }
 );
 
