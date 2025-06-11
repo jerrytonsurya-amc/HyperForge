@@ -1,26 +1,97 @@
 
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { PlusCircle } from "lucide-react";
-import { BlogCardActions } from './BlogCardActions'; // Import the new component
+import { PlusCircle, Loader2 } from "lucide-react";
+import { BlogCardActions } from './BlogCardActions';
+import { useAuth } from '@/contexts/AuthContext';
+import { getUserBlogs, deleteBlogPost, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Timestamp } from 'firebase/firestore';
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
-// Mock data for now
-const mockBlogs = [
-  { id: "1", title: "My First AI Blog Post", snippet: "An introduction to AI blogging...", createdAt: new Date().toLocaleDateString(), writerName: "Current User" },
-  { id: "2", title: "Advanced SEO with VisionX", snippet: "Deep dive into SEO strategies...", createdAt: new Date().toLocaleDateString(), writerName: "Current User" },
-];
+// Helper to create snippet (client-side)
+const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100): string => {
+  if (typeof window === 'undefined' || !html) return "No content preview available.";
+  try {
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = html;
+    const text = tempDiv.textContent || tempDiv.innerText || "";
+    if (!text.trim()) return "No content preview available.";
+    return text.length > maxLength ? text.substring(0, maxLength) + "..." : text;
+  } catch (error) {
+    // console.error("Error creating snippet from HTML:", error);
+    return "Content preview unavailable.";
+  }
+};
+
+// Helper to format date
+const formatDate = (timestamp: Timestamp | Date | undefined): string => {
+  if (!timestamp) return "Unknown date";
+  const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
+  return date.toLocaleDateString();
+};
 
 export default function MyBlogsPage() {
-  const blogs = mockBlogs;
+  const { user, loading: authLoading } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [currentDeletingBlogId, setCurrentDeletingBlogId] = useState<string | null>(null);
+
+  const { data: blogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
+    queryKey: ['userBlogs', user?.uid],
+    queryFn: () => {
+      if (!user?.uid) throw new Error("User not authenticated");
+      return getUserBlogs(user.uid);
+    },
+    enabled: !!user && !authLoading,
+  });
+
+  const { mutate: performDelete, isPending: isDeletingMutation } = useMutation<void, Error, string>({
+    mutationFn: (blogId: string) => {
+      if (!user?.uid) throw new Error("User not authenticated for delete.");
+      setCurrentDeletingBlogId(blogId);
+      return deleteBlogPost(blogId);
+    },
+    onSuccess: (_, blogId) => {
+      toast({ title: "Blog Deleted", description: "The blog post has been successfully deleted." });
+      queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
+      queryClient.removeQueries({ queryKey: ['blogPost', blogId] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Delete Failed", description: error.message || "Could not delete blog post.", variant: "destructive" });
+    },
+    onSettled: () => {
+      setCurrentDeletingBlogId(null);
+    }
+  });
 
   const handleDeleteBlog = (blogId: string) => {
-    // In a real app, you'd implement deletion logic here, possibly calling an API or server action.
-    // For now, it just alerts.
-    alert(`Delete functionality to be implemented for blog ID: ${blogId}`);
+    if (window.confirm("Are you sure you want to delete this blog post? This action cannot be undone.")) {
+      performDelete(blogId);
+    }
   };
+
+  if (authLoading || (blogsLoading && !blogs && !blogsError)) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (blogsError) {
+    return (
+      <Card>
+        <CardContent className="p-6 text-center text-destructive">
+          <p>Error loading blogs: {blogsError.message}</p>
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -30,13 +101,13 @@ export default function MyBlogsPage() {
           <p className="text-muted-foreground">Manage your saved blog posts.</p>
         </div>
         <Button asChild>
-          <Link href="/dashboard"> {/* Link to AI Blog Writer to create new */}
+          <Link href="/dashboard">
             <PlusCircle className="mr-2 h-4 w-4" /> Create New Blog
           </Link>
         </Button>
       </div>
 
-      {blogs.length === 0 ? (
+      {!blogs || blogs.length === 0 ? (
         <Card>
           <CardContent className="p-6 text-center">
             <p className="text-muted-foreground">You haven&apos;t saved any blogs yet.</p>
@@ -48,17 +119,25 @@ export default function MyBlogsPage() {
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
           {blogs.map((blog) => (
-            <Card key={blog.id} className="shadow-lg">
+            <Card key={blog.id} className="shadow-lg flex flex-col">
               <CardHeader>
-                <CardTitle className="font-headline text-lg">{blog.title}</CardTitle>
-                <CardDescription className="text-xs">By {blog.writerName} on {blog.createdAt}</CardDescription>
+                <CardTitle className="font-headline text-lg line-clamp-2">{blog.title}</CardTitle>
+                <CardDescription className="text-xs">
+                  By {blog.writerName} on {formatDate(blog.createdAt)}
+                </CardDescription>
               </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground line-clamp-3">{blog.snippet}</p>
+              <CardContent className="flex-grow">
+                <p className="text-sm text-muted-foreground line-clamp-3">
+                  {createSnippetFromHtml(blog.contentHtml)}
+                </p>
               </CardContent>
-              <CardContent className="flex justify-end gap-2">
-                <BlogCardActions blogId={blog.id} onDelete={handleDeleteBlog} />
-              </CardContent>
+              <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
+                <BlogCardActions
+                  blogId={blog.id}
+                  onDelete={handleDeleteBlog}
+                  isDeleting={isDeletingMutation && currentDeletingBlogId === blog.id}
+                />
+              </CardFooter>
             </Card>
           ))}
         </div>
