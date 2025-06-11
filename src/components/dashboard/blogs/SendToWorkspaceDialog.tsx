@@ -88,7 +88,9 @@ export function SendToWorkspaceDialog({ blogId, blogTitle, open, onOpenChange, o
                 <Loader2 className="mr-2 h-5 w-5 animate-spin" /> Loading workspaces...
               </div>
             ) : !workspaces || workspaces.length === 0 ? (
-                 <p className="col-span-3 text-sm text-muted-foreground">You are not part of any workspaces.</p>
+                 <p className="col-span-3 text-sm text-muted-foreground">
+                   No workspaces available. Please create or join a workspace first.
+                 </p>
             ) : (
               <Select
                 value={selectedWorkspaceId}
