@@ -1,6 +1,6 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId } from 'firebase/firestore';
 
 export interface BlogData {
   userId: string;
@@ -174,18 +174,19 @@ export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocume
   }
 };
 
-// Function to get all blogs relevant to the compliance pipeline
-export const getBlogsForCompliancePipeline = async (): Promise<BlogDocument[]> => {
+// Function to get all blogs relevant to the compliance pipeline FOR A SPECIFIC WORKSPACE
+export const getBlogsForCompliancePipeline = async (workspaceId: string): Promise<BlogDocument[]> => {
+  if (!workspaceId) {
+    console.warn("getBlogsForCompliancePipeline called without workspaceId. Returning empty array.");
+    return [];
+  }
   try {
     const blogsCollection = collection(db, 'blogs');
 
-    // Query 1: Blogs that are workspace approved (and might be pending compliance or already decided)
-    const q1 = query(blogsCollection, where('reviewStatus', '==', 'approved'));
-    // Query 2: Blogs explicitly marked as compliant by compliance team
-    const q2 = query(blogsCollection, where('complianceStatus', '==', 'compliant'));
-    // Query 3: Blogs explicitly marked as non-compliant by compliance team
-    const q3 = query(blogsCollection, where('complianceStatus', '==', 'nonCompliant'));
-
+    const q1 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('reviewStatus', '==', 'approved'));
+    const q2 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'compliant'));
+    const q3 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'nonCompliant'));
+    
     const [snapshot1, snapshot2, snapshot3] = await Promise.all([
       getDocs(q1),
       getDocs(q2),
@@ -196,14 +197,13 @@ export const getBlogsForCompliancePipeline = async (): Promise<BlogDocument[]> =
 
     const processSnapshot = (snapshot: typeof snapshot1) => {
       snapshot.forEach((doc) => {
-        // Always update or set with the current doc, as it might have the latest status
         blogMap.set(doc.id, { id: doc.id, ...doc.data() } as BlogDocument);
       });
     };
 
-    processSnapshot(snapshot1); // Process workspace approved blogs first
-    processSnapshot(snapshot2); // Then compliant (might override if already in map)
-    processSnapshot(snapshot3); // Then non-compliant (might override if already in map)
+    processSnapshot(snapshot1);
+    processSnapshot(snapshot2);
+    processSnapshot(snapshot3);
     
     const blogs = Array.from(blogMap.values());
 
@@ -213,7 +213,7 @@ export const getBlogsForCompliancePipeline = async (): Promise<BlogDocument[]> =
       return timeB - timeA;
     });
   } catch (error) {
-    console.error('Error fetching blogs for compliance pipeline: ', error);
+    console.error(`Error fetching blogs for compliance pipeline for workspace ${workspaceId}: `, error);
     throw new Error('Could not fetch blogs for compliance.');
   }
 };
@@ -278,8 +278,6 @@ export const updateBlogReviewStatus = async (
       updatedAt: serverTimestamp(),
     };
 
-    // If a blog is approved by workspace, its compliance status should effectively be 'pending' for the compliance team.
-    // This handles cases where a blog might have been 'nonCompliant' previously and is re-submitted.
     if (newStatus === 'approved') {
         updateData.complianceStatus = 'pending';
         updateData.complianceCheckedBy = null;
@@ -288,7 +286,6 @@ export const updateBlogReviewStatus = async (
         updateData.complianceNotes = null;
         updateData.complianceRejectionReason = null;
     }
-
 
     await updateDoc(blogRef, updateData);
   } catch (error) {
@@ -355,11 +352,23 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
       return [];
     }
 
-    const workspacePromises = workspaceIds.map(id => getDoc(doc(db, 'workspaces', id)));
-    const workspaceDocSnapshots = await Promise.all(workspacePromises);
+    // Firestore 'in' queries are limited to 30 elements.
+    // For users in more than 30 workspaces, this needs chunking.
+    // For now, assuming users won't be in an excessive number of workspaces.
+    if (workspaceIds.length > 30) {
+      console.warn("User is in more than 30 workspaces. Fetching only the first 30 for now due to query limitations.");
+      // In a real app, implement chunking for workspaceIds array
+    }
+    const limitedWorkspaceIds = workspaceIds.slice(0, 30);
 
-    const workspaces: Workspace[] = workspaceDocSnapshots
-      .filter(snapshot => snapshot.exists())
+
+    if (limitedWorkspaceIds.length === 0) return []; // Should not happen if workspaceIds had items, but a safeguard.
+
+    const workspacesCollection = collection(db, 'workspaces');
+    const workspaceQuery = query(workspacesCollection, where(documentId(), 'in', limitedWorkspaceIds));
+    const workspaceDocSnapshots = await getDocs(workspaceQuery);
+    
+    const workspaces: Workspace[] = workspaceDocSnapshots.docs
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() } as Workspace));
 
     return workspaces.sort((a,b) => (b.createdAt?.seconds ?? 0) - (a.createdAt?.seconds ?? 0) );

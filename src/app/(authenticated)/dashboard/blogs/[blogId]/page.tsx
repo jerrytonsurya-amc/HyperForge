@@ -42,6 +42,7 @@ interface EditableBlogData {
   complianceNotes?: BlogDocument['complianceNotes'];
   complianceOfficerName?: BlogDocument['complianceOfficerName'];
   complianceRejectionReason?: BlogDocument['complianceRejectionReason'];
+  workspaceId?: BlogDocument['workspaceId'];
 }
 
 export default function EditBlogPage() {
@@ -72,6 +73,8 @@ export default function EditBlogPage() {
   const [currentComplianceOfficerName, setCurrentComplianceOfficerName] = useState<BlogDocument['complianceOfficerName']>(null);
   const [currentComplianceRejectionReason, setCurrentComplianceRejectionReason] = useState<BlogDocument['complianceRejectionReason']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
+  const [blogWorkspaceId, setBlogWorkspaceId] = useState<string | null | undefined>(null);
+
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [initialBlogData, setInitialBlogData] = useState<EditableBlogData | null>(null);
@@ -79,7 +82,7 @@ export default function EditBlogPage() {
   const viewMode = searchParams.get('view');
   const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
   const isComplianceView = viewMode === 'compliance';
-  const currentWorkspaceId = searchParams.get('workspaceId');
+  const currentWorkspaceIdFromParams = searchParams.get('workspaceId'); // This is mostly for linking back or context
 
   const [complianceDocContent, setComplianceDocContent] = useState<string | null>(null);
   const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
@@ -130,6 +133,8 @@ export default function EditBlogPage() {
             setCurrentComplianceRejectionReason(blogData.complianceRejectionReason);
             setComplianceResultSummary(blogData.complianceNotes || null); 
             setBlogAuthorId(blogData.userId);
+            setBlogWorkspaceId(blogData.workspaceId);
+
 
             setInitialBlogData({
               title: blogData.title,
@@ -142,6 +147,7 @@ export default function EditBlogPage() {
               complianceNotes: blogData.complianceNotes,
               complianceOfficerName: blogData.complianceOfficerName,
               complianceRejectionReason: blogData.complianceRejectionReason,
+              workspaceId: blogData.workspaceId,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -205,8 +211,11 @@ export default function EditBlogPage() {
       setSaveStatus("saved");
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
-      if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-      if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
+      if(currentData.workspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentData.workspaceId] });
+        queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', currentData.workspaceId] });
+      }
+
 
     } catch (error: any) {
       toast({ title: "Save Failed", description: error.message || "Could not save changes.", variant: "destructive" });
@@ -218,7 +227,7 @@ export default function EditBlogPage() {
         if (saveStatus === "saved") setSaveStatus("idle");
       }, 2000);
     }
-  }, [blogId, user, initialBlogData, saveStatus, queryClient, currentWorkspaceId, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
+  }, [blogId, user, initialBlogData, saveStatus, queryClient, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
 
 
   const debouncedSave = useCallback(debounce(performSave, 2000), [performSave]);
@@ -236,6 +245,7 @@ export default function EditBlogPage() {
             complianceNotes: currentComplianceNotes,
             complianceOfficerName: currentComplianceOfficerName,
             complianceRejectionReason: currentComplianceRejectionReason,
+            workspaceId: blogWorkspaceId,
         };
         if (currentData.title !== initialBlogData.title ||
             currentData.contentHtml !== initialBlogData.contentHtml ||
@@ -249,7 +259,7 @@ export default function EditBlogPage() {
             }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId]);
 
 
   const handleEditorInput = () => {
@@ -269,7 +279,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
     if (isComplianceView && currentComplianceStatus === 'compliant') {
       toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
       return;
@@ -290,8 +300,10 @@ export default function EditBlogPage() {
         await deleteBlogPost(blogId);
         toast({ title: "Blog Deleted", description: "The blog post has been deleted." });
         queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
-        if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-        if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
+        if(blogWorkspaceId) {
+            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
+            queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', blogWorkspaceId] });
+        }
         router.push('/dashboard/blogs');
       } catch (error: any) {
         toast({ title: "Delete Failed", description: error.message || "Could not delete blog post.", variant: "destructive" });
@@ -315,18 +327,17 @@ export default function EditBlogPage() {
 
   const { mutate: changeReviewStatus, isPending: isChangingStatus } = useMutation({
     mutationFn: async (newStatus: 'approved' | 'rejected') => {
-      if (!blogId || !user?.uid || !currentWorkspaceId) {
+      if (!blogId || !user?.uid || !blogWorkspaceId) {
         throw new Error("Missing information to update review status.");
       }
       const reviewerNameToStore = user.displayName || user.email || 'Anonymous Reviewer';
-      return updateBlogReviewStatus(blogId, newStatus, user.uid, reviewerNameToStore, currentWorkspaceId);
+      return updateBlogReviewStatus(blogId, newStatus, user.uid, reviewerNameToStore, blogWorkspaceId);
     },
     onSuccess: (_, newStatus) => {
       setCurrentReviewStatus(newStatus);
       const reviewerNameToStore = user?.displayName || user?.email || 'Anonymous Reviewer';
       setCurrentReviewerName(reviewerNameToStore);
 
-      // If approved, reset compliance fields for a fresh compliance review
        if (newStatus === 'approved') {
           setCurrentComplianceStatus('pending');
           setCurrentComplianceNotes(null);
@@ -341,9 +352,11 @@ export default function EditBlogPage() {
       
       toast({ title: "Status Updated", description: `Blog has been ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
-      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      if (blogWorkspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
+        queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', blogWorkspaceId] });
+      }
       queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] });
-      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
     },
     onError: (error: Error) => {
       toast({ title: "Status Update Failed", description: error.message, variant: "destructive" });
@@ -383,9 +396,11 @@ export default function EditBlogPage() {
 
       toast({ title: "Compliance Status Updated", description: `Blog has been set to ${params.newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
-      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
-      if (params.newStatus === 'nonCompliant' && currentWorkspaceId) {
-        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      if (blogWorkspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', blogWorkspaceId] });
+        if (params.newStatus === 'nonCompliant') {
+            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
+        }
       }
     },
     onError: (error: Error) => {
@@ -486,11 +501,12 @@ export default function EditBlogPage() {
 
       setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings, complianceOfficerName: null, complianceRejectionReason: null } : null);
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
-      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
-      if (result.overallComplianceStatus === 'nonCompliant' && currentWorkspaceId) {
-        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      if (blogWorkspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', blogWorkspaceId] });
+         if (result.overallComplianceStatus === 'nonCompliant') {
+            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
+        }
       }
-
 
       toast({ title: "AI Compliance Check Complete", description: `AI Status: ${result.overallComplianceStatus}. Review the summary and flagged sections.`});
 
@@ -803,4 +819,3 @@ export default function EditBlogPage() {
     </>
   );
 }
-
