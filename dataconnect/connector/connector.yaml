@@ -1,7 +1,2 @@
-connectorId: default
-generate:
-  javascriptSdk:
-    outputDir: ../../dataconnect-generated/js/default-connector
-    package: "@firebasegen/default-connector"
-    packageJsonDir: ../..
-    react: true
+# Firebase Data Connect connector configuration has been removed from this project.
+# This file can be deleted.

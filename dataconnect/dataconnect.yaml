@@ -1,12 +1,2 @@
-specVersion: "v1"
-serviceId: "studio"
-location: "us-central1"
-schema:
-  source: "./schema"
-  datasource:
-    postgresql:
-      database: "fdcdb"
-      cloudSql:
-        instanceId: "studio-fdc"
-      # schemaValidation: "COMPATIBLE"
-connectorDirs: ["./connector"]
+# Firebase Data Connect configuration has been removed from this project.
+# This file can be deleted.
