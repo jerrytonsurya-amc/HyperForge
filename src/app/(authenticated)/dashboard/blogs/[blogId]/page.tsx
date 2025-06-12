@@ -15,7 +15,7 @@ import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewSta
 import { useAuth } from '@/contexts/AuthContext';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator'; // Import Separator
+import { Separator } from '@/components/ui/separator';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -36,7 +36,7 @@ interface EditableBlogData {
   metaDescription: string;
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
-  complianceStatus?: BlogDocument['complianceStatus']; // Added for compliance view
+  complianceStatus?: BlogDocument['complianceStatus'];
 }
 
 export default function EditBlogPage() {
@@ -68,12 +68,11 @@ export default function EditBlogPage() {
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [initialBlogData, setInitialBlogData] = useState<EditableBlogData | null>(null);
 
-  const viewMode = searchParams.get('view'); // 'compliance' or null
+  const viewMode = searchParams.get('view'); 
   const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
   const isComplianceView = viewMode === 'compliance';
-  const currentWorkspaceId = searchParams.get('workspaceId'); // Relevant for workspace review
+  const currentWorkspaceId = searchParams.get('workspaceId'); 
 
-  // Compliance specific state
   const [complianceDocContent, setComplianceDocContent] = useState<string | null>(null);
   const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
   const [isCheckingCompliance, setIsCheckingCompliance] = useState(false);
@@ -160,13 +159,8 @@ export default function EditBlogPage() {
     
     let allowSave = true;
     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
-      // Non-authors can't edit content of approved/rejected blogs in workspace view (unless they are workspace owner - rule handles this)
-      // For UI, we disable fields directly. This check is an additional safeguard.
-      // toast({ title: "Editing Locked", description: "Content editing is restricted for blogs with this review status.", variant: "default" });
-      // allowSave = false; 
     }
     if (isComplianceView) {
-      // Compliance team can edit.
     }
 
 
@@ -301,7 +295,7 @@ export default function EditBlogPage() {
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] }); 
-      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] }); // Approved blogs list also needs update
+      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] }); 
     },
     onError: (error: Error) => {
       toast({ title: "Status Update Failed", description: error.message, variant: "destructive" });
@@ -330,16 +324,29 @@ export default function EditBlogPage() {
   const handleComplianceFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      if (file.type === "text/plain") {
+      setComplianceDocFileName(file.name);
+      const fileType = file.type;
+      const allowedTextType = "text/plain";
+      const allowedWordTypes = ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+      const allowedPdfType = "application/pdf";
+
+      if (fileType === allowedTextType) {
         const reader = new FileReader();
         reader.onload = (e) => {
           setComplianceDocContent(e.target?.result as string);
-          setComplianceDocFileName(file.name);
-          toast({ title: "Compliance Document Loaded", description: `${file.name} is ready.` });
+          toast({ title: "Compliance Document Loaded", description: `${file.name} is ready for AI analysis.` });
         };
         reader.readAsText(file);
+      } else if (allowedWordTypes.includes(fileType) || fileType === allowedPdfType) {
+        setComplianceDocContent(null); // Clear any previous text content
+        toast({ 
+          title: "File Selected: " + file.name, 
+          description: "Note: AI compliance check currently only processes .txt content directly. For Word/PDF, content extraction is not yet supported in this interface.",
+          variant: "default",
+          duration: 7000,
+        });
       } else {
-        toast({ title: "Invalid File Type", description: "Please upload a .txt file for compliance.", variant: "destructive" });
+        toast({ title: "Invalid File Type", description: "Please upload a .txt, .doc, .docx, or .pdf file for compliance.", variant: "destructive" });
         setComplianceDocFileName("");
         setComplianceDocContent(null);
         if (complianceFileRef.current) complianceFileRef.current.value = "";
@@ -348,10 +355,19 @@ export default function EditBlogPage() {
   };
 
   const handleRunAIComplianceCheck = async () => {
-    if (!editorContentHtml || !complianceDocContent) {
-      toast({ title: "Missing Data", description: "Please ensure blog content is present and a compliance document is loaded.", variant: "destructive" });
+    if (!editorContentHtml) {
+      toast({ title: "Missing Blog Content", description: "Please ensure blog content is present.", variant: "destructive" });
       return;
     }
+    if (!complianceDocContent && complianceDocFileName) {
+        toast({ title: "Cannot Process File Type", description: "AI compliance check currently only processes .txt content. Please upload a .txt file or use a different method for Word/PDF guidelines.", variant: "destructive", duration: 7000 });
+        return;
+    }
+     if (!complianceDocContent && !complianceDocFileName) {
+      toast({ title: "Missing Compliance Document", description: "Please upload a compliance document.", variant: "destructive" });
+      return;
+    }
+
     setIsCheckingCompliance(true);
     setComplianceResultSummary("AI is checking for compliance issues...");
     // Placeholder for AI call
@@ -360,9 +376,9 @@ export default function EditBlogPage() {
     // setCurrentComplianceStatus(result.isCompliant ? 'compliant' : 'nonCompliant');
     // await updateBlogComplianceStatus(blogId, result.isCompliant ? 'compliant' : 'nonCompliant', user.uid, result.summary);
     // queryClient.invalidateQueries(...);
-    setTimeout(() => { // Simulate AI check
+    setTimeout(() => { 
         setComplianceResultSummary("AI Check (Simulated): The blog post appears to align with the uploaded compliance guidelines. Specific checks for terms X, Y, Z passed. One minor suggestion for section A was noted.");
-        setCurrentComplianceStatus('compliant'); // or 'nonCompliant' based on actual result
+        setCurrentComplianceStatus('compliant'); 
         toast({ title: "Compliance Check Complete (Simulated)", description: "Review the summary below."});
         setIsCheckingCompliance(false);
     }, 3000);
@@ -444,7 +460,7 @@ export default function EditBlogPage() {
             )}
              {(!isWorkspaceView && !isComplianceView) && ( 
               <>
-                <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.doc)</Button>
+                <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
                 {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
               </>
             )}
@@ -503,12 +519,12 @@ export default function EditBlogPage() {
               <Card className="bg-muted/30">
                 <CardContent className="p-4 space-y-3">
                   <div>
-                    <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt)</Label>
+                    <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt, .doc, .docx, .pdf)</Label>
                     <div className="flex items-center gap-2 mt-1">
                         <Input 
                             id="complianceDocUpload" 
                             type="file" 
-                            accept=".txt" 
+                            accept=".txt, .doc, .docx, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf"
                             onChange={handleComplianceFileChange} 
                             ref={complianceFileRef}
                             className="flex-grow"
@@ -517,7 +533,7 @@ export default function EditBlogPage() {
                          {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
                     </div>
                   </div>
-                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent}>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent && !complianceDocFileName || (complianceDocFileName && !complianceDocContent && !complianceDocFileName.endsWith('.txt'))}>
                     {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
                     Run AI Compliance Check
                   </Button>
