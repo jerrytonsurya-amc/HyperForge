@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { createWorkspace } from "@/lib/firebase/firestoreService";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,6 +15,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import Link from "next/link";
+import { useEffect } from "react";
 
 const createWorkspaceSchema = z.object({
   workspaceName: z.string().min(3, { message: "Workspace name must be at least 3 characters." }).max(50, { message: "Workspace name must be at most 50 characters." }),
@@ -24,9 +25,16 @@ type CreateWorkspaceFormValues = z.infer<typeof createWorkspaceSchema>;
 
 export default function CreateWorkspacePage() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to create workspaces.", variant: "destructive" });
+      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+    }
+  }, [userRole, authLoading, router, toast]);
 
   const form = useForm<CreateWorkspaceFormValues>({
     resolver: zodResolver(createWorkspaceSchema),
@@ -43,7 +51,7 @@ export default function CreateWorkspacePage() {
     onSuccess: (workspaceId) => {
       toast({ title: "Workspace Created!", description: "Your new workspace has been successfully created." });
       queryClient.invalidateQueries({ queryKey: ['userWorkspaces', user?.uid] });
-      router.push(`/dashboard/workspaces/${workspaceId}`); // Navigate to the new workspace page
+      router.push(`/dashboard/workspaces/${workspaceId}`); 
     },
     onError: (error: Error) => {
       toast({ title: "Creation Failed", description: error.message || "Could not create workspace.", variant: "destructive" });
@@ -54,7 +62,7 @@ export default function CreateWorkspacePage() {
     performCreateWorkspace(values);
   };
 
-  if (authLoading) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

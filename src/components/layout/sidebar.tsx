@@ -28,7 +28,8 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
+import { useAuth, ROLES } from '@/contexts/AuthContext'; // Import useAuth and ROLES
 
 export function Sidebar() {
   const pathname = usePathname();
@@ -36,6 +37,7 @@ export function Sidebar() {
   const { toast } = useToast();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLogoutAlertOpen, setIsLogoutAlertOpen] = useState(false);
+  const { userRole } = useAuth(); // Get userRole from AuthContext
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -55,6 +57,15 @@ export function Sidebar() {
     }
   };
 
+  const filteredNavItems = useMemo(() => {
+    if (!userRole) return []; // Or some default minimal items if preferred
+    if (userRole === ROLES.ADMIN) return navItems; // Admin sees all
+    
+    return navItems.filter(item => 
+      item.allowedRoles?.includes(userRole)
+    );
+  }, [userRole]);
+
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
       <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r bg-sidebar text-sidebar-foreground shadow-lg md:flex">
@@ -67,7 +78,7 @@ export function Sidebar() {
         <ScrollArea className="flex-1">
           <nav className="grid items-start gap-1 px-4 py-4 text-sm font-medium">
             <TooltipProvider delayDuration={0}>
-              {navItems.map((item) => (
+              {filteredNavItems.map((item) => (
                 <Tooltip key={item.href}>
                   <TooltipTrigger asChild>
                     <Link

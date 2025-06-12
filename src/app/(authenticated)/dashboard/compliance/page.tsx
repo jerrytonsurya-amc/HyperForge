@@ -5,13 +5,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Eye, ListTodo, CheckCircle, XCircle } from "lucide-react";
-import { useAuth } from '@/contexts/AuthContext';
-import { getBlogsForCompliancePipeline, type BlogDocument } from '@/lib/firebase/firestoreService'; // Updated import
+import { useAuth, ROLES } from '@/contexts/AuthContext';
+import { getBlogsForCompliancePipeline, type BlogDocument } from '@/lib/firebase/firestoreService'; 
 import { useQuery } from '@tanstack/react-query';
 import { Timestamp } from 'firebase/firestore';
 import { Badge } from "@/components/ui/badge";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
 
-// Helper to create snippet (client-side)
+
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100): string => {
   if (typeof window === 'undefined' || !html) return "No content preview available.";
   try {
@@ -25,7 +28,6 @@ const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100
   }
 };
 
-// Helper to format date
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
   if (!timestamp) return "Unknown date";
   const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
@@ -34,8 +36,8 @@ const formatDate = (timestamp: Timestamp | Date | undefined): string => {
 
 const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus']) => {
   switch (status) {
-    case 'compliant': return 'default'; // Green
-    case 'nonCompliant': return 'destructive'; // Red
+    case 'compliant': return 'default'; 
+    case 'nonCompliant': return 'destructive'; 
     case 'pending':
     case 'needsManualReview':
         return 'secondary';
@@ -82,7 +84,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                         Reason: {blog.complianceRejectionReason}
                     </p>
                   )}
-                  {blog.reviewStatus && blog.reviewStatus !== 'approved' && ( // Show if it's back in workspace e.g. 'draft'
+                  {blog.reviewStatus && blog.reviewStatus !== 'approved' && ( 
                     <span className="block mt-0.5">Workspace Status: <Badge variant="outline" className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus}</Badge></span>
                   )}
                 </CardDescription>
@@ -110,18 +112,36 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
 
 
 export default function CompliancePage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to access the Compliance board.", variant: "destructive" });
+      router.replace('/dashboard'); 
+    }
+  }, [userRole, authLoading, router, toast]);
+
 
   const { data: pipelineBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
-    queryKey: ['blogsForCompliancePipeline'], // Updated query key
+    queryKey: ['blogsForCompliancePipeline'], 
     queryFn: () => {
       if (!user) throw new Error("User not authenticated");
-      return getBlogsForCompliancePipeline(); // Using the new/renamed function
+      return getBlogsForCompliancePipeline(); 
     },
-    enabled: !!user && !authLoading,
+    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE),
   });
 
-  if (authLoading || (blogsLoading && !pipelineBlogs && !blogsError)) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE].includes(userRole))) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (blogsLoading && !pipelineBlogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

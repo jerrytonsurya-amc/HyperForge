@@ -4,7 +4,7 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
 import {
   getWorkspaceByIdForUser,
   generateWorkspaceInvitationToken,
@@ -19,7 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -36,7 +36,6 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 
 
-// Helper functions
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
   if (typeof window === 'undefined' || !html) return "No content preview available.";
   try {
@@ -68,11 +67,11 @@ const getReviewStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus
 
 const getComplianceStatusBadgeVariant = (status: WorkspaceBlogDocument['complianceStatus']) => {
     switch (status) {
-        case 'compliant': return 'default'; // Often green
-        case 'nonCompliant': return 'destructive'; // Often red
+        case 'compliant': return 'default'; 
+        case 'nonCompliant': return 'destructive'; 
         case 'pending':
         case 'needsManualReview':
-            return 'secondary'; // Often yellow or neutral
+            return 'secondary'; 
         default: return 'outline';
     }
 };
@@ -108,13 +107,11 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                   <span>
                     Workspace Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
                   </span>
-                  {/* Display reviewer name if status is approved or rejected */}
                   {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
                     <span className="block text-xs text-muted-foreground mt-0.5">
                       {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
                     </span>
                   )}
-                  {/* Display compliance status if workspace approved */}
                   {blog.reviewStatus === 'approved' && blog.complianceStatus && (
                     <span className="block mt-0.5">
                         Compliance: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus.replace('needsManualReview', 'Needs Review')}</Badge>
@@ -123,7 +120,6 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                         )}
                     </span>
                   )}
-                  {/* Display compliance rejection reason if applicable (typically when reviewStatus is 'draft' due to compliance rejection) */}
                   {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
                      <div className="mt-1 p-1.5 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
                         <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
@@ -158,13 +154,21 @@ export default function WorkspaceDetailPage() {
   const params = useParams();
   const router = useRouter();
   const workspaceId = params.workspaceId as string;
-  const { user, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
+
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
+       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+    }
+  }, [userRole, authLoading, router, toast]);
+
 
   const { data: workspace, isLoading: workspaceLoading, error: workspaceError } = useQuery<Workspace | null, Error>({
     queryKey: ['workspace', workspaceId, user?.uid],
@@ -173,7 +177,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceByIdForUser(workspaceId, user.uid);
     },
-    enabled: !!user && !authLoading && !!workspaceId,
+    enabled: !!user && !authLoading && !!workspaceId && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
   });
 
   const { data: members, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
@@ -182,7 +186,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceMembers(workspaceId);
     },
-    enabled: !!workspaceId && !!user,
+    enabled: !!workspaceId && !!user && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
   });
 
   const { data: sharedBlogs, isLoading: sharedBlogsLoading, error: sharedBlogsError } = useQuery<WorkspaceBlogDocument[], Error>({
@@ -191,7 +195,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceBlogs(workspaceId);
     },
-    enabled: !!workspaceId && !!user,
+    enabled: !!workspaceId && !!user && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
   });
 
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
@@ -264,13 +268,24 @@ export default function WorkspaceDetailPage() {
   }, [sharedBlogs]);
 
 
-  if (authLoading || (workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
   }
+  
+  if ((workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
+    if(userRole === ROLES.ADMIN || userRole === ROLES.WRITER){ // Only show loader if user has access rights
+        return (
+          <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+          </div>
+        );
+    }
+  }
+
 
   if (workspaceError) {
     return (
@@ -288,7 +303,7 @@ export default function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspace) {
+  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) {
     return (
       <Card>
         <CardHeader>
@@ -303,6 +318,16 @@ export default function WorkspaceDetailPage() {
       </Card>
     );
   }
+  
+  // If workspace is null and user is not admin/writer (implies they were redirected or are still loading), render nothing or a minimal loader.
+  if(!workspace) {
+      return (
+        <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
+    );
+  }
+
 
   const actualIsGenerating = isGeneratingLink || isGeneratingTokenMutation;
   const isOwner = user?.uid === workspace.ownerId;
@@ -331,9 +356,7 @@ export default function WorkspaceDetailPage() {
             <CardDescription>Review and manage blogs shared within this workspace. Drag and drop functionality is not yet available.</CardDescription>
           </CardHeader>
           
-          {/* Main Content Area */}
           <div className="p-0">
-            {/* Blog Kanban Board Section */}
             <section className="bg-background">
               {sharedBlogsLoading && <div className="flex justify-center p-6"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}
               {sharedBlogsError && <Alert variant="destructive" className="m-4"><AlertTitle>Error Loading Blogs</AlertTitle><AlertDescription>{sharedBlogsError.message}</AlertDescription></Alert>}
@@ -352,11 +375,9 @@ export default function WorkspaceDetailPage() {
                )}
             </section>
             
-            {/* Spacer to push Member Management down if few/no blogs */}
             {(sharedBlogs && sharedBlogs.length < 3) && <div className="min-h-[100px]" />}
 
 
-            {/* Member Management and Invite Section - now below Kanban */}
             <div className="p-4 space-y-8 border-t">
               <section>
                 <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">

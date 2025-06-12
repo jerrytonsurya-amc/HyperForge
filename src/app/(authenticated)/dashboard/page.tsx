@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/contexts/AuthContext'; // Corrected import path
+import { useAuth, ROLES } from '@/contexts/AuthContext'; 
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
@@ -31,6 +31,7 @@ import {
   FileCheck, ListChecks, Upload, Info, GaugeCircle
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { useRouter } from 'next/navigation';
 
 
 const blogGenerationSchema = z.object({
@@ -89,8 +90,9 @@ const RichTextToolbarMock = ({
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
-  const { user: currentUser } = useAuth(); // Renamed to currentUser for clarity
+  const { user: currentUser, userRole, loading: authLoading } = useAuth(); // Renamed to currentUser for clarity
   const queryClient = useQueryClient();
+  const router = useRouter();
 
   const [generatedContent, setGeneratedContent] = useState(''); 
   const [generatedMetaTitle, setGeneratedMetaTitle] = useState('');
@@ -121,6 +123,13 @@ export default function BlogPostEditor() {
 
   const knowledgeFileRef = useRef<HTMLInputElement>(null);
   const brandFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to access the AI Blog Writer.", variant: "destructive" });
+      router.replace('/dashboard/compliance'); // Or a generic access denied page if available
+    }
+  }, [userRole, authLoading, router, toast]);
 
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
@@ -185,7 +194,6 @@ export default function BlogPostEditor() {
         return;
       }
       
-      // Re-implementing a safer recursive highlighting:
       function highlightNodeRecursively(targetNode: Node, segmentsToHighlight: FlaggedSegment[]) {
         if (targetNode.nodeType === Node.TEXT_NODE && targetNode.textContent) {
           let currentSegmentText = targetNode.textContent;
@@ -207,14 +215,14 @@ export default function BlogPostEditor() {
               span.textContent = matchedText;
               parent.insertBefore(span, targetNode);
 
-              parent.removeChild(targetNode); // Remove original text node
+              parent.removeChild(targetNode); 
 
               if (after) {
                 const afterNode = document.createTextNode(after);
-                parent.insertBefore(afterNode, span.nextSibling); // Insert after the span
-                highlightNodeRecursively(afterNode, segmentsToHighlight); // Recurse on the remainder
+                parent.insertBefore(afterNode, span.nextSibling); 
+                highlightNodeRecursively(afterNode, segmentsToHighlight); 
               }
-              return; // Process one segment match at a time for this node, then re-evaluate
+              return; 
             }
           }
         } else if (targetNode.nodeType === Node.ELEMENT_NODE) {
@@ -222,15 +230,12 @@ export default function BlogPostEditor() {
               ['SCRIPT', 'STYLE', 'BUTTON', 'INPUT', 'TEXTAREA'].includes((targetNode as HTMLElement).tagName)) {
             return;
           }
-          // Iterate over a static copy of childNodes for safe modification
           Array.from(targetNode.childNodes).forEach(child => highlightNodeRecursively(child, segmentsToHighlight));
         }
       }
-      // Start the recursive highlighting from the current node
       highlightNodeRecursively(node, sortedSegments);
     }
     
-    // Iterate over a static copy of childNodes of the editor for safe modification
     Array.from(editor.childNodes).forEach(child => walkAndHighlight(child));
 
 
@@ -333,8 +338,6 @@ export default function BlogPostEditor() {
   };
 
   const resetHumanizationTracking = () => {
-    // This function seems to be for a more complex humanization loop state,
-    // currently the loop is self-contained in handleHumanize. Keeping it for now.
   };
 
   const resetScoresAndHighlights = () => {
@@ -446,7 +449,7 @@ export default function BlogPostEditor() {
         secondaryKeyword: currentValues.secondaryKeyword,
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
-        referenceUrl1: validReferenceUrlsRegen[0], // Pass individual URLs if schema expects them
+        referenceUrl1: validReferenceUrlsRegen[0], 
         referenceUrl2: validReferenceUrlsRegen[1],
         referenceUrl3: validReferenceUrlsRegen[2],
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined, 
@@ -547,7 +550,7 @@ export default function BlogPostEditor() {
     setIsSaving(true);
     try {
       const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
-      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName); // Added meta fields
+      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
       setGeneratedContent(contentToSave); 
@@ -786,7 +789,16 @@ export default function BlogPostEditor() {
     }
   };
 
-  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingAIScore || isCheckingPlagiarism || isRewritingPlagiarism || isEstimatingRanking;
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+    // Show loader while auth is resolving or if user is being redirected
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingAIScore || isCheckingPlagiarism || isEstimatingRanking;
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">

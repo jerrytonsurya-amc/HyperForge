@@ -4,18 +4,18 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { PlusCircle, Loader2, Send, Eye } from "lucide-react"; // Added Eye for consistency if needed
+import { PlusCircle, Loader2, Send, Eye } from "lucide-react"; 
 import { BlogCardActions } from './BlogCardActions';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, ROLES } from '@/contexts/AuthContext'; 
 import { getUserBlogs, deleteBlogPost, type BlogDocument } from '@/lib/firebase/firestoreService';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Timestamp } from 'firebase/firestore';
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { SendToWorkspaceDialog } from "@/components/dashboard/blogs/SendToWorkspaceDialog";
+import { useRouter } from "next/navigation";
 
 
-// Helper to create snippet (client-side)
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100): string => {
   if (typeof window === 'undefined' || !html) return "No content preview available.";
   try {
@@ -25,12 +25,10 @@ const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100
     if (!text.trim()) return "No content preview available.";
     return text.length > maxLength ? text.substring(0, maxLength) + "..." : text;
   } catch (error) {
-    // console.error("Error creating snippet from HTML:", error);
     return "Content preview unavailable.";
   }
 };
 
-// Helper to format date
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
   if (!timestamp) return "Unknown date";
   const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
@@ -38,22 +36,28 @@ const formatDate = (timestamp: Timestamp | Date | undefined): string => {
 };
 
 export default function MyBlogsPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const router = useRouter();
   const [currentDeletingBlogId, setCurrentDeletingBlogId] = useState<string | null>(null);
   const [showSendToWorkspaceDialog, setShowSendToWorkspaceDialog] = useState(false);
   const [selectedBlogForWorkspace, setSelectedBlogForWorkspace] = useState<{ id: string, title: string } | null>(null);
 
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to access My Blogs.", variant: "destructive" });
+      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+    }
+  }, [userRole, authLoading, router, toast]);
 
   const { data: blogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
     queryKey: ['userBlogs', user?.uid],
     queryFn: () => {
       if (!user?.uid) throw new Error("User not authenticated");
-      // getUserBlogs now fetches ALL blogs by the user
       return getUserBlogs(user.uid);
     },
-    enabled: !!user && !authLoading,
+    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
   });
 
   const { mutate: performDelete, isPending: isDeletingMutation } = useMutation<void, Error, string>({
@@ -66,7 +70,6 @@ export default function MyBlogsPage() {
       toast({ title: "Blog Deleted", description: "The blog post has been successfully deleted." });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
       queryClient.removeQueries({ queryKey: ['blogPost', blogId] });
-      // Also invalidate workspace blogs if a blog that was in a workspace is deleted
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] });
     },
     onError: (error: Error) => {
@@ -96,17 +99,25 @@ export default function MyBlogsPage() {
   const handleBlogSentToWorkspace = () => {
     toast({ title: "Blog Sent to Workspace", description: "The blog is now ready for review in the selected workspace."});
     queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] }); 
-    // Invalidate workspace blogs as a new blog has been added there.
     queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] }); 
   };
 
-  if (authLoading || (blogsLoading && !blogs && !blogsError)) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
   }
+  
+  if (blogsLoading && !blogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) {
+     return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
 
   if (blogsError) {
     return (

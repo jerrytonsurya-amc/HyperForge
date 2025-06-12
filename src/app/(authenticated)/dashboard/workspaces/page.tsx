@@ -3,14 +3,16 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { useAuth } from "@/contexts/AuthContext";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { getUserWorkspaces, type Workspace } from "@/lib/firebase/firestoreService";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2, PlusCircle, Users } from "lucide-react";
 import Link from "next/link";
 import { Timestamp } from 'firebase/firestore';
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import { useToast } from "@/hooks/use-toast";
 
-// Helper to format date
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
   if (!timestamp) return "Unknown date";
   const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
@@ -18,7 +20,16 @@ const formatDate = (timestamp: Timestamp | Date | undefined): string => {
 };
 
 export default function WorkspacesPage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+      toast({ title: "Access Denied", description: "You do not have permission to access Workspaces.", variant: "destructive" });
+      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+    }
+  }, [userRole, authLoading, router, toast]);
 
   const { data: workspaces, isLoading: workspacesLoading, error: workspacesError } = useQuery<Workspace[], Error>({
     queryKey: ['userWorkspaces', user?.uid],
@@ -26,10 +37,18 @@ export default function WorkspacesPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading,
+    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
   });
 
-  if (authLoading || (workspacesLoading && !workspaces && !workspacesError)) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -87,7 +106,6 @@ export default function WorkspacesPage() {
               </CardHeader>
               <CardContent className="flex-grow">
                 <p className="text-sm text-muted-foreground line-clamp-3">
-                  {/* Placeholder for workspace description or member count */}
                   Manage your collaborative projects and blogs here.
                 </p>
               </CardContent>

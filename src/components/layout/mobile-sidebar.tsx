@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Tooltip,
   TooltipContent,
@@ -30,6 +30,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { useAuth, ROLES } from '@/contexts/AuthContext'; // Import useAuth and ROLES
 
 export function MobileSidebar() {
   const pathname = usePathname();
@@ -38,7 +39,7 @@ export function MobileSidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLogoutAlertOpen, setIsLogoutAlertOpen] = useState(false);
-
+  const { userRole } = useAuth(); // Get userRole from AuthContext
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -58,6 +59,15 @@ export function MobileSidebar() {
       setIsLogoutAlertOpen(false);
     }
   };
+
+  const filteredNavItems = useMemo(() => {
+    if (!userRole) return [];
+    if (userRole === ROLES.ADMIN) return navItems;
+    
+    return navItems.filter(item => 
+      item.allowedRoles?.includes(userRole)
+    );
+  }, [userRole]);
 
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
@@ -84,7 +94,7 @@ export function MobileSidebar() {
           <ScrollArea className="flex-1">
             <nav className="grid items-start gap-1 px-4 py-4 text-sm font-medium">
               <TooltipProvider delayDuration={0}>
-                {navItems.map((item) => (
+                {filteredNavItems.map((item) => (
                   <Tooltip key={item.href}>
                     <TooltipTrigger asChild>
                       <Link
