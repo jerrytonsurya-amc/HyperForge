@@ -159,8 +159,13 @@ export default function EditBlogPage() {
     
     let allowSave = true;
     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
+       // Non-authors cannot edit content if it's already approved/rejected in a workspace
+       // They can only change review status if they are workspace owners (handled by rules).
+       // This specific condition might be too restrictive or need refinement based on exact role logic.
+       // For now, if it's approved/rejected, only author (or workspace owner via rules) can edit.
     }
     if (isComplianceView) {
+        // Compliance officers can edit.
     }
 
 
@@ -324,29 +329,16 @@ export default function EditBlogPage() {
   const handleComplianceFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (file) {
-      setComplianceDocFileName(file.name);
-      const fileType = file.type;
-      const allowedTextType = "text/plain";
-      const allowedWordTypes = ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
-      const allowedPdfType = "application/pdf";
-
-      if (fileType === allowedTextType) {
+      if (file.type === "text/plain") {
+        setComplianceDocFileName(file.name);
         const reader = new FileReader();
         reader.onload = (e) => {
           setComplianceDocContent(e.target?.result as string);
           toast({ title: "Compliance Document Loaded", description: `${file.name} is ready for AI analysis.` });
         };
         reader.readAsText(file);
-      } else if (allowedWordTypes.includes(fileType) || fileType === allowedPdfType) {
-        setComplianceDocContent(null); // Clear any previous text content
-        toast({ 
-          title: "File Selected: " + file.name, 
-          description: "Note: AI compliance check currently only processes .txt content directly. For Word/PDF, content extraction is not yet supported in this interface.",
-          variant: "default",
-          duration: 7000,
-        });
       } else {
-        toast({ title: "Invalid File Type", description: "Please upload a .txt, .doc, .docx, or .pdf file for compliance.", variant: "destructive" });
+        toast({ title: "Invalid File Type", description: "Please upload a .txt file for compliance guidelines.", variant: "destructive" });
         setComplianceDocFileName("");
         setComplianceDocContent(null);
         if (complianceFileRef.current) complianceFileRef.current.value = "";
@@ -359,12 +351,8 @@ export default function EditBlogPage() {
       toast({ title: "Missing Blog Content", description: "Please ensure blog content is present.", variant: "destructive" });
       return;
     }
-    if (!complianceDocContent && complianceDocFileName) {
-        toast({ title: "Cannot Process File Type", description: "AI compliance check currently only processes .txt content. Please upload a .txt file or use a different method for Word/PDF guidelines.", variant: "destructive", duration: 7000 });
-        return;
-    }
-     if (!complianceDocContent && !complianceDocFileName) {
-      toast({ title: "Missing Compliance Document", description: "Please upload a compliance document.", variant: "destructive" });
+    if (!complianceDocContent) {
+      toast({ title: "Missing Compliance Document", description: "Please upload a .txt compliance document.", variant: "destructive" });
       return;
     }
 
@@ -519,12 +507,12 @@ export default function EditBlogPage() {
               <Card className="bg-muted/30">
                 <CardContent className="p-4 space-y-3">
                   <div>
-                    <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt, .doc, .docx, .pdf)</Label>
+                    <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt only)</Label>
                     <div className="flex items-center gap-2 mt-1">
                         <Input 
                             id="complianceDocUpload" 
                             type="file" 
-                            accept=".txt, .doc, .docx, application/msword, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf"
+                            accept=".txt"
                             onChange={handleComplianceFileChange} 
                             ref={complianceFileRef}
                             className="flex-grow"
@@ -533,7 +521,7 @@ export default function EditBlogPage() {
                          {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
                     </div>
                   </div>
-                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent && !complianceDocFileName || (complianceDocFileName && !complianceDocContent && !complianceDocFileName.endsWith('.txt'))}>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent}>
                     {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
                     Run AI Compliance Check
                   </Button>
