@@ -23,7 +23,7 @@ const FlaggedComplianceSectionSchema = z.object({
   sectionIdentifier: z.string().describe('A brief quote or description of the blog section with the issue (e.g., "Paragraph starting with \'Our product is the best\'..." or "Image alt text for image X").'),
   issueDescription: z.string().describe('A clear description of the compliance issue found in this section.'),
   suggestionForCorrection: z.string().optional().describe('A specific suggestion on how to correct the issue to meet compliance.'),
-  ruleViolated: z.string().optional().describe('The specific rule or guideline from the compliance document that was violated, if identifiable.'),
+  ruleViolated: z.string().optional().describe('The specific rule or guideline from the compliance document that was violated, if identifiable. Should be as precise as possible, including accurate section/rule numbers if present in the compliance document.'),
 });
 export type FlaggedComplianceSection = z.infer<typeof FlaggedComplianceSectionSchema>;
 
@@ -68,7 +68,7 @@ Review Instructions:
     *   'sectionIdentifier': Provide a way to locate the issue (e.g., quote the problematic text, describe the section).
     *   'issueDescription': Clearly state what the compliance problem is.
     *   'suggestionForCorrection': Offer a concrete suggestion to fix it.
-    *   'ruleViolated': If possible, state which rule from the compliance document is being violated.
+    *   **'ruleViolated'**: This is a critical field. State the specific rule or guideline from the Compliance Document Text that was violated. If the compliance document uses numbered sections or rules (e.g., 'Section 3.2.a', 'Guideline #7'), and you are citing one, ensure this number accurately corresponds to the relevant part of the Compliance Document Text related to the identified issue. If no specific number applies, clearly describe the violated principle or guideline. Prioritize accuracy here.
 
 Output the results strictly in the specified JSON format. Ensure 'flaggedSections' is an empty array if 'overallComplianceStatus' is 'compliant'.
 `,
@@ -86,6 +86,6 @@ const checkBlogComplianceFlow = ai.defineFlow(
     return {
         ...output,
         flaggedSections: output?.flaggedSections || [],
-    } as CheckBlogComplianceOutput; // Type assertion might be needed if output can be undefined.
+    } as CheckBlogComplianceOutput; 
   }
 );

@@ -558,13 +558,29 @@ export default function EditBlogPage() {
                       {complianceFlaggedSections && complianceFlaggedSections.length > 0 && (
                         <div>
                           <Label className="font-semibold">Flagged Sections for Review:</Label>
-                          <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-1">
+                          <ul className="space-y-2 mt-1">
                             {complianceFlaggedSections.map((section, index) => (
-                              <li key={index}>
-                                <strong className="text-foreground">Identifier:</strong> {section.sectionIdentifier}<br />
-                                <strong className="text-foreground">Issue:</strong> {section.issueDescription}
-                                {section.suggestionForCorrection && <><br /><strong className="text-foreground">Suggestion:</strong> {section.suggestionForCorrection}</>}
-                                {section.ruleViolated && <><br /><strong className="text-foreground">Rule Violated:</strong> {section.ruleViolated}</>}
+                              <li key={index} className="mb-2 p-3 border rounded-md bg-muted/50">
+                                {section.ruleViolated && (
+                                  <p className="mb-1">
+                                    <strong className="font-semibold text-primary">Rule Violated: </strong>
+                                    <span>{section.ruleViolated}</span>
+                                  </p>
+                                )}
+                                <p className="text-sm">
+                                  <strong className="font-semibold">Section/Context: </strong>
+                                  <span>{section.sectionIdentifier}</span>
+                                </p>
+                                <p className="text-sm">
+                                  <strong className="font-semibold">Issue Details: </strong>
+                                  <span>{section.issueDescription}</span>
+                                </p>
+                                {section.suggestionForCorrection && (
+                                  <p className="text-sm mt-1">
+                                    <strong className="font-semibold">Suggestion: </strong>
+                                    <span>{section.suggestionForCorrection}</span>
+                                  </p>
+                                )}
                               </li>
                             ))}
                           </ul>
