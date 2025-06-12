@@ -13,7 +13,7 @@ import { collection, query, where, getDocs, limit } from 'firebase/firestore'; /
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  userRole: 'admin' | 'writer' | 'compliance' | null; 
+  userRole: 'admin' | 'writer' | 'compliance' | null;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -35,12 +35,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [userRole, setUserRole] = useState<UserRole>(null);
   const pathname = usePathname();
-  const router = useRouter(); 
+  const router = useRouter();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
+        // TEMPORARY DEBUGGING: Force all authenticated users to have an 'admin' UI role.
+        // This will make all navigation items, including "Compliance", visible.
+        console.log(`AuthContext: User ${currentUser.uid} detected. FORCING ADMIN ROLE FOR UI DEBUGGING.`);
+        setUserRole(ROLES.ADMIN);
+
+        /* Original Role Determination Logic (Commented Out for Debugging)
         try {
           const idTokenResult = await currentUser.getIdTokenResult();
           let roleFromClaims = idTokenResult.claims.role as UserRole;
@@ -69,15 +75,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           }
         } catch (error) {
           console.error("Error fetching custom claims or checking workspace ownership:", error);
-          // Default to 'writer' on error if not already admin, but check ownership first if claims fail
            try {
-            const ownerQuery = query(
+            const ownerQueryFallback = query(
               collection(db, 'workspaces'),
               where('ownerId', '==', currentUser.uid),
               limit(1)
             );
-            const ownerSnap = await getDocs(ownerQuery);
-            if (!ownerSnap.empty) {
+            const ownerSnapFallback = await getDocs(ownerQueryFallback);
+            if (!ownerSnapFallback.empty) {
               setUserRole(ROLES.ADMIN);
             } else {
               setUserRole(ROLES.WRITER); // Default to writer if all checks fail
@@ -87,6 +92,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
              setUserRole(ROLES.WRITER); // Ultimate fallback
            }
         }
+        */
       } else {
         setUserRole(null); // No user, no role
       }
@@ -94,7 +100,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
     return () => unsubscribe();
   }, []);
-  
+
   useEffect(() => {
     if (!loading && pathname) {
       const isPublicPath = PUBLIC_PATHS.includes(pathname);
