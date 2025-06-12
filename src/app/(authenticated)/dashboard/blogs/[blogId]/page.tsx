@@ -169,13 +169,11 @@ export default function EditBlogPage() {
     if (!blogId || !user) return;
 
     let allowSave = true;
-    // Basic content editing lock for workspace view if approved/rejected
     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
        // Non-authors cannot edit content if it's already approved/rejected in a workspace
     }
-    // Content editing lock for compliance view if compliant/nonCompliant
-    if (isComplianceView && (currentData.complianceStatus === 'compliant' || currentData.complianceStatus === 'nonCompliant')) {
-        // No one can edit if compliance status is final, unless we add a "re-open" feature
+    if (isComplianceView && currentData.complianceStatus === 'compliant') {
+        allowSave = false; // Do not allow content saving if strictly compliant
     }
 
 
@@ -230,15 +228,20 @@ export default function EditBlogPage() {
             complianceNotes: currentComplianceNotes,
             complianceOfficerName: currentComplianceOfficerName,
         };
-         // Only compare content fields for autosave trigger
         if (currentData.title !== initialBlogData.title ||
             currentData.contentHtml !== initialBlogData.contentHtml ||
             currentData.metaTitle !== initialBlogData.metaTitle ||
             currentData.metaDescription !== initialBlogData.metaDescription) {
-            debouncedSave(currentData);
+            
+            // Additional check for compliance view before saving content
+            if (isComplianceView && currentComplianceStatus === 'compliant') {
+                // Do not autosave content if compliance status is 'compliant'
+            } else {
+                debouncedSave(currentData);
+            }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, isComplianceView]);
 
 
   const handleEditorInput = () => {
@@ -259,6 +262,10 @@ export default function EditBlogPage() {
 
   const handleManualSave = () => {
     const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName };
+    if (isComplianceView && currentComplianceStatus === 'compliant') {
+      toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
+      return;
+    }
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
   };
@@ -331,14 +338,13 @@ export default function EditBlogPage() {
         throw new Error("Missing information to update compliance status.");
       }
       const officerName = user.displayName || user.email || 'Compliance Officer';
-      // Pass currentComplianceNotes (which holds AI summary) or a new note if implemented
       return updateBlogComplianceStatus(blogId, newStatus, user.uid, officerName, currentComplianceNotes);
     },
     onSuccess: (_, newStatus) => {
       setCurrentComplianceStatus(newStatus);
       const officerName = user?.displayName || user?.email || 'Compliance Officer';
       setCurrentComplianceOfficerName(officerName);
-      setInitialBlogData(prev => prev ? {...prev, complianceStatus: newStatus, complianceOfficerName: officerName } : null);
+      setInitialBlogData(prev => prev ? {...prev, complianceStatus: newStatus, complianceOfficerName: officerName, complianceNotes: currentComplianceNotes } : null);
       toast({ title: "Compliance Status Updated", description: `Blog has been set to ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
@@ -416,12 +422,11 @@ export default function EditBlogPage() {
       const result: CheckBlogComplianceOutput = await checkBlogCompliance(input);
 
       setComplianceResultSummary(result.summaryOfFindings);
-      setCurrentComplianceStatus(result.overallComplianceStatus); // AI sets initial status
+      setCurrentComplianceStatus(result.overallComplianceStatus); 
       setCurrentComplianceNotes(result.summaryOfFindings);
       setComplianceFlaggedSections(result.flaggedSections || []);
-      setCurrentComplianceOfficerName(null); // AI check is not a manual officer approval
+      setCurrentComplianceOfficerName(null); 
 
-      // Save AI's findings, user who ran AI check, and AI's suggested status
       const officerNameForAISave = user.displayName || user.email || 'AI System';
       await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, officerNameForAISave, result.summaryOfFindings);
 
@@ -449,9 +454,14 @@ export default function EditBlogPage() {
   }
 
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
-  const isContentLockedByComplianceStatus = (isComplianceView && (currentComplianceStatus === 'compliant' || currentComplianceStatus === 'nonCompliant'));
+  // Content is locked if compliance status is strictly 'compliant'
+  const isStrictlyComplianceLocked = isComplianceView && currentComplianceStatus === 'compliant';
+  
   const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
-  const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isContentLockedByComplianceStatus;
+  // Content editing is disabled if any operation is running, or if locked by review status, or if strictly compliance locked
+  const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isStrictlyComplianceLocked;
+  // AI Tools (upload, run check) are disabled if content editing is disabled (which includes being strictly compliance locked)
+  const complianceToolsDisabled = contentEditingDisabled;
 
 
   let pageTitleText = "Edit Blog Post";
@@ -614,12 +624,12 @@ export default function EditBlogPage() {
                             onChange={handleComplianceFileChange}
                             ref={complianceFileRef}
                             className="flex-grow"
-                            disabled={allOperationsDisabled || contentEditingDisabled} // Also disable if content locked
+                            disabled={complianceToolsDisabled}
                         />
                          {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
                     </div>
                   </div>
-                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent || !editorContentHtml || contentEditingDisabled}>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={complianceToolsDisabled || !complianceDocContent || !editorContentHtml}>
                     {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
                     Run AI Compliance Check
                   </Button>
