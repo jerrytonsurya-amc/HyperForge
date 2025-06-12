@@ -4,7 +4,7 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Eye, ListFilter } from "lucide-react";
+import { Loader2, ShieldCheck, Eye, ListTodo, CheckCircle, XCircle } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
 import { getGloballyApprovedBlogs, type BlogDocument } from '@/lib/firebase/firestoreService';
 import { useQuery } from '@tanstack/react-query';
@@ -43,6 +43,69 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
   }
 };
 
+interface KanbanColumnProps {
+  title: string;
+  icon: React.ElementType;
+  blogs: BlogDocument[];
+  columnId: 'backlog' | 'approved' | 'disapproved';
+}
+
+const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, columnId }) => {
+  return (
+    <Card className="flex-1 min-w-[300px] md:min-w-[350px] shadow-md bg-muted/30">
+      <CardHeader className="border-b">
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">
+          <Icon className="h-5 w-5 text-primary" />
+          {title}
+          <Badge variant="secondary" className="ml-auto">{blogs.length}</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-4 space-y-4 h-[calc(100vh-20rem)] overflow-y-auto">
+        {blogs.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">No blogs in this category.</p>
+        ) : (
+          blogs.map((blog) => (
+            <Card key={blog.id} className="shadow-lg bg-background">
+              <CardHeader className="pb-3">
+                <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
+                <CardDescription className="text-xs space-y-0.5">
+                  <span>By: {blog.writerName}</span> <br />
+                  <span>Workspace Approved: {formatDate(blog.updatedAt)}</span> <br />
+                  <span>
+                    Current Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
+                  </span>
+                  {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                     <span className="block">Finalized by: {blog.complianceOfficerName}</span>
+                  )}
+                   {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
+                     <p className="text-xs text-destructive mt-1">
+                        Reason: {blog.complianceRejectionReason}
+                    </p>
+                  )}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0 pb-3">
+                <p className="text-sm text-muted-foreground line-clamp-2">
+                  {createSnippetFromHtml(blog.contentHtml, 80)}
+                </p>
+              </CardContent>
+              <CardFooter className="pt-0 pb-3 flex justify-end">
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/dashboard/blogs/${blog.id}?view=compliance`}>
+                    <Eye className="mr-2 h-4 w-4" /> 
+                    {columnId === 'backlog' ? 'Review' : 'View Details'}
+                  </Link>
+                </Button>
+              </CardFooter>
+            </Card>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+
 export default function CompliancePage() {
   const { user, loading: authLoading } = useAuth();
 
@@ -73,59 +136,29 @@ export default function CompliancePage() {
     );
   }
 
+  const backlogBlogs = approvedBlogs?.filter(
+    (blog) => !blog.complianceStatus || blog.complianceStatus === 'pending' || blog.complianceStatus === 'needsManualReview'
+  ) || [];
+  const compliantBlogs = approvedBlogs?.filter((blog) => blog.complianceStatus === 'compliant') || [];
+  const nonCompliantBlogs = approvedBlogs?.filter((blog) => blog.complianceStatus === 'nonCompliant') || [];
+
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 flex flex-col h-full">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-headline font-semibold flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-primary" /> Compliance Review Queue
+            <ShieldCheck className="h-6 w-6 text-primary" /> Compliance Review Board
           </h1>
-          <p className="text-muted-foreground">Review workspace-approved blogs for final compliance checks.</p>
+          <p className="text-muted-foreground">Manage and review workspace-approved blogs for final compliance.</p>
         </div>
-        {/* Future: Add filtering options here if needed */}
-        {/* <Button variant="outline"><ListFilter className="mr-2 h-4 w-4" /> Filter </Button> */}
       </div>
 
-      {!approvedBlogs || approvedBlogs.length === 0 ? (
-        <Card>
-          <CardContent className="p-6 text-center">
-            <p className="text-muted-foreground">No blogs are currently awaiting compliance review.</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {approvedBlogs.map((blog) => (
-            <Card key={blog.id} className="shadow-lg flex flex-col">
-              <CardHeader>
-                <CardTitle className="font-headline text-lg line-clamp-2">{blog.title}</CardTitle>
-                <CardDescription className="text-xs space-y-0.5">
-                  <span>By: {blog.writerName}</span> <br />
-                  <span>Workspace Approved: {formatDate(blog.updatedAt)}</span> <br />
-                  <span>
-                    Compliance Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
-                  </span>
-                  {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
-                     <span className="block">Finalized by: {blog.complianceOfficerName}</span>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex-grow">
-                <p className="text-sm text-muted-foreground line-clamp-3">
-                  {createSnippetFromHtml(blog.contentHtml)}
-                </p>
-              </CardContent>
-              <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/dashboard/blogs/${blog.id}?view=compliance`}>
-                    <Eye className="mr-2 h-4 w-4" /> Review for Compliance
-                  </Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-1 gap-6 overflow-x-auto pb-4">
+        <KanbanColumn title="Backlog (Needs Review)" icon={ListTodo} blogs={backlogBlogs} columnId="backlog" />
+        <KanbanColumn title="Approved (Compliant)" icon={CheckCircle} blogs={compliantBlogs} columnId="approved" />
+        <KanbanColumn title="Disapproved (Non-Compliant)" icon={XCircle} blogs={nonCompliantBlogs} columnId="disapproved" />
+      </div>
     </div>
   );
 }
-
