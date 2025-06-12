@@ -14,9 +14,8 @@ export interface BlogData {
   reviewerId?: string | null;
   reviewerName?: string | null;
   reviewComments?: string | null;
-  // New fields for compliance
-  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | null;
-  complianceCheckedBy?: string | null; // UID of compliance officer
+  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null; // Added needsManualReview
+  complianceCheckedBy?: string | null; 
   complianceCheckedAt?: Timestamp | null;
   complianceNotes?: string | null;
   createdAt: Timestamp;
@@ -79,7 +78,7 @@ export const saveBlogPost = async (
       reviewerId: null,
       reviewerName: null,
       reviewComments: null,
-      complianceStatus: 'pending', // Initialize compliance status
+      complianceStatus: 'pending', 
       complianceCheckedBy: null,
       complianceCheckedAt: null,
       complianceNotes: null,
@@ -115,7 +114,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', // Status when sent to workspace
+      reviewStatus: 'draft', 
       reviewerId: null,
       reviewerName: null,
       updatedAt: serverTimestamp(),
@@ -502,7 +501,7 @@ export const updateBlogComplianceStatus = async (
   blogId: string,
   newStatus: BlogDocument['complianceStatus'],
   complianceOfficerId: string,
-  notes?: string
+  notes?: string | null // notes can be null
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -518,3 +517,4 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
+

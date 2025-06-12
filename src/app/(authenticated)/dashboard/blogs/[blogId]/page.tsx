@@ -16,6 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -37,6 +38,7 @@ interface EditableBlogData {
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
   complianceStatus?: BlogDocument['complianceStatus'];
+  complianceNotes?: BlogDocument['complianceNotes'];
 }
 
 export default function EditBlogPage() {
@@ -63,6 +65,7 @@ export default function EditBlogPage() {
   const [currentReviewStatus, setCurrentReviewStatus] = useState<BlogDocument['reviewStatus']>(null);
   const [currentReviewerName, setCurrentReviewerName] = useState<BlogDocument['reviewerName']>(null);
   const [currentComplianceStatus, setCurrentComplianceStatus] = useState<BlogDocument['complianceStatus']>(null);
+  const [currentComplianceNotes, setCurrentComplianceNotes] = useState<BlogDocument['complianceNotes']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
@@ -77,6 +80,7 @@ export default function EditBlogPage() {
   const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
   const [isCheckingCompliance, setIsCheckingCompliance] = useState(false);
   const [complianceResultSummary, setComplianceResultSummary] = useState<string | null>(null);
+  const [complianceFlaggedSections, setComplianceFlaggedSections] = useState<FlaggedComplianceSection[]>([]);
   const complianceFileRef = useRef<HTMLInputElement>(null);
 
 
@@ -113,6 +117,8 @@ export default function EditBlogPage() {
             setCurrentReviewStatus(blogData.reviewStatus);
             setCurrentReviewerName(blogData.reviewerName);
             setCurrentComplianceStatus(blogData.complianceStatus);
+            setCurrentComplianceNotes(blogData.complianceNotes);
+            setComplianceResultSummary(blogData.complianceNotes || null); // Display saved notes
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -123,6 +129,7 @@ export default function EditBlogPage() {
               reviewStatus: blogData.reviewStatus,
               reviewerName: blogData.reviewerName,
               complianceStatus: blogData.complianceStatus,
+              complianceNotes: blogData.complianceNotes,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -160,17 +167,12 @@ export default function EditBlogPage() {
     let allowSave = true;
     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
        // Non-authors cannot edit content if it's already approved/rejected in a workspace
-       // They can only change review status if they are workspace owners (handled by rules).
-       // This specific condition might be too restrictive or need refinement based on exact role logic.
-       // For now, if it's approved/rejected, only author (or workspace owner via rules) can edit.
     }
     if (isComplianceView) {
         // Compliance officers can edit.
     }
 
-
     if (!allowSave) return;
-
 
     if (initialBlogData &&
         currentData.title === initialBlogData.title &&
@@ -192,7 +194,6 @@ export default function EditBlogPage() {
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
       if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
       if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
-
 
     } catch (error: any) {
       toast({ title: "Save Failed", description: error.message || "Could not save changes.", variant: "destructive" });
@@ -217,13 +218,14 @@ export default function EditBlogPage() {
             metaDescription, 
             reviewStatus: currentReviewStatus, 
             reviewerName: currentReviewerName,
-            complianceStatus: currentComplianceStatus
+            complianceStatus: currentComplianceStatus,
+            complianceNotes: currentComplianceNotes,
         };
         if (JSON.stringify(currentData) !== JSON.stringify(initialBlogData)) {
             debouncedSave(currentData);
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes]);
 
 
   const handleEditorInput = () => {
@@ -243,7 +245,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes };
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
   };
@@ -320,6 +322,7 @@ export default function EditBlogPage() {
         return 'destructive';
       case 'inReview': 
       case 'pending':
+      case 'needsManualReview':
         return 'secondary'; 
       case 'draft': return 'outline';
       default: return 'outline';
@@ -355,21 +358,42 @@ export default function EditBlogPage() {
       toast({ title: "Missing Compliance Document", description: "Please upload a .txt compliance document.", variant: "destructive" });
       return;
     }
+    if (!user || !user.uid) {
+      toast({ title: "Authentication Error", description: "User not authenticated.", variant: "destructive" });
+      return;
+    }
 
     setIsCheckingCompliance(true);
     setComplianceResultSummary("AI is checking for compliance issues...");
-    // Placeholder for AI call
-    // const result = await checkBlogCompliance({ blogHtmlContent: editorContentHtml, complianceDocumentText: complianceDocContent });
-    // setComplianceResultSummary(result.summary);
-    // setCurrentComplianceStatus(result.isCompliant ? 'compliant' : 'nonCompliant');
-    // await updateBlogComplianceStatus(blogId, result.isCompliant ? 'compliant' : 'nonCompliant', user.uid, result.summary);
-    // queryClient.invalidateQueries(...);
-    setTimeout(() => { 
-        setComplianceResultSummary("AI Check (Simulated): The blog post appears to align with the uploaded compliance guidelines. Specific checks for terms X, Y, Z passed. One minor suggestion for section A was noted.");
-        setCurrentComplianceStatus('compliant'); 
-        toast({ title: "Compliance Check Complete (Simulated)", description: "Review the summary below."});
-        setIsCheckingCompliance(false);
-    }, 3000);
+    setComplianceFlaggedSections([]);
+
+    try {
+      const input: CheckBlogComplianceInput = {
+        blogHtmlContent: editorContentHtml,
+        complianceDocumentText: complianceDocContent,
+        blogTitle: title,
+      };
+      const result: CheckBlogComplianceOutput = await checkBlogCompliance(input);
+      
+      setComplianceResultSummary(result.summaryOfFindings);
+      setCurrentComplianceStatus(result.overallComplianceStatus);
+      setCurrentComplianceNotes(result.summaryOfFindings);
+      setComplianceFlaggedSections(result.flaggedSections || []);
+
+      await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, result.summaryOfFindings);
+      
+      setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings } : null);
+      queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
+      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+
+      toast({ title: "Compliance Check Complete", description: `Status: ${result.overallComplianceStatus}. Review the summary and flagged sections.`});
+
+    } catch (error: any) {
+      toast({ title: "AI Compliance Check Failed", description: error.message || "An error occurred during AI analysis.", variant: "destructive" });
+      setComplianceResultSummary("Error during AI compliance check.");
+    } finally {
+      setIsCheckingCompliance(false);
+    }
   };
 
 
@@ -386,14 +410,14 @@ export default function EditBlogPage() {
   const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus;
 
 
-  let pageTitle = "Edit Blog Post";
-  let pageDescription = "Modify your saved blog content below. Changes are saved automatically.";
+  let pageTitleText = "Edit Blog Post";
+  let pageDescriptionText = "Modify your saved blog content below. Changes are saved automatically.";
   if (isWorkspaceView) {
-    pageTitle = "Review Blog Post (Workspace)";
-    pageDescription = "Review the content and approve or reject.";
+    pageTitleText = "Review Blog Post (Workspace)";
+    pageDescriptionText = "Review the content and approve or reject.";
   } else if (isComplianceView) {
-    pageTitle = "Compliance Review";
-    pageDescription = "Review this approved blog for compliance. Upload guidelines and run AI checks.";
+    pageTitleText = "Compliance Review";
+    pageDescriptionText = "Review this approved blog for compliance. Upload guidelines and run AI checks.";
   }
 
 
@@ -402,8 +426,8 @@ export default function EditBlogPage() {
       <CardHeader>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
           <div className="flex-grow">
-            <CardTitle className="font-headline text-2xl">{pageTitle}</CardTitle>
-            <CardDescription>{pageDescription}</CardDescription>
+            <CardTitle className="font-headline text-2xl">{pageTitleText}</CardTitle>
+            <CardDescription>{pageDescriptionText}</CardDescription>
             <div className="mt-2 space-y-1">
               {currentReviewStatus && !isComplianceView && (
                 <Badge variant={getStatusBadgeVariant(currentReviewStatus)} className="capitalize">
@@ -412,7 +436,7 @@ export default function EditBlogPage() {
               )}
               {isComplianceView && currentComplianceStatus && (
                  <Badge variant={getStatusBadgeVariant(currentComplianceStatus)} className="capitalize">
-                  Compliance Status: {currentComplianceStatus}
+                  Compliance Status: {currentComplianceStatus.replace('needsManualReview', 'Needs Manual Review')}
                 </Badge>
               )}
               {isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected') && currentReviewerName && (
@@ -521,14 +545,31 @@ export default function EditBlogPage() {
                          {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
                     </div>
                   </div>
-                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent}>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent || !editorContentHtml}>
                     {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
                     Run AI Compliance Check
                   </Button>
                   {complianceResultSummary && (
-                    <div className="mt-4 p-3 border rounded-md bg-background">
-                      <Label className="font-semibold">AI Compliance Summary:</Label>
-                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">{complianceResultSummary}</p>
+                    <div className="mt-4 p-3 border rounded-md bg-background space-y-3">
+                      <div>
+                        <Label className="font-semibold">AI Compliance Summary:</Label>
+                        <p className="text-sm text-muted-foreground whitespace-pre-wrap">{complianceResultSummary}</p>
+                      </div>
+                      {complianceFlaggedSections && complianceFlaggedSections.length > 0 && (
+                        <div>
+                          <Label className="font-semibold">Flagged Sections for Review:</Label>
+                          <ul className="list-disc pl-5 text-sm text-muted-foreground space-y-1">
+                            {complianceFlaggedSections.map((section, index) => (
+                              <li key={index}>
+                                <strong className="text-foreground">Identifier:</strong> {section.sectionIdentifier}<br />
+                                <strong className="text-foreground">Issue:</strong> {section.issueDescription}
+                                {section.suggestionForCorrection && <><br /><strong className="text-foreground">Suggestion:</strong> {section.suggestionForCorrection}</>}
+                                {section.ruleViolated && <><br /><strong className="text-foreground">Rule Violated:</strong> {section.ruleViolated}</>}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
                   )}
                 </CardContent>
