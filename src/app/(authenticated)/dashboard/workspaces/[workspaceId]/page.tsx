@@ -13,10 +13,10 @@ import {
   type WorkspaceMember,
   removeWorkspaceMember,
   getWorkspaceBlogs,
-  type BlogDocument as WorkspaceBlogDocument
+  type BlogDocument as WorkspaceBlogDocument // Renamed to avoid conflict
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -56,15 +56,26 @@ const formatWorkspaceBlogDate = (timestamp: Timestamp | Date | undefined): strin
   return date.toLocaleDateString();
 };
 
-const getStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus']) => {
+const getReviewStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus']) => {
     switch (status) {
-      case 'approved': return 'default'; // Or a success-like color
+      case 'approved': return 'default';
       case 'rejected': return 'destructive';
-      case 'inReview': return 'secondary'; // Or a warning-like color
+      case 'inReview': return 'secondary';
       case 'draft': return 'outline';
       default: return 'outline';
     }
-  };
+};
+
+const getComplianceStatusBadgeVariant = (status: WorkspaceBlogDocument['complianceStatus']) => {
+    switch (status) {
+        case 'compliant': return 'default';
+        case 'nonCompliant': return 'destructive';
+        case 'pending':
+        case 'needsManualReview':
+            return 'secondary';
+        default: return 'outline';
+    }
+};
 
 
 export default function WorkspaceDetailPage() {
@@ -332,7 +343,7 @@ export default function WorkspaceDetailPage() {
                           <br />
                           <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span>
                            {blog.reviewStatus && (
-                             <Badge variant={getStatusBadgeVariant(blog.reviewStatus)} className="ml-2 capitalize text-xs px-1.5 py-0.5">
+                             <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="ml-2 capitalize text-xs px-1.5 py-0.5">
                                {blog.reviewStatus.replace('inReview', 'In Review')}
                              </Badge>
                            )}
@@ -340,6 +351,25 @@ export default function WorkspaceDetailPage() {
                             <span className="block text-xs text-muted-foreground mt-1">
                               {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
                             </span>
+                          )}
+                          {/* Compliance Status Information */}
+                          {blog.complianceStatus && blog.complianceStatus !== 'pending' && (
+                            <div className="mt-1">
+                                <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize text-xs px-1.5 py-0.5">
+                                    Compliance: {blog.complianceStatus.replace('needsManualReview', 'Needs Review')}
+                                </Badge>
+                                {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                                    <span className="block text-xs text-muted-foreground">
+                                        Finalized by: {blog.complianceOfficerName}
+                                    </span>
+                                )}
+                            </div>
+                          )}
+                          {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
+                             <div className="mt-1 p-2 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
+                                <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                                <span>Rejection Reason: {blog.complianceRejectionReason}</span>
+                             </div>
                           )}
                         </CardDescription>
                       </CardHeader>
@@ -384,3 +414,4 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
+

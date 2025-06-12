@@ -16,9 +16,10 @@ export interface BlogData {
   reviewComments?: string | null;
   complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null;
   complianceCheckedBy?: string | null;
-  complianceOfficerName?: string | null; // Added for the officer who manually approves/rejects compliance
+  complianceOfficerName?: string | null;
   complianceCheckedAt?: Timestamp | null;
   complianceNotes?: string | null;
+  complianceRejectionReason?: string | null; // New field
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -81,9 +82,10 @@ export const saveBlogPost = async (
       reviewComments: null,
       complianceStatus: 'pending',
       complianceCheckedBy: null,
-      complianceOfficerName: null, // Initialize
+      complianceOfficerName: null,
       complianceCheckedAt: null,
       complianceNotes: null,
+      complianceRejectionReason: null, // Initialize
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -116,7 +118,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft',
+      reviewStatus: 'draft', // Set to draft when first sent to workspace
       reviewerId: null,
       reviewerName: null,
       updatedAt: serverTimestamp(),
@@ -175,13 +177,14 @@ export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocume
 export const getGloballyApprovedBlogs = async (): Promise<BlogDocument[]> => {
   try {
     const blogsCollection = collection(db, 'blogs');
+    // We fetch blogs that are workspace approved but not yet finally compliant or non-compliant by compliance team.
+    // Or blogs that are already compliant/non-compliant.
     const q = query(blogsCollection, where('reviewStatus', '==', 'approved'));
     const querySnapshot = await getDocs(q);
     const blogs: BlogDocument[] = [];
     querySnapshot.forEach((doc) => {
       blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
     });
-    // Sort by most recently updated/approved
     return blogs.sort((a, b) => {
       const timeA = (a.updatedAt instanceof Timestamp ? a.updatedAt.seconds : (a.createdAt instanceof Timestamp ? a.createdAt.seconds : 0)) ?? 0;
       const timeB = (b.updatedAt instanceof Timestamp ? b.updatedAt.seconds : (b.createdAt instanceof Timestamp ? b.createdAt.seconds : 0)) ?? 0;
@@ -242,14 +245,14 @@ export const updateBlogReviewStatus = async (
   newStatus: BlogDocument['reviewStatus'],
   reviewerId: string,
   reviewerName: string,
-  workspaceId: string
+  workspaceId: string // Ensure this is passed if needed for rules, not strictly needed for update here
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
     await updateDoc(blogRef, {
       reviewStatus: newStatus,
       reviewerId: reviewerId,
-      reviewerName: reviewerName, // Store reviewer's name
+      reviewerName: reviewerName,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -503,19 +506,31 @@ export const updateBlogComplianceStatus = async (
   blogId: string,
   newStatus: BlogDocument['complianceStatus'],
   complianceOfficerId: string,
-  complianceOfficerName: string, // Added name
-  notes?: string | null
+  complianceOfficerName: string,
+  notes?: string | null,
+  rejectionReason?: string | null // New parameter
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
-    await updateDoc(blogRef, {
+    const updateData: Partial<BlogData> = {
       complianceStatus: newStatus,
       complianceCheckedBy: complianceOfficerId,
-      complianceOfficerName: complianceOfficerName, // Store name
+      complianceOfficerName: complianceOfficerName,
       complianceCheckedAt: serverTimestamp(),
       complianceNotes: notes || null,
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    if (newStatus === 'nonCompliant') {
+      updateData.complianceRejectionReason = rejectionReason || 'No specific reason provided.';
+      updateData.reviewStatus = 'draft'; // Send back to workspace review queue
+      updateData.reviewerId = null; // Reset workspace reviewer fields
+      updateData.reviewerName = null;
+    } else if (newStatus === 'compliant') {
+      updateData.complianceRejectionReason = null; // Clear any previous rejection reason
+    }
+
+    await updateDoc(blogRef, updateData);
   } catch (error) {
     console.error(`Error updating compliance status for blog ${blogId}: `, error);
     throw new Error('Could not update blog compliance status.');

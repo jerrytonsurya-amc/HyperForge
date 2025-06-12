@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -17,6 +17,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -40,6 +41,7 @@ interface EditableBlogData {
   complianceStatus?: BlogDocument['complianceStatus'];
   complianceNotes?: BlogDocument['complianceNotes'];
   complianceOfficerName?: BlogDocument['complianceOfficerName'];
+  complianceRejectionReason?: BlogDocument['complianceRejectionReason'];
 }
 
 export default function EditBlogPage() {
@@ -68,6 +70,7 @@ export default function EditBlogPage() {
   const [currentComplianceStatus, setCurrentComplianceStatus] = useState<BlogDocument['complianceStatus']>(null);
   const [currentComplianceNotes, setCurrentComplianceNotes] = useState<BlogDocument['complianceNotes']>(null);
   const [currentComplianceOfficerName, setCurrentComplianceOfficerName] = useState<BlogDocument['complianceOfficerName']>(null);
+  const [currentComplianceRejectionReason, setCurrentComplianceRejectionReason] = useState<BlogDocument['complianceRejectionReason']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
@@ -84,6 +87,9 @@ export default function EditBlogPage() {
   const [complianceResultSummary, setComplianceResultSummary] = useState<string | null>(null);
   const [complianceFlaggedSections, setComplianceFlaggedSections] = useState<FlaggedComplianceSection[]>([]);
   const complianceFileRef = useRef<HTMLInputElement>(null);
+
+  const [isRejectionDialogVisible, setIsRejectionDialogVisible] = useState(false);
+  const [rejectionReasonText, setRejectionReasonText] = useState("");
 
 
   const updateWordCount = useCallback((htmlContent: string) => {
@@ -121,7 +127,8 @@ export default function EditBlogPage() {
             setCurrentComplianceStatus(blogData.complianceStatus);
             setCurrentComplianceNotes(blogData.complianceNotes);
             setCurrentComplianceOfficerName(blogData.complianceOfficerName);
-            setComplianceResultSummary(blogData.complianceNotes || null);
+            setCurrentComplianceRejectionReason(blogData.complianceRejectionReason);
+            setComplianceResultSummary(blogData.complianceNotes || null); // AI summary or other notes
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -134,6 +141,7 @@ export default function EditBlogPage() {
               complianceStatus: blogData.complianceStatus,
               complianceNotes: blogData.complianceNotes,
               complianceOfficerName: blogData.complianceOfficerName,
+              complianceRejectionReason: blogData.complianceRejectionReason,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -173,7 +181,7 @@ export default function EditBlogPage() {
        // Non-authors cannot edit content if it's already approved/rejected in a workspace
     }
     if (isComplianceView && currentData.complianceStatus === 'compliant') {
-        allowSave = false; // Do not allow content saving if strictly compliant
+        allowSave = false; 
     }
 
 
@@ -227,13 +235,13 @@ export default function EditBlogPage() {
             complianceStatus: currentComplianceStatus,
             complianceNotes: currentComplianceNotes,
             complianceOfficerName: currentComplianceOfficerName,
+            complianceRejectionReason: currentComplianceRejectionReason,
         };
         if (currentData.title !== initialBlogData.title ||
             currentData.contentHtml !== initialBlogData.contentHtml ||
             currentData.metaTitle !== initialBlogData.metaTitle ||
             currentData.metaDescription !== initialBlogData.metaDescription) {
             
-            // Additional check for compliance view before saving content
             if (isComplianceView && currentComplianceStatus === 'compliant') {
                 // Do not autosave content if compliance status is 'compliant'
             } else {
@@ -241,7 +249,7 @@ export default function EditBlogPage() {
             }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, isComplianceView]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView]);
 
 
   const handleEditorInput = () => {
@@ -261,7 +269,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason };
     if (isComplianceView && currentComplianceStatus === 'compliant') {
       toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
       return;
@@ -332,30 +340,61 @@ export default function EditBlogPage() {
   const handleApprove = () => changeReviewStatus('approved');
   const handleReject = () => changeReviewStatus('rejected');
 
-  const { mutate: changeComplianceStatus, isPending: isChangingComplianceStatus } = useMutation({
-    mutationFn: async (newStatus: 'compliant' | 'nonCompliant') => {
+  const { mutate: performComplianceStatusUpdate, isPending: isChangingComplianceStatus } = useMutation({
+    mutationFn: async (params: { newStatus: 'compliant' | 'nonCompliant'; reason?: string }) => {
       if (!blogId || !user?.uid) {
         throw new Error("Missing information to update compliance status.");
       }
       const officerName = user.displayName || user.email || 'Compliance Officer';
-      return updateBlogComplianceStatus(blogId, newStatus, user.uid, officerName, currentComplianceNotes);
+      return updateBlogComplianceStatus(blogId, params.newStatus, user.uid, officerName, currentComplianceNotes, params.reason);
     },
-    onSuccess: (_, newStatus) => {
-      setCurrentComplianceStatus(newStatus);
+    onSuccess: (data, params) => {
+      setCurrentComplianceStatus(params.newStatus);
       const officerName = user?.displayName || user?.email || 'Compliance Officer';
       setCurrentComplianceOfficerName(officerName);
-      setInitialBlogData(prev => prev ? {...prev, complianceStatus: newStatus, complianceOfficerName: officerName, complianceNotes: currentComplianceNotes } : null);
-      toast({ title: "Compliance Status Updated", description: `Blog has been set to ${newStatus}.` });
+      if (params.newStatus === 'nonCompliant') {
+        setCurrentComplianceRejectionReason(params.reason || 'No specific reason provided.');
+        setCurrentReviewStatus('draft'); // Reflect that it's back in workspace queue
+        setCurrentReviewerName(null);
+      } else {
+        setCurrentComplianceRejectionReason(null);
+      }
+      setInitialBlogData(prev => prev ? {
+        ...prev,
+        complianceStatus: params.newStatus,
+        complianceOfficerName: officerName,
+        complianceNotes: currentComplianceNotes,
+        complianceRejectionReason: params.newStatus === 'nonCompliant' ? (params.reason || 'No specific reason provided.') : null,
+        reviewStatus: params.newStatus === 'nonCompliant' ? 'draft' : prev.reviewStatus, // Update review status if rejected
+      } : null);
+
+      toast({ title: "Compliance Status Updated", description: `Blog has been set to ${params.newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      if (params.newStatus === 'nonCompliant' && currentWorkspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      }
     },
     onError: (error: Error) => {
       toast({ title: "Compliance Status Update Failed", description: error.message, variant: "destructive" });
     },
   });
 
-  const handleSetCompliant = () => changeComplianceStatus('compliant');
-  const handleSetNonCompliant = () => changeComplianceStatus('nonCompliant');
+  const handleSetCompliant = () => performComplianceStatusUpdate({ newStatus: 'compliant' });
+  
+  const handleOpenRejectionDialog = () => {
+    setRejectionReasonText(""); // Clear previous reason
+    setIsRejectionDialogVisible(true);
+  };
+
+  const handleSubmitRejection = () => {
+    if (!rejectionReasonText.trim()) {
+      toast({ title: "Reason Required", description: "Please provide a reason for non-compliance.", variant: "destructive" });
+      return;
+    }
+    performComplianceStatusUpdate({ newStatus: 'nonCompliant', reason: rejectionReasonText });
+    setIsRejectionDialogVisible(false);
+  };
 
 
   const getStatusBadgeVariant = (status: BlogDocument['reviewStatus'] | BlogDocument['complianceStatus']) => {
@@ -423,20 +462,28 @@ export default function EditBlogPage() {
 
       setComplianceResultSummary(result.summaryOfFindings);
       setCurrentComplianceStatus(result.overallComplianceStatus); 
-      setCurrentComplianceNotes(result.summaryOfFindings);
+      setCurrentComplianceNotes(result.summaryOfFindings); // Store AI summary here
       setComplianceFlaggedSections(result.flaggedSections || []);
-      setCurrentComplianceOfficerName(null); 
+      setCurrentComplianceOfficerName(null); // AI sets status, not a specific officer by name
+      setCurrentComplianceRejectionReason(null); // Clear any previous rejection reason
 
-      const officerNameForAISave = user.displayName || user.email || 'AI System';
-      await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, officerNameForAISave, result.summaryOfFindings);
+      // Save AI-determined status and notes
+      const officerNameForAISave = "AI System"; // Indicate AI set this status
+      await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, officerNameForAISave, result.summaryOfFindings, null);
 
-      setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings, complianceOfficerName: null } : null);
+
+      setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings, complianceOfficerName: null, complianceRejectionReason: null } : null);
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      if (result.overallComplianceStatus === 'nonCompliant' && currentWorkspaceId) {
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      }
+
 
       toast({ title: "AI Compliance Check Complete", description: `AI Status: ${result.overallComplianceStatus}. Review the summary and flagged sections.`});
 
-    } catch (error: any) {
+    } catch (error: any)
+       {
       toast({ title: "AI Compliance Check Failed", description: error.message || "An error occurred during AI analysis.", variant: "destructive" });
       setComplianceResultSummary("Error during AI compliance check.");
     } finally {
@@ -454,13 +501,10 @@ export default function EditBlogPage() {
   }
 
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
-  // Content is locked if compliance status is strictly 'compliant'
   const isStrictlyComplianceLocked = isComplianceView && currentComplianceStatus === 'compliant';
   
   const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
-  // Content editing is disabled if any operation is running, or if locked by review status, or if strictly compliance locked
   const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isStrictlyComplianceLocked;
-  // AI Tools (upload, run check) are disabled if content editing is disabled (which includes being strictly compliance locked)
   const complianceToolsDisabled = contentEditingDisabled;
 
 
@@ -476,6 +520,7 @@ export default function EditBlogPage() {
 
 
   return (
+    <>
     <Card className="shadow-lg">
       <CardHeader>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
@@ -501,6 +546,11 @@ export default function EditBlogPage() {
                     {currentComplianceOfficerName && (currentComplianceStatus === 'compliant' || currentComplianceStatus === 'nonCompliant') && (
                         <p className="text-xs text-muted-foreground">
                             Finalized by: {currentComplianceOfficerName}
+                        </p>
+                    )}
+                    {currentComplianceStatus === 'nonCompliant' && currentComplianceRejectionReason && (
+                         <p className="text-xs text-destructive mt-1">
+                            Rejection Reason: {currentComplianceRejectionReason}
                         </p>
                     )}
                  </>
@@ -544,7 +594,7 @@ export default function EditBlogPage() {
                   Set as Compliant
                 </Button>
                 <Button
-                  onClick={handleSetNonCompliant}
+                  onClick={handleOpenRejectionDialog}
                   disabled={allOperationsDisabled || currentComplianceStatus === 'nonCompliant'}
                   variant="destructive"
                   size="sm"
@@ -690,6 +740,44 @@ export default function EditBlogPage() {
         </div>
       </CardFooter>
     </Card>
+
+    {isComplianceView && (
+        <Dialog open={isRejectionDialogVisible} onOpenChange={setIsRejectionDialogVisible}>
+            <DialogContent className="sm:max-w-[425px]">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <MessageSquareWarning className="h-5 w-5 text-destructive" /> Provide Reason for Non-Compliance
+                    </DialogTitle>
+                    <DialogDescription>
+                        Please explain why this blog post is being marked as non-compliant. This reason will be shared with the author.
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                    <Label htmlFor="rejectionReason" className="sr-only">
+                        Rejection Reason
+                    </Label>
+                    <Textarea
+                        id="rejectionReason"
+                        placeholder="Detailed reason for non-compliance..."
+                        value={rejectionReasonText}
+                        onChange={(e) => setRejectionReasonText(e.target.value)}
+                        rows={5}
+                        className="w-full"
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setIsRejectionDialogVisible(false)} disabled={isChangingComplianceStatus}>
+                        Cancel
+                    </Button>
+                    <Button onClick={handleSubmitRejection} disabled={isChangingComplianceStatus || !rejectionReasonText.trim()} className="bg-destructive hover:bg-destructive/90">
+                        {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeX className="mr-2 h-4 w-4" />}
+                        Submit Rejection
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )}
+    </>
   );
 }
 
