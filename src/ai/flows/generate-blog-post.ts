@@ -52,16 +52,23 @@ const GenerateBlogPostOutputSchema = z.object({
   metaTitle: z.string().describe('SEO-friendly meta title (50-60 chars).'),
   metaDescription: z.string().describe('Compelling meta description (150-160 chars).'),
   blogPostContent: z.string().describe('Blog post content in HTML format.'),
+  // Added to match the output from regenerateBlogPost flow, to ensure consistency if this is used by similar UI
+  referenceFetchResults: z.array(z.object({ 
+    url: z.string().url(), 
+    htmlContent: z.string().optional(), 
+    error: z.string().optional() 
+  })).optional().describe('Results of fetching reference URLs, including any errors.'),
 });
 
 export type GenerateBlogPostOutput = z.infer<typeof GenerateBlogPostOutputSchema>;
 
-async function fetchAndExtractText(url: string): Promise<string> {
+async function fetchAndExtractText(url: string): Promise<{url: string, htmlContent?: string, error?: string}> {
   try {
     const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }});
     if (!response.ok) {
-      console.error(`Failed to fetch ${url}: ${response.status} ${response.statusText}. URL will be skipped.`);
-      return "";
+      const errorMsg = `Failed to fetch ${url}: ${response.status} ${response.statusText}. URL will be skipped.`;
+      console.error(errorMsg);
+      return { url, error: errorMsg };
     }
     const html = await response.text();
     let textContent = html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
@@ -72,22 +79,29 @@ async function fetchAndExtractText(url: string): Promise<string> {
     if (textContent.length > 10000) {
         textContent = textContent.substring(0, 10000) + "... (content truncated)";
     }
-    return `Content from ${url}:\n${textContent}\n\n`;
+    return { url, htmlContent: `Content from ${url}:\n${textContent}\n\n` };
   } catch (error: any) {
-    console.error(`Error processing ${url}:`, error.message, ". URL will be skipped.");
-    return "";
+    const errorMsg = `Error processing ${url}: ${error.message}. URL will be skipped.`;
+    console.error(errorMsg);
+    return { url, error: errorMsg };
   }
 }
 
 export async function generateBlogPost(input: GenerateBlogPostInput): Promise<GenerateBlogPostOutput> {
+  const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
   let scrapedContents: string | undefined = undefined;
 
   if (input.referenceBlogUrls && input.referenceBlogUrls.length > 0) {
-    const scrapedResults = await Promise.all(
-      input.referenceBlogUrls.map(url => fetchAndExtractText(url))
-    );
-    scrapedContents = scrapedResults.filter(content => content.trim() !== "").join('');
-    if (scrapedContents.trim() === "") {
+    const fetchPromises = input.referenceBlogUrls.map(url => fetchAndExtractText(url));
+    const results = await Promise.all(fetchPromises);
+    
+    results.forEach(result => {
+      referenceFetchResults.push(result);
+      if (result.htmlContent) {
+        scrapedContents = (scrapedContents || "") + result.htmlContent;
+      }
+    });
+    if (scrapedContents && scrapedContents.trim() === "") {
         scrapedContents = undefined;
     }
   }
@@ -97,13 +111,14 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     scrapedReferenceStructures: scrapedContents,
   };
 
-  return generateBlogPostFlow(promptInput);
+  const flowResult = await generateBlogPostFlow(promptInput);
+  return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
 }
 
 const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
-  output: {schema: GenerateBlogPostOutputSchema},
+  output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })}, // AI doesn't generate fetch results
   config: { 
     temperature: 0.95,
     topK: 50,
@@ -213,12 +228,23 @@ const generateBlogPostPrompt = ai.definePrompt({
 const generateBlogPostFlow = ai.defineFlow(
   {
     name: 'generateBlogPostFlow',
-    inputSchema: InternalGenerateBlogPostPromptInputSchema, // Uses the internal schema
-    outputSchema: GenerateBlogPostOutputSchema,
+    inputSchema: InternalGenerateBlogPostPromptInputSchema,
+    outputSchema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true }),
   },
-  async (promptInput: InternalGenerateBlogPostPromptInput) => { // Type updated here
-    const {output} = await generateBlogPostPrompt(promptInput);
-    return output!;
+  async (promptInput: InternalGenerateBlogPostPromptInput) => {
+    try {
+      const response = await generateBlogPostPrompt(promptInput);
+      if (!response || !response.output) {
+        console.error('generateBlogPostFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for blog post generation.');
+      }
+      return response.output;
+    } catch (error: any) {
+      console.error('Error in generateBlogPostFlow:', error);
+      // Construct a more informative error message if possible
+      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
+      throw new Error(`Failed to generate blog post. Detail: ${detail}`);
+    }
   }
 );
 

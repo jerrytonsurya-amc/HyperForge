@@ -9,7 +9,7 @@
  * - FlaggedComplianceSection - Describes a section of the blog flagged for compliance issues.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai}from '@/ai/genkit';
 import {z} from 'genkit';
 
 const CheckBlogComplianceInputSchema = z.object({
@@ -24,6 +24,8 @@ const FlaggedComplianceSectionSchema = z.object({
   issueDescription: z.string().describe('A clear description of the compliance issue found in this section.'),
   suggestionForCorrection: z.string().optional().describe('A specific suggestion on how to correct the issue to meet compliance.'),
   ruleViolated: z.string().optional().describe('The specific rule or guideline from the compliance document that was violated, if identifiable. Should be as precise as possible, including accurate section/rule numbers if present in the compliance document.'),
+  // Added for potential AI verification of cited rule
+  citationVerificationNotes: z.string().optional().describe('AI notes on verifying the cited rule against the provided compliance document. E.g., "Rule 3.2.a correctly cited and applicable." or "Could not find rule #7 in the document."')
 });
 export type FlaggedComplianceSection = z.infer<typeof FlaggedComplianceSectionSchema>;
 
@@ -69,6 +71,7 @@ Review Instructions:
     *   'issueDescription': Clearly state what the compliance problem is.
     *   'suggestionForCorrection': Offer a concrete suggestion to fix it.
     *   **'ruleViolated'**: This is a critical field. State the specific rule or guideline from the Compliance Document Text that was violated. If the compliance document uses numbered sections or rules (e.g., 'Section 3.2.a', 'Guideline #7'), and you are citing one, ensure this number accurately corresponds to the relevant part of the Compliance Document Text related to the identified issue. If no specific number applies, clearly describe the violated principle or guideline. Prioritize accuracy here.
+    *   **'citationVerificationNotes'**: Add brief notes here about your attempt to verify the 'ruleViolated' against the provided Compliance Document Text. For example: "Rule 3.2.a confirmed in section X of the document.", "Guideline #7 corresponds to 'Prohibited Claims'.", or "Could not find a specific rule numbered Y; issue relates to general principle Z.". This helps humans verify your work.
 
 Output the results strictly in the specified JSON format. Ensure 'flaggedSections' is an empty array if 'overallComplianceStatus' is 'compliant'.
 `,
@@ -81,11 +84,22 @@ const checkBlogComplianceFlow = ai.defineFlow(
     outputSchema: CheckBlogComplianceOutputSchema,
   },
   async (input) => {
-    const {output} = await complianceCheckPrompt(input);
-    // Ensure flaggedSections is always an array, even if the model doesn't return it when it should be empty
-    return {
-        ...output,
-        flaggedSections: output?.flaggedSections || [],
-    } as CheckBlogComplianceOutput; 
+    try {
+      const response = await complianceCheckPrompt(input);
+      if (!response || !response.output) {
+        console.error('checkBlogComplianceFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for blog compliance check.');
+      }
+      // Ensure flaggedSections is always an array, even if the model doesn't return it when it should be empty
+      return {
+          ...response.output,
+          flaggedSections: response.output.flaggedSections || [],
+      };
+    } catch (error: any) {
+      console.error('Error in checkBlogComplianceFlow:', error);
+      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
+      throw new Error(`Failed to check blog compliance. Detail: ${detail}`);
+    }
   }
 );
+

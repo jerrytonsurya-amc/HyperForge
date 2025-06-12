@@ -1,3 +1,4 @@
+
 // EstimateRankingPotential.ts
 'use server';
 
@@ -41,7 +42,7 @@ export async function estimateRankingPotential(
   return estimateRankingPotentialFlow(input);
 }
 
-const prompt = ai.definePrompt({
+const estimateRankingPotentialPromptObj = ai.definePrompt({ // Renamed to avoid conflict if `prompt` is a common variable name
   name: 'estimateRankingPotentialPrompt',
   input: {schema: EstimateRankingPotentialInputSchema},
   output: {schema: EstimateRankingPotentialOutputSchema},
@@ -64,7 +65,18 @@ const estimateRankingPotentialFlow = ai.defineFlow(
     outputSchema: EstimateRankingPotentialOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
-    return output!;
+    try {
+      const response = await estimateRankingPotentialPromptObj(input); // Use the renamed prompt object
+      if (!response || !response.output) {
+        console.error('estimateRankingPotentialFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for ranking potential estimation.');
+      }
+      return response.output;
+    } catch (error: any) {
+      console.error('Error in estimateRankingPotentialFlow:', error);
+      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
+      throw new Error(`Failed to estimate ranking potential. Detail: ${detail}`);
+    }
   }
 );
+

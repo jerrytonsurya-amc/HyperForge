@@ -10,8 +10,8 @@
  * - RegenerateBlogPostOutput - The return type for the regenerateBlogPost function.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import {ai}from '@/ai/genkit';
+import {z}from 'genkit';
 import { fetchUrlContentTool, type FetchUrlContentOutput } from '@/ai/tools/fetch-url-content-tool';
 
 // Local definition for FetchUrlContentOutputSchema
@@ -240,50 +240,63 @@ const regenerateBlogPostFlow = ai.defineFlow(
     outputSchema: RegenerateBlogPostOutputSchema,
   },
   async (input) => {
-    const referenceFetchResults: FetchUrlContentOutput[] = [];
-    const fetchedHtmlContents: Record<string, string | undefined> = {};
+    try {
+      const referenceFetchResults: FetchUrlContentOutput[] = [];
+      const fetchedHtmlContents: Record<string, string | undefined> = {};
 
-    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean) as string[];
+      const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean) as string[];
 
-    for (const url of urlsToFetch) {
-      try {
-        const result = await fetchUrlContentTool({ url });
-        referenceFetchResults.push(result);
-         if (result.htmlContent && !result.error) {
-          if (url === input.referenceUrl1) fetchedHtmlContents.referenceBlogHtml1 = result.htmlContent.substring(0, 20000); // Limit content size
-          if (url === input.referenceUrl2) fetchedHtmlContents.referenceBlogHtml2 = result.htmlContent.substring(0, 20000); // Limit content size
-          if (url === input.referenceUrl3) fetchedHtmlContents.referenceBlogHtml3 = result.htmlContent.substring(0, 20000); // Limit content size
+      for (const url of urlsToFetch) {
+        try {
+          const result = await fetchUrlContentTool({ url });
+          referenceFetchResults.push(result);
+          if (result.htmlContent && !result.error) {
+            if (url === input.referenceUrl1) fetchedHtmlContents.referenceBlogHtml1 = result.htmlContent.substring(0, 20000);
+            if (url === input.referenceUrl2) fetchedHtmlContents.referenceBlogHtml2 = result.htmlContent.substring(0, 20000);
+            if (url === input.referenceUrl3) fetchedHtmlContents.referenceBlogHtml3 = result.htmlContent.substring(0, 20000);
+          }
+        } catch (e: any) {
+          console.error(`Fetch tool execution failed for ${url}:`, e);
+          referenceFetchResults.push({ url, error: `Tool execution failed: ${e.message}` });
         }
-      } catch (e: any) {
-        referenceFetchResults.push({ url, error: `Tool execution failed: ${e.message}` });
       }
+
+      const initialRegenerateInput: InitialRegeneratePromptInput = {
+        ...input,
+        ...fetchedHtmlContents,
+      };
+
+      const initialDraftResponse = await initialRegeneratePrompt(initialRegenerateInput);
+      if (!initialDraftResponse || !initialDraftResponse.output || 
+          !initialDraftResponse.output.blogPost || 
+          !initialDraftResponse.output.metaTitle || 
+          !initialDraftResponse.output.metaDescription) {
+        console.error('regenerateBlogPostFlow: Initial draft generation failed or returned invalid structure.');
+        throw new Error('AI model failed to generate the initial blog post draft with meta tags.');
+      }
+      const initialOutput = initialDraftResponse.output;
+
+      const revisionInput: ReviseRegeneratedPostInput = {
+        ...input,
+        ...fetchedHtmlContents,
+        blogPostToRevise: initialOutput.blogPost,
+      };
+      const revisedResponse = await revisionRegeneratePrompt(revisionInput);
+      
+      if (!revisedResponse || !revisedResponse.output || 
+          !revisedResponse.output.blogPost || 
+          !revisedResponse.output.metaTitle || 
+          !revisedResponse.output.metaDescription) {
+        console.error('regenerateBlogPostFlow: Revision step failed or returned invalid structure.');
+        throw new Error('AI model failed to revise the blog post with meta tags.');
+      }
+
+      return { ...revisedResponse.output, referenceFetchResults };
+    } catch (error: any) {
+      console.error('Error in regenerateBlogPostFlow:', error);
+      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
+      throw new Error(`Failed to regenerate blog post. Detail: ${detail}`);
     }
-
-    const initialRegenerateInput: InitialRegeneratePromptInput = {
-      ...input,
-      ...fetchedHtmlContents,
-    };
-
-    // Step 1: Generate initial regenerated draft
-    const initialDraftResponse = await initialRegeneratePrompt(initialRegenerateInput);
-    const initialOutput = initialDraftResponse.output;
-
-    if (!initialOutput || !initialOutput.blogPost || !initialOutput.metaTitle || !initialOutput.metaDescription) {
-      throw new Error('Failed to generate initial regenerated blog post draft with meta tags.');
-    }
-
-    // Step 2: Revise the draft for human-like quality
-    const revisionInput: ReviseRegeneratedPostInput = {
-      ...input,
-      ...fetchedHtmlContents,
-      blogPostToRevise: initialOutput.blogPost,
-    };
-    const revisedResponse = await revisionRegeneratePrompt(revisionInput);
-    
-    if (!revisedResponse.output?.blogPost || !revisedResponse.output?.metaTitle || !revisedResponse.output?.metaDescription) {
-      throw new Error('Failed to revise regenerated blog post with meta tags.');
-    }
-
-    return { ...revisedResponse.output, referenceFetchResults };
   }
 );
+

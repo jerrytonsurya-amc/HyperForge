@@ -12,5 +12,6 @@ export const ai = genkit({
   plugins: [
     googleAI({ apiKey: process.env.GOOGLE_API_KEY }) // Explicitly pass the API key
   ],
-  model: 'googleai/gemini-2.0-flash',
+  model: 'googleai/gemini-1.5-flash-latest', // Changed to a stable text model
 });
+

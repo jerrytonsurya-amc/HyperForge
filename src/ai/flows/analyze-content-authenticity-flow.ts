@@ -67,11 +67,22 @@ const analyzeContentAuthenticityFlow = ai.defineFlow(
     outputSchema: AnalyzeContentAuthenticityOutputSchema,
   },
   async input => {
-    const {output} = await analyzeContentAuthenticityPrompt(input);
-    // Ensure flaggedSegments is always an array, even if the model doesn't return it
-    return {
-        ...output,
-        flaggedSegments: output?.flaggedSegments || [],
-    } as AnalyzeContentAuthenticityOutput;
+    try {
+      const response = await analyzeContentAuthenticityPrompt(input);
+      if (!response || !response.output) {
+        console.error('analyzeContentAuthenticityFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for content authenticity analysis.');
+      }
+      // Ensure flaggedSegments is always an array, even if the model doesn't return it
+      return {
+          ...response.output,
+          flaggedSegments: response.output.flaggedSegments || [],
+      };
+    } catch (error: any) {
+      console.error('Error in analyzeContentAuthenticityFlow:', error);
+      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
+      throw new Error(`Failed to analyze content authenticity. Detail: ${detail}`);
+    }
   }
 );
+
