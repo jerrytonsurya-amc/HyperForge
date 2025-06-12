@@ -16,7 +16,7 @@ export default function UnauthenticatedLayout({
       <div className="mb-8 flex flex-col items-center">
         <Link href="/" className="flex items-center gap-2 text-primary font-headline mb-2">
           <Bot className="h-10 w-10" />
-          <span className="text-3xl font-semibold">VisionX AI</span>
+          <span className="text-3xl font-semibold">Textify AI Assistant</span>
         </Link>
         <p className="text-muted-foreground text-center">AI-powered toolkit for marketing professionals</p>
       </div>

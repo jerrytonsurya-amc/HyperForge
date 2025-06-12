@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -108,7 +109,7 @@ export function UserNav() {
         <AlertDialogHeader>
           <AlertDialogTitle>Confirm Logout</AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to log out of VisionX AI Assistant?
+            Are you sure you want to log out of Textify AI Assistant?
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
