@@ -19,7 +19,7 @@ export interface BlogData {
   complianceOfficerName?: string | null;
   complianceCheckedAt?: Timestamp | null;
   complianceNotes?: string | null;
-  complianceRejectionReason?: string | null; // New field
+  complianceRejectionReason?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -80,12 +80,12 @@ export const saveBlogPost = async (
       reviewerId: null,
       reviewerName: null,
       reviewComments: null,
-      complianceStatus: 'pending',
+      complianceStatus: 'pending', // Default to pending compliance check
       complianceCheckedBy: null,
       complianceOfficerName: null,
       complianceCheckedAt: null,
       complianceNotes: null,
-      complianceRejectionReason: null, // Initialize
+      complianceRejectionReason: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -118,9 +118,10 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', // Set to draft when first sent to workspace
+      reviewStatus: 'draft', 
       reviewerId: null,
       reviewerName: null,
+      // complianceStatus remains 'pending' or its current state until explicitly changed by compliance team
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -173,26 +174,47 @@ export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocume
   }
 };
 
-// Function to get all blogs with reviewStatus 'approved' across all workspaces
-export const getGloballyApprovedBlogs = async (): Promise<BlogDocument[]> => {
+// Function to get all blogs relevant to the compliance pipeline
+export const getBlogsForCompliancePipeline = async (): Promise<BlogDocument[]> => {
   try {
     const blogsCollection = collection(db, 'blogs');
-    // We fetch blogs that are workspace approved but not yet finally compliant or non-compliant by compliance team.
-    // Or blogs that are already compliant/non-compliant.
-    const q = query(blogsCollection, where('reviewStatus', '==', 'approved'));
-    const querySnapshot = await getDocs(q);
-    const blogs: BlogDocument[] = [];
-    querySnapshot.forEach((doc) => {
-      blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
-    });
+
+    // Query 1: Blogs that are workspace approved (and might be pending compliance or already decided)
+    const q1 = query(blogsCollection, where('reviewStatus', '==', 'approved'));
+    // Query 2: Blogs explicitly marked as compliant by compliance team
+    const q2 = query(blogsCollection, where('complianceStatus', '==', 'compliant'));
+    // Query 3: Blogs explicitly marked as non-compliant by compliance team
+    const q3 = query(blogsCollection, where('complianceStatus', '==', 'nonCompliant'));
+
+    const [snapshot1, snapshot2, snapshot3] = await Promise.all([
+      getDocs(q1),
+      getDocs(q2),
+      getDocs(q3),
+    ]);
+
+    const blogMap = new Map<string, BlogDocument>();
+
+    const processSnapshot = (snapshot: typeof snapshot1) => {
+      snapshot.forEach((doc) => {
+        // Always update or set with the current doc, as it might have the latest status
+        blogMap.set(doc.id, { id: doc.id, ...doc.data() } as BlogDocument);
+      });
+    };
+
+    processSnapshot(snapshot1); // Process workspace approved blogs first
+    processSnapshot(snapshot2); // Then compliant (might override if already in map)
+    processSnapshot(snapshot3); // Then non-compliant (might override if already in map)
+    
+    const blogs = Array.from(blogMap.values());
+
     return blogs.sort((a, b) => {
       const timeA = (a.updatedAt instanceof Timestamp ? a.updatedAt.seconds : (a.createdAt instanceof Timestamp ? a.createdAt.seconds : 0)) ?? 0;
       const timeB = (b.updatedAt instanceof Timestamp ? b.updatedAt.seconds : (b.createdAt instanceof Timestamp ? b.createdAt.seconds : 0)) ?? 0;
       return timeB - timeA;
     });
   } catch (error) {
-    console.error('Error fetching globally approved blogs: ', error);
-    throw new Error('Could not fetch approved blogs for compliance.');
+    console.error('Error fetching blogs for compliance pipeline: ', error);
+    throw new Error('Could not fetch blogs for compliance.');
   }
 };
 
@@ -239,22 +261,36 @@ export const updateBlogPostContent = async (
   }
 };
 
-// Function to update a blog's review status
+// Function to update a blog's review status (typically by workspace members)
 export const updateBlogReviewStatus = async (
   blogId: string,
   newStatus: BlogDocument['reviewStatus'],
   reviewerId: string,
   reviewerName: string,
-  workspaceId: string // Ensure this is passed if needed for rules, not strictly needed for update here
+  workspaceId: string 
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
-    await updateDoc(blogRef, {
+    const updateData: Partial<BlogData> = {
       reviewStatus: newStatus,
       reviewerId: reviewerId,
       reviewerName: reviewerName,
       updatedAt: serverTimestamp(),
-    });
+    };
+
+    // If a blog is approved by workspace, its compliance status should effectively be 'pending' for the compliance team.
+    // This handles cases where a blog might have been 'nonCompliant' previously and is re-submitted.
+    if (newStatus === 'approved') {
+        updateData.complianceStatus = 'pending';
+        updateData.complianceCheckedBy = null;
+        updateData.complianceOfficerName = null;
+        updateData.complianceCheckedAt = null;
+        updateData.complianceNotes = null;
+        updateData.complianceRejectionReason = null;
+    }
+
+
+    await updateDoc(blogRef, updateData);
   } catch (error) {
     console.error(`Error updating review status for blog ${blogId} to ${newStatus}: `, error);
     throw new Error('Could not update blog review status.');
@@ -508,7 +544,7 @@ export const updateBlogComplianceStatus = async (
   complianceOfficerId: string,
   complianceOfficerName: string,
   notes?: string | null,
-  rejectionReason?: string | null // New parameter
+  rejectionReason?: string | null
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -523,11 +559,11 @@ export const updateBlogComplianceStatus = async (
 
     if (newStatus === 'nonCompliant') {
       updateData.complianceRejectionReason = rejectionReason || 'No specific reason provided.';
-      updateData.reviewStatus = 'draft'; // Send back to workspace review queue
-      updateData.reviewerId = null; // Reset workspace reviewer fields
+      updateData.reviewStatus = 'draft'; 
+      updateData.reviewerId = null; 
       updateData.reviewerName = null;
     } else if (newStatus === 'compliant') {
-      updateData.complianceRejectionReason = null; // Clear any previous rejection reason
+      updateData.complianceRejectionReason = null; 
     }
 
     await updateDoc(blogRef, updateData);
@@ -536,4 +572,3 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
-

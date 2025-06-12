@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Loader2, ShieldCheck, Eye, ListTodo, CheckCircle, XCircle } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
-import { getGloballyApprovedBlogs, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { getBlogsForCompliancePipeline, type BlogDocument } from '@/lib/firebase/firestoreService'; // Updated import
 import { useQuery } from '@tanstack/react-query';
 import { Timestamp } from 'firebase/firestore';
 import { Badge } from "@/components/ui/badge";
@@ -70,9 +70,9 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                 <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
                 <CardDescription className="text-xs space-y-0.5">
                   <span>By: {blog.writerName}</span> <br />
-                  <span>Workspace Approved: {formatDate(blog.updatedAt)}</span> <br />
+                  <span>Last Updated: {formatDate(blog.updatedAt)}</span> <br /> 
                   <span>
-                    Current Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
+                    Compliance Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
                   </span>
                   {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
                      <span className="block">Finalized by: {blog.complianceOfficerName}</span>
@@ -81,6 +81,9 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                      <p className="text-xs text-destructive mt-1">
                         Reason: {blog.complianceRejectionReason}
                     </p>
+                  )}
+                  {blog.reviewStatus && blog.reviewStatus !== 'approved' && ( // Show if it's back in workspace e.g. 'draft'
+                    <span className="block mt-0.5">Workspace Status: <Badge variant="outline" className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus}</Badge></span>
                   )}
                 </CardDescription>
               </CardHeader>
@@ -109,16 +112,16 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
 export default function CompliancePage() {
   const { user, loading: authLoading } = useAuth();
 
-  const { data: approvedBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
-    queryKey: ['globallyApprovedBlogs'],
+  const { data: pipelineBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
+    queryKey: ['blogsForCompliancePipeline'], // Updated query key
     queryFn: () => {
       if (!user) throw new Error("User not authenticated");
-      return getGloballyApprovedBlogs();
+      return getBlogsForCompliancePipeline(); // Using the new/renamed function
     },
     enabled: !!user && !authLoading,
   });
 
-  if (authLoading || (blogsLoading && !approvedBlogs && !blogsError)) {
+  if (authLoading || (blogsLoading && !pipelineBlogs && !blogsError)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -136,11 +139,17 @@ export default function CompliancePage() {
     );
   }
 
-  const backlogBlogs = approvedBlogs?.filter(
-    (blog) => !blog.complianceStatus || blog.complianceStatus === 'pending' || blog.complianceStatus === 'needsManualReview'
+  const compliantBlogs = pipelineBlogs?.filter(b => b.complianceStatus === 'compliant') || [];
+  const nonCompliantBlogs = pipelineBlogs?.filter(b => b.complianceStatus === 'nonCompliant') || [];
+  
+  const processedIds = new Set([...compliantBlogs.map(b => b.id), ...nonCompliantBlogs.map(b => b.id)]);
+
+  const backlogBlogs = pipelineBlogs?.filter(
+    blog => 
+      !processedIds.has(blog.id) && 
+      blog.reviewStatus === 'approved' && 
+      (!blog.complianceStatus || blog.complianceStatus === 'pending' || blog.complianceStatus === 'needsManualReview')
   ) || [];
-  const compliantBlogs = approvedBlogs?.filter((blog) => blog.complianceStatus === 'compliant') || [];
-  const nonCompliantBlogs = approvedBlogs?.filter((blog) => blog.complianceStatus === 'nonCompliant') || [];
 
 
   return (

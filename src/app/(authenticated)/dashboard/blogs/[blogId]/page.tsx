@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -128,7 +128,7 @@ export default function EditBlogPage() {
             setCurrentComplianceNotes(blogData.complianceNotes);
             setCurrentComplianceOfficerName(blogData.complianceOfficerName);
             setCurrentComplianceRejectionReason(blogData.complianceRejectionReason);
-            setComplianceResultSummary(blogData.complianceNotes || null); // AI summary or other notes
+            setComplianceResultSummary(blogData.complianceNotes || null); 
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -206,7 +206,7 @@ export default function EditBlogPage() {
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
       if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-      if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
 
     } catch (error: any) {
       toast({ title: "Save Failed", description: error.message || "Could not save changes.", variant: "destructive" });
@@ -291,7 +291,7 @@ export default function EditBlogPage() {
         toast({ title: "Blog Deleted", description: "The blog post has been deleted." });
         queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
         if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-        if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+        if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
         router.push('/dashboard/blogs');
       } catch (error: any) {
         toast({ title: "Delete Failed", description: error.message || "Could not delete blog post.", variant: "destructive" });
@@ -325,12 +325,25 @@ export default function EditBlogPage() {
       setCurrentReviewStatus(newStatus);
       const reviewerNameToStore = user?.displayName || user?.email || 'Anonymous Reviewer';
       setCurrentReviewerName(reviewerNameToStore);
-      setInitialBlogData(prev => prev ? {...prev, reviewStatus: newStatus, reviewerName: reviewerNameToStore} : null);
+
+      // If approved, reset compliance fields for a fresh compliance review
+       if (newStatus === 'approved') {
+          setCurrentComplianceStatus('pending');
+          setCurrentComplianceNotes(null);
+          setCurrentComplianceOfficerName(null);
+          setCurrentComplianceRejectionReason(null);
+          setComplianceResultSummary(null);
+          setComplianceFlaggedSections([]);
+          setInitialBlogData(prev => prev ? {...prev, reviewStatus: newStatus, reviewerName: reviewerNameToStore, complianceStatus: 'pending', complianceNotes: null, complianceOfficerName: null, complianceRejectionReason: null} : null);
+      } else {
+          setInitialBlogData(prev => prev ? {...prev, reviewStatus: newStatus, reviewerName: reviewerNameToStore} : null);
+      }
+      
       toast({ title: "Status Updated", description: `Blog has been ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] });
-      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
     },
     onError: (error: Error) => {
       toast({ title: "Status Update Failed", description: error.message, variant: "destructive" });
@@ -354,7 +367,7 @@ export default function EditBlogPage() {
       setCurrentComplianceOfficerName(officerName);
       if (params.newStatus === 'nonCompliant') {
         setCurrentComplianceRejectionReason(params.reason || 'No specific reason provided.');
-        setCurrentReviewStatus('draft'); // Reflect that it's back in workspace queue
+        setCurrentReviewStatus('draft'); 
         setCurrentReviewerName(null);
       } else {
         setCurrentComplianceRejectionReason(null);
@@ -365,12 +378,12 @@ export default function EditBlogPage() {
         complianceOfficerName: officerName,
         complianceNotes: currentComplianceNotes,
         complianceRejectionReason: params.newStatus === 'nonCompliant' ? (params.reason || 'No specific reason provided.') : null,
-        reviewStatus: params.newStatus === 'nonCompliant' ? 'draft' : prev.reviewStatus, // Update review status if rejected
+        reviewStatus: params.newStatus === 'nonCompliant' ? 'draft' : prev.reviewStatus, 
       } : null);
 
       toast({ title: "Compliance Status Updated", description: `Blog has been set to ${params.newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
-      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
       if (params.newStatus === 'nonCompliant' && currentWorkspaceId) {
         queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
       }
@@ -383,7 +396,7 @@ export default function EditBlogPage() {
   const handleSetCompliant = () => performComplianceStatusUpdate({ newStatus: 'compliant' });
   
   const handleOpenRejectionDialog = () => {
-    setRejectionReasonText(""); // Clear previous reason
+    setRejectionReasonText(""); 
     setIsRejectionDialogVisible(true);
   };
 
@@ -462,19 +475,18 @@ export default function EditBlogPage() {
 
       setComplianceResultSummary(result.summaryOfFindings);
       setCurrentComplianceStatus(result.overallComplianceStatus); 
-      setCurrentComplianceNotes(result.summaryOfFindings); // Store AI summary here
+      setCurrentComplianceNotes(result.summaryOfFindings); 
       setComplianceFlaggedSections(result.flaggedSections || []);
-      setCurrentComplianceOfficerName(null); // AI sets status, not a specific officer by name
-      setCurrentComplianceRejectionReason(null); // Clear any previous rejection reason
+      setCurrentComplianceOfficerName(null); 
+      setCurrentComplianceRejectionReason(null); 
 
-      // Save AI-determined status and notes
-      const officerNameForAISave = "AI System"; // Indicate AI set this status
+      const officerNameForAISave = "AI System"; 
       await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, officerNameForAISave, result.summaryOfFindings, null);
 
 
       setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings, complianceOfficerName: null, complianceRejectionReason: null } : null);
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
-      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+      queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline'] });
       if (result.overallComplianceStatus === 'nonCompliant' && currentWorkspaceId) {
         queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
       }
@@ -549,9 +561,10 @@ export default function EditBlogPage() {
                         </p>
                     )}
                     {currentComplianceStatus === 'nonCompliant' && currentComplianceRejectionReason && (
-                         <p className="text-xs text-destructive mt-1">
-                            Rejection Reason: {currentComplianceRejectionReason}
-                        </p>
+                         <div className="mt-1 p-2 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
+                            <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
+                            <span>Rejection Reason: {currentComplianceRejectionReason}</span>
+                         </div>
                     )}
                  </>
               )}
@@ -660,7 +673,7 @@ export default function EditBlogPage() {
             <Separator />
             <div className="space-y-4">
               <h3 className="text-lg font-semibold flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" /> Compliance Check Tools
+                <ShieldCheckIcon className="h-5 w-5 text-primary" /> Compliance Check Tools
               </h3>
               <Card className="bg-muted/30">
                 <CardContent className="p-4 space-y-3">
@@ -699,6 +712,16 @@ export default function EditBlogPage() {
                                   <p className="mb-1">
                                     <strong className="font-semibold text-primary">Rule Violated: </strong>
                                     <span>{section.ruleViolated}</span>
+                                  </p>
+                                )}
+                                {section.citationVerificationNotes && (
+                                  <p className="mb-1 text-sm">
+                                      <strong className="font-semibold">Rule Citation: </strong>
+                                      {section.citationVerificationNotes.toLowerCase().includes("confirmed") || section.citationVerificationNotes.toLowerCase().includes("verified") || section.citationVerificationNotes.toLowerCase().includes("correctly") ? (
+                                          <>Confirmed ✅ <span className="text-muted-foreground">({section.citationVerificationNotes})</span></>
+                                      ) : (
+                                          <>Check Notes 📝 <span className="text-muted-foreground">({section.citationVerificationNotes})</span></>
+                                      )}
                                   </p>
                                 )}
                                 <p className="text-sm">
