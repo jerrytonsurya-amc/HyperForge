@@ -4,15 +4,16 @@
 
 import type { User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
-import { auth } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase'; // Import db
 import { onAuthStateChanged } from 'firebase/auth';
 import { usePathname, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore'; // Import Firestore functions
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
-  userRole: 'admin' | 'writer' | 'compliance' | null; // Added userRole
+  userRole: 'admin' | 'writer' | 'compliance' | null; 
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -21,7 +22,6 @@ const PUBLIC_PATHS = ['/login', '/signup'];
 const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
 const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login';
 
-// Define roles
 export const ROLES = {
   ADMIN: 'admin',
   WRITER: 'writer',
@@ -33,7 +33,7 @@ export type UserRole = typeof ROLES[keyof typeof ROLES] | null;
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [userRole, setUserRole] = useState<UserRole>(null); // Initialize userRole
+  const [userRole, setUserRole] = useState<UserRole>(null);
   const pathname = usePathname();
   const router = useRouter(); 
 
@@ -43,15 +43,49 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       if (currentUser) {
         try {
           const idTokenResult = await currentUser.getIdTokenResult();
-          const roleFromClaims = idTokenResult.claims.role as UserRole;
-          if (roleFromClaims && Object.values(ROLES).includes(roleFromClaims)) {
-            setUserRole(roleFromClaims);
+          let roleFromClaims = idTokenResult.claims.role as UserRole;
+
+          if (!roleFromClaims || !Object.values(ROLES).includes(roleFromClaims)) {
+            roleFromClaims = ROLES.WRITER; // Default to 'writer' if no/invalid role claim
+          }
+
+          if (roleFromClaims === ROLES.ADMIN) {
+            setUserRole(ROLES.ADMIN);
           } else {
-            setUserRole(ROLES.WRITER); // Default to 'writer' if no/invalid role claim
+            // Check if user owns any workspace
+            const ownerQuery = query(
+              collection(db, 'workspaces'),
+              where('ownerId', '==', currentUser.uid),
+              limit(1)
+            );
+            const ownerSnap = await getDocs(ownerQuery);
+            if (!ownerSnap.empty) {
+              // User owns at least one workspace, elevate to admin for UI purposes
+              setUserRole(ROLES.ADMIN);
+            } else {
+              // User does not own a workspace, use their claimed role
+              setUserRole(roleFromClaims);
+            }
           }
         } catch (error) {
-          console.error("Error fetching custom claims:", error);
-          setUserRole(ROLES.WRITER); // Default on error
+          console.error("Error fetching custom claims or checking workspace ownership:", error);
+          // Default to 'writer' on error if not already admin, but check ownership first if claims fail
+           try {
+            const ownerQuery = query(
+              collection(db, 'workspaces'),
+              where('ownerId', '==', currentUser.uid),
+              limit(1)
+            );
+            const ownerSnap = await getDocs(ownerQuery);
+            if (!ownerSnap.empty) {
+              setUserRole(ROLES.ADMIN);
+            } else {
+              setUserRole(ROLES.WRITER); // Default to writer if all checks fail
+            }
+           } catch (ownershipError) {
+             console.error("Error checking workspace ownership during fallback:", ownershipError);
+             setUserRole(ROLES.WRITER); // Ultimate fallback
+           }
         }
       } else {
         setUserRole(null); // No user, no role
