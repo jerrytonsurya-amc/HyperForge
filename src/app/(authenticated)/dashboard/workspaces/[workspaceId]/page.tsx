@@ -13,13 +13,13 @@ import {
   type WorkspaceMember,
   removeWorkspaceMember,
   getWorkspaceBlogs,
-  type BlogDocument as WorkspaceBlogDocument // Renamed to avoid conflict
+  type BlogDocument as WorkspaceBlogDocument
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -60,21 +60,97 @@ const getReviewStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus
     switch (status) {
       case 'approved': return 'default';
       case 'rejected': return 'destructive';
-      case 'inReview': return 'secondary';
-      case 'draft': return 'outline';
+      case 'inReview':
+      case 'draft': 
       default: return 'outline';
     }
 };
 
 const getComplianceStatusBadgeVariant = (status: WorkspaceBlogDocument['complianceStatus']) => {
     switch (status) {
-        case 'compliant': return 'default';
-        case 'nonCompliant': return 'destructive';
+        case 'compliant': return 'default'; // Often green
+        case 'nonCompliant': return 'destructive'; // Often red
         case 'pending':
         case 'needsManualReview':
-            return 'secondary';
+            return 'secondary'; // Often yellow or neutral
         default: return 'outline';
     }
+};
+
+interface KanbanColumnProps {
+  title: string;
+  icon: React.ElementType;
+  blogs: WorkspaceBlogDocument[];
+  workspaceId: string;
+}
+
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId }) => {
+  return (
+    <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
+      <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
+        <CardTitle className="text-lg font-semibold flex items-center gap-2">
+          <Icon className="h-5 w-5 text-primary" />
+          {title}
+          <Badge variant="secondary" className="ml-auto">{blogs.length}</Badge>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-4 space-y-4 overflow-y-auto flex-grow">
+        {blogs.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-4">No blogs in this category.</p>
+        ) : (
+          blogs.map((blog) => (
+            <Card key={blog.id} className="shadow-lg bg-background">
+              <CardHeader className="pb-3">
+                <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
+                <CardDescription className="text-xs space-y-0.5">
+                  <span>By: {blog.writerName}</span> <br />
+                  <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span> <br />
+                  <span>
+                    Workspace Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
+                  </span>
+                  {/* Display reviewer name if status is approved or rejected */}
+                  {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
+                    <span className="block text-xs text-muted-foreground mt-0.5">
+                      {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
+                    </span>
+                  )}
+                  {/* Display compliance status if workspace approved */}
+                  {blog.reviewStatus === 'approved' && blog.complianceStatus && (
+                    <span className="block mt-0.5">
+                        Compliance: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus.replace('needsManualReview', 'Needs Review')}</Badge>
+                         {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                            <span className="block text-xs text-muted-foreground">Finalized by: {blog.complianceOfficerName}</span>
+                        )}
+                    </span>
+                  )}
+                  {/* Display compliance rejection reason if applicable (typically when reviewStatus is 'draft' due to compliance rejection) */}
+                  {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
+                     <div className="mt-1 p-1.5 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
+                        <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
+                        <span>Compliance Rejection: {blog.complianceRejectionReason}</span>
+                     </div>
+                  )}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0 pb-3">
+                <p className="text-sm text-muted-foreground line-clamp-2">
+                  {createWorkspaceBlogSnippet(blog.contentHtml, 80)}
+                </p>
+              </CardContent>
+              <CardFooter className="pt-0 pb-3 flex justify-end">
+                <Button variant="outline" size="sm" asChild>
+                  <Link href={`/dashboard/blogs/${blog.id}?workspaceView=true&workspaceId=${workspaceId}`}>
+                    <Eye className="mr-2 h-4 w-4" />
+                    {blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected' ? 'View Details' : 'Review / Edit'}
+                  </Link>
+                </Button>
+              </CardFooter>
+            </Card>
+          ))
+        )}
+      </CardContent>
+    </Card>
+  );
 };
 
 
@@ -118,7 +194,6 @@ export default function WorkspaceDetailPage() {
     enabled: !!workspaceId && !!user,
   });
 
-
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
     mutationFn: async () => {
       if (!workspaceId || !user?.uid) throw new Error("Workspace or user ID is missing.");
@@ -152,7 +227,6 @@ export default function WorkspaceDetailPage() {
     },
   });
 
-
   const handleGenerateInviteLink = () => {
     setIsGeneratingLink(true);
     generateTokenMutation();
@@ -170,6 +244,24 @@ export default function WorkspaceDetailPage() {
       performRemoveMember(memberToRemove.id);
     }
   };
+
+  const categorizedBlogs = useMemo(() => {
+    if (!sharedBlogs) return { needsAction: [], approved: [], rejected: [] };
+    const needsAction: WorkspaceBlogDocument[] = [];
+    const approved: WorkspaceBlogDocument[] = [];
+    const rejected: WorkspaceBlogDocument[] = [];
+
+    sharedBlogs.forEach(blog => {
+      if (blog.reviewStatus === 'draft' || blog.reviewStatus === 'inReview') {
+        needsAction.push(blog);
+      } else if (blog.reviewStatus === 'approved') {
+        approved.push(blog);
+      } else if (blog.reviewStatus === 'rejected') {
+        rejected.push(blog);
+      }
+    });
+    return { needsAction, approved, rejected };
+  }, [sharedBlogs]);
 
 
   if (authLoading || (workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
@@ -225,8 +317,8 @@ export default function WorkspaceDetailPage() {
           </Link>
         </Button>
 
-        <Card className="shadow-lg">
-          <CardHeader>
+        <Card className="shadow-lg overflow-hidden">
+          <CardHeader className="border-b">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <CardTitle className="font-headline text-2xl">{workspace.name}</CardTitle>
               {isOwner && (
@@ -236,161 +328,114 @@ export default function WorkspaceDetailPage() {
                 </Button>
               )}
             </div>
-            <CardDescription>Manage members, shared blogs, and review workflows for this workspace.</CardDescription>
+            <CardDescription>Review and manage blogs shared within this workspace. Drag and drop functionality is not yet available.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-8">
-
-            <section>
-              <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                <Users className="h-5 w-5 text-primary" /> Members
-              </h2>
-              {membersLoading && <div className="flex justify-center py-4"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
-              {membersError && <Alert variant="destructive"><AlertTitle>Error Loading Members</AlertTitle><AlertDescription>{membersError.message}</AlertDescription></Alert>}
-              {members && members.length > 0 && (
-                <Card className="bg-muted/30">
-                  <CardContent className="p-0">
-                    <ul className="divide-y divide-border">
-                      {members.map((member) => (
-                        <li key={member.id} className="flex items-center justify-between p-4">
-                          <div>
-                            <p className="text-sm font-medium">{member.email}</p>
-                            <p className="text-xs text-muted-foreground">{member.role}</p>
-                          </div>
-                          {isOwner && user?.uid !== member.userId && (
-                             <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
-                              {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
-                              <span className="sr-only">Remove member</span>
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </CardContent>
-                </Card>
-              )}
-              {members && members.length === 0 && !membersLoading && (
-                <Card className="bg-muted/30">
-                  <CardContent className="p-4 text-center">
-                    <p className="text-sm text-muted-foreground">No other members in this workspace yet.</p>
-                  </CardContent>
-                </Card>
-              )}
-            </section>
-
-            {isOwner && (
-              <section>
-                <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                  <LinkIcon className="h-5 w-5 text-primary" /> Invite Collaborators
-                </h2>
-                <Card className="bg-muted/30">
-                  <CardContent className="p-4 space-y-3">
-                    {!inviteLink && (
-                      <Button onClick={handleGenerateInviteLink} disabled={actualIsGenerating}>
-                        {actualIsGenerating ? (
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <Share2 className="mr-2 h-4 w-4" />
-                        )}
-                        Generate Invite Link
-                      </Button>
-                    )}
-                    {inviteLink && (
-                      <div className="space-y-2">
-                        <p className="text-sm text-muted-foreground">Share this link with collaborators:</p>
-                        <div className="flex items-center gap-2">
-                          <Input value={inviteLink} readOnly className="flex-grow bg-background" />
-                          <Button onClick={handleCopyInviteLink} variant="outline" size="icon" aria-label="Copy invite link">
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        </div>
-                        <Button onClick={handleGenerateInviteLink} variant="link" size="sm" className="p-0 h-auto text-xs" disabled={actualIsGenerating}>
-                          {actualIsGenerating && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-                          Regenerate Link (invalidates previous link)
-                        </Button>
-                      </div>
-                    )}
-                    {actualIsGenerating && !inviteLink && (
-                      <p className="text-xs text-muted-foreground">Generating link...</p>
-                    )}
-                  </CardContent>
-                </Card>
-              </section>
-            )}
-
-            <section>
-              <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
-                <FileText className="h-5 w-5 text-primary" /> Shared Blogs for Review
-              </h2>
-              {sharedBlogsLoading && <div className="flex justify-center py-4"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
-              {sharedBlogsError && <Alert variant="destructive"><AlertTitle>Error Loading Blogs</AlertTitle><AlertDescription>{sharedBlogsError.message}</AlertDescription></Alert>}
-
-              {!sharedBlogsLoading && !sharedBlogsError && (!sharedBlogs || sharedBlogs.length === 0) && (
-                <Card className="bg-muted/30">
-                  <CardContent className="p-6 text-center">
-                    <p className="text-sm text-muted-foreground">No blogs have been shared to this workspace for review yet.</p>
-                  </CardContent>
-                </Card>
-              )}
-
-              {sharedBlogs && sharedBlogs.length > 0 && (
-                <div className="grid gap-6 md:grid-cols-1 lg:grid-cols-2">
-                  {sharedBlogs.map((blog) => (
-                    <Card key={blog.id} className="shadow-md flex flex-col">
-                      <CardHeader>
-                        <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
-                        <CardDescription className="text-xs space-y-0.5">
-                          <span>By: {blog.writerName}</span>
-                          <br />
-                          <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span>
-                           {blog.reviewStatus && (
-                             <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="ml-2 capitalize text-xs px-1.5 py-0.5">
-                               {blog.reviewStatus.replace('inReview', 'In Review')}
-                             </Badge>
-                           )}
-                          {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
-                            <span className="block text-xs text-muted-foreground mt-1">
-                              {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
-                            </span>
-                          )}
-                          {/* Compliance Status Information */}
-                          {blog.complianceStatus && blog.complianceStatus !== 'pending' && (
-                            <div className="mt-1">
-                                <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize text-xs px-1.5 py-0.5">
-                                    Compliance: {blog.complianceStatus.replace('needsManualReview', 'Needs Review')}
-                                </Badge>
-                                {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
-                                    <span className="block text-xs text-muted-foreground">
-                                        Finalized by: {blog.complianceOfficerName}
-                                    </span>
-                                )}
-                            </div>
-                          )}
-                          {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
-                             <div className="mt-1 p-2 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
-                                <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
-                                <span>Rejection Reason: {blog.complianceRejectionReason}</span>
-                             </div>
-                          )}
-                        </CardDescription>
-                      </CardHeader>
-                      <CardContent className="flex-grow">
-                        <p className="text-sm text-muted-foreground line-clamp-3">
-                          {createWorkspaceBlogSnippet(blog.contentHtml)}
-                        </p>
-                      </CardContent>
-                      <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href={`/dashboard/blogs/${blog.id}?workspaceView=true&workspaceId=${workspaceId}`}>
-                            <Eye className="mr-2 h-4 w-4" /> View / Review
-                          </Link>
-                        </Button>
-                      </CardFooter>
-                    </Card>
-                  ))}
+          
+          {/* Main Content Area */}
+          <div className="p-0">
+            {/* Blog Kanban Board Section */}
+            <section className="bg-background">
+              {sharedBlogsLoading && <div className="flex justify-center p-6"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>}
+              {sharedBlogsError && <Alert variant="destructive" className="m-4"><AlertTitle>Error Loading Blogs</AlertTitle><AlertDescription>{sharedBlogsError.message}</AlertDescription></Alert>}
+              
+              {!sharedBlogsLoading && !sharedBlogsError && (
+                <div className="flex gap-4 p-4 overflow-x-auto">
+                  <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} />
+                  <WorkspaceKanbanColumn title="Approved (by Workspace)" icon={ThumbsUp} blogs={categorizedBlogs.approved} workspaceId={workspaceId} />
+                  <WorkspaceKanbanColumn title="Rejected (by Workspace)" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} />
                 </div>
               )}
+               {!sharedBlogsLoading && !sharedBlogsError && (!sharedBlogs || sharedBlogs.length === 0) && (
+                 <div className="p-6 text-center text-muted-foreground">
+                    No blogs have been shared to this workspace for review yet.
+                 </div>
+               )}
             </section>
-          </CardContent>
+            
+            {/* Spacer to push Member Management down if few/no blogs */}
+            {(sharedBlogs && sharedBlogs.length < 3) && <div className="min-h-[100px]" />}
+
+
+            {/* Member Management and Invite Section - now below Kanban */}
+            <div className="p-4 space-y-8 border-t">
+              <section>
+                <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
+                  <Users className="h-5 w-5 text-primary" /> Members
+                </h2>
+                {membersLoading && <div className="flex justify-center py-4"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
+                {membersError && <Alert variant="destructive"><AlertTitle>Error Loading Members</AlertTitle><AlertDescription>{membersError.message}</AlertDescription></Alert>}
+                {members && members.length > 0 && (
+                  <Card className="bg-muted/30">
+                    <CardContent className="p-0">
+                      <ul className="divide-y divide-border">
+                        {members.map((member) => (
+                          <li key={member.id} className="flex items-center justify-between p-3 sm:p-4">
+                            <div>
+                              <p className="text-sm font-medium">{member.email}</p>
+                              <p className="text-xs text-muted-foreground">{member.role}</p>
+                            </div>
+                            {isOwner && user?.uid !== member.userId && (
+                              <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
+                                {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
+                                <span className="sr-only">Remove member</span>
+                              </Button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </CardContent>
+                  </Card>
+                )}
+                {members && members.length === 0 && !membersLoading && (
+                  <Card className="bg-muted/30">
+                    <CardContent className="p-4 text-center">
+                      <p className="text-sm text-muted-foreground">No other members in this workspace yet.</p>
+                    </CardContent>
+                  </Card>
+                )}
+              </section>
+
+              {isOwner && (
+                <section>
+                  <h2 className="text-xl font-semibold mb-3 flex items-center gap-2">
+                    <LinkIcon className="h-5 w-5 text-primary" /> Invite Collaborators
+                  </h2>
+                  <Card className="bg-muted/30">
+                    <CardContent className="p-4 space-y-3">
+                      {!inviteLink && (
+                        <Button onClick={handleGenerateInviteLink} disabled={actualIsGenerating}>
+                          {actualIsGenerating ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Share2 className="mr-2 h-4 w-4" />
+                          )}
+                          Generate Invite Link
+                        </Button>
+                      )}
+                      {inviteLink && (
+                        <div className="space-y-2">
+                          <p className="text-sm text-muted-foreground">Share this link with collaborators:</p>
+                          <div className="flex items-center gap-2">
+                            <Input value={inviteLink} readOnly className="flex-grow bg-background" />
+                            <Button onClick={handleCopyInviteLink} variant="outline" size="icon" aria-label="Copy invite link">
+                              <Copy className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          <Button onClick={handleGenerateInviteLink} variant="link" size="sm" className="p-0 h-auto text-xs" disabled={actualIsGenerating}>
+                            {actualIsGenerating && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
+                            Regenerate Link (invalidates previous link)
+                          </Button>
+                        </div>
+                      )}
+                      {actualIsGenerating && !inviteLink && (
+                        <p className="text-xs text-muted-foreground">Generating link...</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                </section>
+              )}
+            </div>
+          </div>
         </Card>
       </div>
 
@@ -414,4 +459,3 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
-
