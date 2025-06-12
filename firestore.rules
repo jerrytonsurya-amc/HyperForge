@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -17,8 +16,11 @@ service cloud.firestore {
       return isAuthenticated() && getRole() == 'admin';
     }
 
+    // A user is considered a 'writer' if their custom claim is 'writer'
+    // OR if they have no specific role claim (getRole() returns null),
+    // aligning with AuthContext default behavior.
     function isWriter() {
-      return isAuthenticated() && getRole() == 'writer';
+      return isAuthenticated() && (getRole() == 'writer' || getRole() == null);
     }
 
     function isCompliance() {
@@ -29,44 +31,37 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == docUserId;
     }
 
-    // Function to check if the requesting user is an active member of a specific workspace.
-    // This is a simplified check. A more robust implementation might involve
-    // checking a subcollection like /workspaces/{workspaceId}/members/{userId}
-    // or an array of member UIDs on the workspace document itself.
-    // For this example, we assume a 'workspaceMembers' collection where documents
-    // have 'userId' and 'workspaceId' fields. This function as written here is
-    // more conceptual for the rules below and actual implementation in rules for
-    // cross-collection checks based on field values is complex.
-    // A common pattern for "is member" is to check a document whose path you can construct,
-    // e.g., /users/{request.auth.uid}/workspaceMemberships/{workspaceId}
     function isMemberOfWorkspace(workspaceId) {
       // Placeholder: In a real scenario, you'd use a more robust check.
-      // e.g., by checking a specific path:
-      // return exists(/databases/$(database)/documents/users/$(request.auth.uid)/activeWorkspaces/$(workspaceId));
-      // Or by checking an array on the workspace document (if member count is small):
-      // return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids.hasAny([request.auth.uid]);
-
-      // For the sake of this example, we'll assume a more direct way or rely on other rules.
-      // The rules below will often combine ownership/role checks with this conceptual idea.
-      return true; // THIS IS A PLACEHOLDER AND NEEDS REAL IMPLEMENTATION BASED ON YOUR DATA MODEL
+      // e.g., by checking /workspaces/{workspaceId}/members/{request.auth.uid}
+      // or get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids.hasAny([request.auth.uid])
+      // For this example, relying on other role/ownership checks in specific rules.
+      return true; // THIS IS A PLACEHOLDER AND NEEDS REAL IMPLEMENTATION
     }
 
     // Blogs collection
     match /blogs/{blogId} {
+      // Allow create if user is authenticated, is the author, AND
+      // their role is writer, admin, or compliance.
+      // (UI logic already elevates workspace-owning 'compliance' users to 'admin' UI, allowing access to writer)
       allow create: if isAuthenticated() &&
                        request.resource.data.userId == request.auth.uid &&
-                       (isWriter() || isAdmin());
+                       (isWriter() || isAdmin() || isCompliance());
 
       allow read: if isAuthenticated() && (
                     isOwner(resource.data.userId) ||
                     isAdmin() ||
-                    (resource.data.workspaceId != null && isMemberOfWorkspace(resource.data.workspaceId)) || // Needs robust isMemberOfWorkspace
+                    (resource.data.workspaceId != null && isMemberOfWorkspace(resource.data.workspaceId)) ||
                     (isCompliance() && resource.data.reviewStatus == 'approved')
                   );
 
+      // Allow update if user is admin, OR
+      // is the owner with writer/admin/compliance role and blog is not 'compliant', OR
+      // is a workspace reviewer (writer role) updating review status, OR
+      // is a compliance officer updating compliance status.
       allow update: if isAuthenticated() && (
                       isAdmin() ||
-                      (isOwner(resource.data.userId) && (isWriter() || isAdmin()) && resource.data.complianceStatus != 'compliant') ||
+                      (isOwner(resource.data.userId) && (isWriter() || isAdmin() || isCompliance()) && resource.data.complianceStatus != 'compliant') ||
                       (isWriter() && resource.data.workspaceId != null && isMemberOfWorkspace(resource.data.workspaceId) &&
                         request.resource.data.reviewStatus != resource.data.reviewStatus &&
                         request.resource.data.reviewerId == request.auth.uid
@@ -78,45 +73,43 @@ service cloud.firestore {
                     );
 
       allow delete: if isAuthenticated() && (
-                      (isOwner(resource.data.userId) && (isWriter() || isAdmin())) ||
+                      (isOwner(resource.data.userId) && (isWriter() || isAdmin() || isCompliance())) || // Owner with appropriate role can delete
                       isAdmin()
                     );
     }
 
     // Workspaces collection
     match /workspaces/{workspaceId} {
-      allow create: if isAuthenticated() && (isWriter() || isAdmin()) &&
-                       request.resource.data.ownerId == request.auth.uid; // Creator is owner
+      allow create: if isAuthenticated() && (isWriter() || isAdmin()) && // Assuming writers or admins can create workspaces
+                       request.resource.data.ownerId == request.auth.uid;
 
       allow read: if isAuthenticated() && (
                     isAdmin() ||
                     isOwner(resource.data.ownerId) ||
-                    isMemberOfWorkspace(workspaceId) // Requires robust check
+                    isMemberOfWorkspace(workspaceId)
                   );
 
       allow update: if isAuthenticated() && (
                       isAdmin() ||
                       (isOwner(resource.data.ownerId) && (isWriter() || isAdmin()))
-                    ); // Only owner or admin
+                    );
 
       allow delete: if isAuthenticated() && (
                       isAdmin() ||
                       (isOwner(resource.data.ownerId) && (isWriter() || isAdmin()))
-                    ); // Only owner or admin
+                    );
     }
 
     // WorkspaceMembers collection
     match /workspaceMembers/{memberDocId} {
       allow create: if isAuthenticated() && (
                       request.resource.data.userId == request.auth.uid ||
-                      ( (isWriter() || isAdmin()) &&
-                        get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid
-                      )
+                      ((isWriter() || isAdmin()) && get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid)
                     );
 
       allow read: if isAuthenticated() && (
                     isAdmin() ||
-                    isOwner(resource.data.userId) || 
+                    isOwner(resource.data.userId) ||
                     (isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId) && isMemberOfWorkspace(resource.data.workspaceId))
                   );
 
@@ -131,32 +124,25 @@ service cloud.firestore {
     match /workspaceInvitations/{inviteId} {
       allow create: if isAuthenticated() && (
                       isAdmin() ||
-                      ( // Workspace owner (writer or admin role) can create invites
-                        (isWriter() || isAdmin()) &&
+                      ( (isWriter() || isAdmin()) &&
                         get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid &&
                         request.resource.data.createdBy == request.auth.uid
                       )
                     );
 
-      // Allow reading an invitation if:
-      // 1. User is an admin.
-      // 2. User is the owner of the workspace to which this invitation belongs.
-      // This is crucial for the query in generateWorkspaceInvitationToken to list pending invites.
       allow read: if isAuthenticated() && (
                     isAdmin() ||
-                    (get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid)
+                    isOwner(resource.data.createdBy) || // Creator can read
+                    // Owner of the workspace to which invite belongs can read it
+                    get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid
                   );
 
-      // Allow updating an invitation if:
-      // 1. User is accepting the invite (matches acceptedByUserId).
-      // 2. User is an admin.
-      // 3. User is the owner of the workspace to which this invitation belongs (e.g., to expire it).
       allow update: if isAuthenticated() && (
                       (request.resource.data.status == 'accepted' && request.resource.data.acceptedByUserId == request.auth.uid) ||
                       isAdmin() ||
-                      (get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid)
+                      // Owner of the workspace can update (e.g. expire) invites for their workspace
+                      get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid
                     );
-      // Deletes are typically not needed; status changes to 'expired' or 'accepted'.
     }
   }
 }
