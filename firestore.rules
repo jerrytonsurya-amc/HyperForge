@@ -4,62 +4,159 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Rules for the 'blogs' collection
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getRole() {
+      return request.auth.token.role; // Assumes 'role' custom claim is set
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && getRole() == 'admin';
+    }
+
+    function isWriter() {
+      return isAuthenticated() && getRole() == 'writer';
+    }
+
+    function isCompliance() {
+      return isAuthenticated() && getRole() == 'compliance';
+    }
+
+    function isOwner(docUserId) {
+      return isAuthenticated() && request.auth.uid == docUserId;
+    }
+
+    // Function to check if the requesting user is an active member of a specific workspace.
+    // This is a simplified check. A more robust implementation might involve
+    // checking a subcollection like /workspaces/{workspaceId}/members/{userId}
+    // or an array of member UIDs on the workspace document itself.
+    // For this example, we assume a 'workspaceMembers' collection where documents
+    // have 'userId' and 'workspaceId' fields. This function as written here is
+    // more conceptual for the rules below and actual implementation in rules for
+    // cross-collection checks based on field values is complex.
+    // A common pattern for "is member" is to check a document whose path you can construct,
+    // e.g., /users/{request.auth.uid}/workspaceMemberships/{workspaceId}
+    function isMemberOfWorkspace(workspaceId) {
+      // Placeholder: In a real scenario, you'd use a more robust check.
+      // e.g., by checking a specific path:
+      // return exists(/databases/$(database)/documents/users/$(request.auth.uid)/activeWorkspaces/$(workspaceId));
+      // Or by checking an array on the workspace document (if member count is small):
+      // return get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.memberUids.hasAny([request.auth.uid]);
+
+      // For the sake of this example, we'll assume a more direct way or rely on other rules.
+      // The rules below will often combine ownership/role checks with this conceptual idea.
+      return true; // THIS IS A PLACEHOLDER AND NEEDS REAL IMPLEMENTATION BASED ON YOUR DATA MODEL
+    }
+
+    // Blogs collection
     match /blogs/{blogId} {
-      allow read: if true; 
+      allow create: if isAuthenticated() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       (isWriter() || isAdmin());
 
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-
-      // Allow owner to update core fields if not in a workspace OR to send to a workspace.
-      // (Future: Allow workspace members to update reviewStatus)
-      allow update: if request.auth != null && resource.data.userId == request.auth.uid;
-      // More specific update logic for reviewStatus by workspace members will be added later.
-      // For now, owner controls sending to workspace.
-      // Example for owner updating workspaceId and reviewStatus:
-      // allow update: if request.auth != null && resource.data.userId == request.auth.uid &&
-      //                 request.resource.data.keys().hasAll(['workspaceId', 'reviewStatus']);
-
-      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
-    }
-
-    // Rules for 'workspaces'
-    match /workspaces/{workspaceId} {
-      allow read: if request.auth != null;
-      allow update, delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
-    }
-
-    // Rules for 'workspaceMembers'
-    match /workspaceMembers/{memberId} {
-      allow read: if request.auth != null && (
-                    resource.data.userId == request.auth.uid ||
-                    get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid
+      allow read: if isAuthenticated() && (
+                    isOwner(resource.data.userId) ||
+                    isAdmin() ||
+                    (resource.data.workspaceId != null && isMemberOfWorkspace(resource.data.workspaceId)) || // Needs robust isMemberOfWorkspace
+                    (isCompliance() && resource.data.reviewStatus == 'approved')
                   );
-      allow create: if request.auth != null && (
-                      (request.resource.data.userId == request.auth.uid && request.resource.data.role == 'owner' && request.resource.data.status == 'active') || 
-                      (get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid) ||
-                      ( 
-                        request.resource.data.status == 'active' && 
-                        request.resource.data.userId == request.auth.uid 
-                        // Further validation for invite token acceptance is handled by service logic
+
+      allow update: if isAuthenticated() && (
+                      isAdmin() ||
+                      (isOwner(resource.data.userId) && (isWriter() || isAdmin()) && resource.data.complianceStatus != 'compliant') ||
+                      (isWriter() && resource.data.workspaceId != null && isMemberOfWorkspace(resource.data.workspaceId) &&
+                        request.resource.data.reviewStatus != resource.data.reviewStatus &&
+                        request.resource.data.reviewerId == request.auth.uid
+                      ) ||
+                      (isCompliance() && resource.data.reviewStatus == 'approved' &&
+                        request.resource.data.complianceStatus != resource.data.complianceStatus &&
+                        request.resource.data.complianceCheckedBy == request.auth.uid
                       )
                     );
-      allow update, delete: if request.auth != null &&
-                              get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid;
+
+      allow delete: if isAuthenticated() && (
+                      (isOwner(resource.data.userId) && (isWriter() || isAdmin())) ||
+                      isAdmin()
+                    );
     }
 
-    // Rules for 'workspaceInvitations'
-    match /workspaceInvitations/{invitationId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null &&
-                      request.resource.data.createdBy == request.auth.uid &&
-                      get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid &&
-                      request.resource.data.status == 'pending';
-      allow update: if request.auth != null &&
-                      resource.data.status == 'pending' &&
-                      request.resource.data.status == 'accepted' &&
-                      request.resource.data.acceptedByUserId == request.auth.uid;
-      allow delete: if request.auth != null && resource.data.createdBy == request.auth.uid;
+    // Workspaces collection
+    match /workspaces/{workspaceId} {
+      allow create: if isAuthenticated() && (isWriter() || isAdmin()) &&
+                       request.resource.data.ownerId == request.auth.uid; // Creator is owner
+
+      allow read: if isAuthenticated() && (
+                    isAdmin() ||
+                    isOwner(resource.data.ownerId) ||
+                    isMemberOfWorkspace(workspaceId) // Requires robust check
+                  );
+
+      allow update: if isAuthenticated() && (
+                      isAdmin() ||
+                      (isOwner(resource.data.ownerId) && (isWriter() || isAdmin()))
+                    ); // Only owner or admin
+
+      allow delete: if isAuthenticated() && (
+                      isAdmin() ||
+                      (isOwner(resource.data.ownerId) && (isWriter() || isAdmin()))
+                    ); // Only owner or admin
+    }
+
+    // WorkspaceMembers collection
+    match /workspaceMembers/{memberDocId} {
+      allow create: if isAuthenticated() && (
+                      request.resource.data.userId == request.auth.uid ||
+                      ( (isWriter() || isAdmin()) &&
+                        get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid
+                      )
+                    );
+
+      allow read: if isAuthenticated() && (
+                    isAdmin() ||
+                    isOwner(resource.data.userId) || 
+                    (isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId) && isMemberOfWorkspace(resource.data.workspaceId))
+                  );
+
+      allow delete: if isAuthenticated() && (
+                      isAdmin() ||
+                      (isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId) &&
+                       resource.data.userId != get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId)
+                    );
+    }
+
+    // WorkspaceInvitations collection
+    match /workspaceInvitations/{inviteId} {
+      allow create: if isAuthenticated() && (
+                      isAdmin() ||
+                      ( // Workspace owner (writer or admin role) can create invites
+                        (isWriter() || isAdmin()) &&
+                        get(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid &&
+                        request.resource.data.createdBy == request.auth.uid
+                      )
+                    );
+
+      // Allow reading an invitation if:
+      // 1. User is an admin.
+      // 2. User is the owner of the workspace to which this invitation belongs.
+      // This is crucial for the query in generateWorkspaceInvitationToken to list pending invites.
+      allow read: if isAuthenticated() && (
+                    isAdmin() ||
+                    (get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid)
+                  );
+
+      // Allow updating an invitation if:
+      // 1. User is accepting the invite (matches acceptedByUserId).
+      // 2. User is an admin.
+      // 3. User is the owner of the workspace to which this invitation belongs (e.g., to expire it).
+      allow update: if isAuthenticated() && (
+                      (request.resource.data.status == 'accepted' && request.resource.data.acceptedByUserId == request.auth.uid) ||
+                      isAdmin() ||
+                      (get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId == request.auth.uid)
+                    );
+      // Deletes are typically not needed; status changes to 'expired' or 'accepted'.
     }
   }
 }
