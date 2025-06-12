@@ -11,9 +11,14 @@ export interface BlogData {
   writerName: string;
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
-  reviewerId?: string | null; // UID of the user who last changed the status
-  reviewerName?: string | null; // Display name/email of the user who last changed the status
-  reviewComments?: string | null; // For future use
+  reviewerId?: string | null;
+  reviewerName?: string | null;
+  reviewComments?: string | null;
+  // New fields for compliance
+  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | null;
+  complianceCheckedBy?: string | null; // UID of compliance officer
+  complianceCheckedAt?: Timestamp | null;
+  complianceNotes?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -70,10 +75,14 @@ export const saveBlogPost = async (
       metaDescription,
       writerName,
       workspaceId: null,
-      reviewStatus: 'draft', // Personal blogs start as 'draft'
+      reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
       reviewComments: null,
+      complianceStatus: 'pending', // Initialize compliance status
+      complianceCheckedBy: null,
+      complianceCheckedAt: null,
+      complianceNotes: null,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -161,6 +170,28 @@ export const getWorkspaceBlogs = async (workspaceId: string): Promise<BlogDocume
   }
 };
 
+// Function to get all blogs with reviewStatus 'approved' across all workspaces
+export const getGloballyApprovedBlogs = async (): Promise<BlogDocument[]> => {
+  try {
+    const blogsCollection = collection(db, 'blogs');
+    const q = query(blogsCollection, where('reviewStatus', '==', 'approved'));
+    const querySnapshot = await getDocs(q);
+    const blogs: BlogDocument[] = [];
+    querySnapshot.forEach((doc) => {
+      blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
+    });
+    // Sort by most recently updated/approved
+    return blogs.sort((a, b) => {
+      const timeA = (a.updatedAt instanceof Timestamp ? a.updatedAt.seconds : (a.createdAt instanceof Timestamp ? a.createdAt.seconds : 0)) ?? 0;
+      const timeB = (b.updatedAt instanceof Timestamp ? b.updatedAt.seconds : (b.createdAt instanceof Timestamp ? b.createdAt.seconds : 0)) ?? 0;
+      return timeB - timeA;
+    });
+  } catch (error) {
+    console.error('Error fetching globally approved blogs: ', error);
+    throw new Error('Could not fetch approved blogs for compliance.');
+  }
+};
+
 
 // Function to get a single blog post by its ID
 export const getBlogById = async (blogId: string): Promise<BlogDocument | null> => {
@@ -208,9 +239,9 @@ export const updateBlogPostContent = async (
 export const updateBlogReviewStatus = async (
   blogId: string,
   newStatus: BlogDocument['reviewStatus'],
-  reviewerId: string, // UID of the user performing the review action
-  reviewerName: string, // Display name or email of the reviewer
-  workspaceId: string // To ensure context and for potential rule validation
+  reviewerId: string, 
+  reviewerName: string, 
+  workspaceId: string 
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -464,4 +495,26 @@ export const generateWorkspaceInvitationToken = async (workspaceId: string, owne
   });
   await batch.commit();
   return token;
+};
+
+// --- Compliance Functions ---
+export const updateBlogComplianceStatus = async (
+  blogId: string,
+  newStatus: BlogDocument['complianceStatus'],
+  complianceOfficerId: string,
+  notes?: string
+): Promise<void> => {
+  try {
+    const blogRef = doc(db, 'blogs', blogId);
+    await updateDoc(blogRef, {
+      complianceStatus: newStatus,
+      complianceCheckedBy: complianceOfficerId,
+      complianceCheckedAt: serverTimestamp(),
+      complianceNotes: notes || null,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error(`Error updating compliance status for blog ${blogId}: `, error);
+    throw new Error('Could not update blog compliance status.');
+  }
 };

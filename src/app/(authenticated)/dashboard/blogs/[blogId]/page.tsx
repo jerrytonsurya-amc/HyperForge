@@ -9,12 +9,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator'; // Import Separator
+
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
   let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -34,6 +36,7 @@ interface EditableBlogData {
   metaDescription: string;
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
+  complianceStatus?: BlogDocument['complianceStatus']; // Added for compliance view
 }
 
 export default function EditBlogPage() {
@@ -49,22 +52,33 @@ export default function EditBlogPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
+  
 
   const [title, setTitle] = useState("");
   const [metaTitle, setMetaTitle] = useState("");
   const [metaDescription, setMetaDescription] = useState("");
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
+  
   const [currentReviewStatus, setCurrentReviewStatus] = useState<BlogDocument['reviewStatus']>(null);
   const [currentReviewerName, setCurrentReviewerName] = useState<BlogDocument['reviewerName']>(null);
+  const [currentComplianceStatus, setCurrentComplianceStatus] = useState<BlogDocument['complianceStatus']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [initialBlogData, setInitialBlogData] = useState<EditableBlogData | null>(null);
 
-  const isWorkspaceView = searchParams.get('workspaceView') === 'true';
-  const currentWorkspaceId = searchParams.get('workspaceId');
+  const viewMode = searchParams.get('view'); // 'compliance' or null
+  const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
+  const isComplianceView = viewMode === 'compliance';
+  const currentWorkspaceId = searchParams.get('workspaceId'); // Relevant for workspace review
+
+  // Compliance specific state
+  const [complianceDocContent, setComplianceDocContent] = useState<string | null>(null);
+  const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
+  const [isCheckingCompliance, setIsCheckingCompliance] = useState(false);
+  const [complianceResultSummary, setComplianceResultSummary] = useState<string | null>(null);
+  const complianceFileRef = useRef<HTMLInputElement>(null);
 
 
   const updateWordCount = useCallback((htmlContent: string) => {
@@ -99,6 +113,7 @@ export default function EditBlogPage() {
             updateWordCount(currentContent);
             setCurrentReviewStatus(blogData.reviewStatus);
             setCurrentReviewerName(blogData.reviewerName);
+            setCurrentComplianceStatus(blogData.complianceStatus);
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -108,6 +123,7 @@ export default function EditBlogPage() {
               metaDescription: blogData.metaDescription || "",
               reviewStatus: blogData.reviewStatus,
               reviewerName: blogData.reviewerName,
+              complianceStatus: blogData.complianceStatus,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -141,19 +157,28 @@ export default function EditBlogPage() {
 
   const performSave = useCallback(async (currentData: EditableBlogData) => {
     if (!blogId || !user) return;
-     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
-      // If in workspace view and status is approved/rejected, non-authors perhaps shouldn't auto-save content changes.
-      // This logic can be refined. For now, we allow workspace owners to edit.
+    
+    let allowSave = true;
+    if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
+      // Non-authors can't edit content of approved/rejected blogs in workspace view (unless they are workspace owner - rule handles this)
+      // For UI, we disable fields directly. This check is an additional safeguard.
       // toast({ title: "Editing Locked", description: "Content editing is restricted for blogs with this review status.", variant: "default" });
-      // return;
+      // allowSave = false; 
     }
+    if (isComplianceView) {
+      // Compliance team can edit.
+    }
+
+
+    if (!allowSave) return;
+
 
     if (initialBlogData &&
         currentData.title === initialBlogData.title &&
         currentData.contentHtml === initialBlogData.contentHtml &&
         currentData.metaTitle === initialBlogData.metaTitle &&
         currentData.metaDescription === initialBlogData.metaDescription) {
-      return; // No actual content change
+      return; 
     }
 
     setIsSaving(true);
@@ -162,11 +187,13 @@ export default function EditBlogPage() {
 
     try {
       await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription);
-      setInitialBlogData(prev => ({...prev, ...currentData})); // Update initial data to current saved state
+      setInitialBlogData(prev => ({...prev, ...currentData})); 
       setSaveStatus("saved");
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
       if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+      if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+
 
     } catch (error: any) {
       toast({ title: "Save Failed", description: error.message || "Could not save changes.", variant: "destructive" });
@@ -178,18 +205,26 @@ export default function EditBlogPage() {
         if (saveStatus === "saved") setSaveStatus("idle");
       }, 2000);
     }
-  }, [blogId, user, initialBlogData, saveStatus, queryClient, currentWorkspaceId, isWorkspaceView, blogAuthorId, toast]);
+  }, [blogId, user, initialBlogData, saveStatus, queryClient, currentWorkspaceId, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
 
   const debouncedSave = useCallback(debounce(performSave, 2000), [performSave]);
 
   useEffect(() => {
     if (!isLoading && initialBlogData && user) {
-        const currentData: EditableBlogData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName };
+        const currentData: EditableBlogData = { 
+            title, 
+            contentHtml: editorContentHtml, 
+            metaTitle, 
+            metaDescription, 
+            reviewStatus: currentReviewStatus, 
+            reviewerName: currentReviewerName,
+            complianceStatus: currentComplianceStatus
+        };
         if (JSON.stringify(currentData) !== JSON.stringify(initialBlogData)) {
             debouncedSave(currentData);
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus]);
 
 
   const handleEditorInput = () => {
@@ -209,14 +244,13 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus };
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
   };
 
   const handleDelete = async () => {
     if (!blogId || !user) return;
-    // Simple check: only original author can delete. Can be expanded based on workspace roles.
     if (user.uid !== blogAuthorId) {
         toast({title: "Permission Denied", description: "You are not the author of this blog post.", variant: "destructive"});
         return;
@@ -228,6 +262,7 @@ export default function EditBlogPage() {
         toast({ title: "Blog Deleted", description: "The blog post has been deleted." });
         queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
         if(currentWorkspaceId) queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
+        if(isComplianceView) queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
         router.push('/dashboard/blogs');
       } catch (error: any) {
         toast({ title: "Delete Failed", description: error.message || "Could not delete blog post.", variant: "destructive" });
@@ -265,7 +300,8 @@ export default function EditBlogPage() {
       toast({ title: "Status Updated", description: `Blog has been ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-      queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] }); // Invalidate author's blog list too
+      queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] }); 
+      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] }); // Approved blogs list also needs update
     },
     onError: (error: Error) => {
       toast({ title: "Status Update Failed", description: error.message, variant: "destructive" });
@@ -275,14 +311,61 @@ export default function EditBlogPage() {
   const handleApprove = () => changeReviewStatus('approved');
   const handleReject = () => changeReviewStatus('rejected');
 
-  const getStatusBadgeVariant = (status: BlogDocument['reviewStatus']) => {
+  const getStatusBadgeVariant = (status: BlogDocument['reviewStatus'] | BlogDocument['complianceStatus']) => {
     switch (status) {
-      case 'approved': return 'default'; // Or a success-like color
-      case 'rejected': return 'destructive';
-      case 'inReview': return 'secondary'; // Or a warning-like color
+      case 'approved': 
+      case 'compliant':
+        return 'default'; 
+      case 'rejected': 
+      case 'nonCompliant':
+        return 'destructive';
+      case 'inReview': 
+      case 'pending':
+        return 'secondary'; 
       case 'draft': return 'outline';
       default: return 'outline';
     }
+  };
+
+  const handleComplianceFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      if (file.type === "text/plain") {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          setComplianceDocContent(e.target?.result as string);
+          setComplianceDocFileName(file.name);
+          toast({ title: "Compliance Document Loaded", description: `${file.name} is ready.` });
+        };
+        reader.readAsText(file);
+      } else {
+        toast({ title: "Invalid File Type", description: "Please upload a .txt file for compliance.", variant: "destructive" });
+        setComplianceDocFileName("");
+        setComplianceDocContent(null);
+        if (complianceFileRef.current) complianceFileRef.current.value = "";
+      }
+    }
+  };
+
+  const handleRunAIComplianceCheck = async () => {
+    if (!editorContentHtml || !complianceDocContent) {
+      toast({ title: "Missing Data", description: "Please ensure blog content is present and a compliance document is loaded.", variant: "destructive" });
+      return;
+    }
+    setIsCheckingCompliance(true);
+    setComplianceResultSummary("AI is checking for compliance issues...");
+    // Placeholder for AI call
+    // const result = await checkBlogCompliance({ blogHtmlContent: editorContentHtml, complianceDocumentText: complianceDocContent });
+    // setComplianceResultSummary(result.summary);
+    // setCurrentComplianceStatus(result.isCompliant ? 'compliant' : 'nonCompliant');
+    // await updateBlogComplianceStatus(blogId, result.isCompliant ? 'compliant' : 'nonCompliant', user.uid, result.summary);
+    // queryClient.invalidateQueries(...);
+    setTimeout(() => { // Simulate AI check
+        setComplianceResultSummary("AI Check (Simulated): The blog post appears to align with the uploaded compliance guidelines. Specific checks for terms X, Y, Z passed. One minor suggestion for section A was noted.");
+        setCurrentComplianceStatus('compliant'); // or 'nonCompliant' based on actual result
+        toast({ title: "Compliance Check Complete (Simulated)", description: "Review the summary below."});
+        setIsCheckingCompliance(false);
+    }, 3000);
   };
 
 
@@ -294,10 +377,20 @@ export default function EditBlogPage() {
     );
   }
 
-  const canEditContent = !isWorkspaceView || user?.uid === blogAuthorId || (currentWorkspaceId && user?.uid === currentWorkspaceId ); // Example: Author or workspace owner can edit. Adjust as needed.
-                            // For now, workspace owners can edit. This can be refined.
-                            // Simplified for now: if in workspace view and status is approved/rejected, editing might be restricted.
-  const isContentLockedByReviewStatus = isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected');
+  const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
+  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance;
+  const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus;
+
+
+  let pageTitle = "Edit Blog Post";
+  let pageDescription = "Modify your saved blog content below. Changes are saved automatically.";
+  if (isWorkspaceView) {
+    pageTitle = "Review Blog Post (Workspace)";
+    pageDescription = "Review the content and approve or reject.";
+  } else if (isComplianceView) {
+    pageTitle = "Compliance Review";
+    pageDescription = "Review this approved blog for compliance. Upload guidelines and run AI checks.";
+  }
 
 
   return (
@@ -305,16 +398,17 @@ export default function EditBlogPage() {
       <CardHeader>
         <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
           <div className="flex-grow">
-            <CardTitle className="font-headline text-2xl">
-              {isWorkspaceView ? "Review Blog Post" : "Edit Blog Post"}
-            </CardTitle>
-            <CardDescription>
-              {isWorkspaceView ? "Review the content and approve or reject." : "Modify your saved blog content below. Changes are saved automatically."}
-            </CardDescription>
+            <CardTitle className="font-headline text-2xl">{pageTitle}</CardTitle>
+            <CardDescription>{pageDescription}</CardDescription>
             <div className="mt-2 space-y-1">
-              {currentReviewStatus && (
+              {currentReviewStatus && !isComplianceView && (
                 <Badge variant={getStatusBadgeVariant(currentReviewStatus)} className="capitalize">
-                  Status: {currentReviewStatus.replace('inReview', 'In Review')}
+                  Workspace Status: {currentReviewStatus.replace('inReview', 'In Review')}
+                </Badge>
+              )}
+              {isComplianceView && currentComplianceStatus && (
+                 <Badge variant={getStatusBadgeVariant(currentComplianceStatus)} className="capitalize">
+                  Compliance Status: {currentComplianceStatus}
                 </Badge>
               )}
               {isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected') && currentReviewerName && (
@@ -329,7 +423,7 @@ export default function EditBlogPage() {
               <>
                 <Button 
                   onClick={handleApprove} 
-                  disabled={isChangingStatus || currentReviewStatus === 'approved'}
+                  disabled={allOperationsDisabled || currentReviewStatus === 'approved'}
                   variant="default"
                   size="sm"
                   className="bg-green-600 hover:bg-green-700 text-white"
@@ -339,7 +433,7 @@ export default function EditBlogPage() {
                 </Button>
                 <Button 
                   onClick={handleReject} 
-                  disabled={isChangingStatus || currentReviewStatus === 'rejected'}
+                  disabled={allOperationsDisabled || currentReviewStatus === 'rejected'}
                   variant="destructive" 
                   size="sm"
                 >
@@ -348,10 +442,10 @@ export default function EditBlogPage() {
                 </Button>
               </>
             )}
-             {!isWorkspaceView && ( // Only show these for non-workspace view
+             {(!isWorkspaceView && !isComplianceView) && ( 
               <>
-                <Button variant="outline" onClick={handleDownloadDoc} disabled={isSaving || isAutoSaving || isChangingStatus} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.doc)</Button>
-                {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={isSaving || isAutoSaving || isChangingStatus} size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
+                <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.doc)</Button>
+                {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
               </>
             )}
           </div>
@@ -360,37 +454,37 @@ export default function EditBlogPage() {
       <CardContent className="space-y-6">
         <div>
           <Label htmlFor="blogTitleEdit">Blog Title</Label>
-          <Input id="blogTitleEdit" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter blog title" disabled={isChangingStatus || isContentLockedByReviewStatus} />
+          <Input id="blogTitleEdit" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Enter blog title" disabled={contentEditingDisabled} />
         </div>
         <div>
           <Label htmlFor="metaTitleEdit">Meta Title</Label>
-          <Input id="metaTitleEdit" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} placeholder="Enter meta title" disabled={isChangingStatus || isContentLockedByReviewStatus} />
+          <Input id="metaTitleEdit" value={metaTitle} onChange={(e) => setMetaTitle(e.target.value)} placeholder="Enter meta title" disabled={contentEditingDisabled} />
         </div>
         <div>
           <Label htmlFor="metaDescriptionEdit">Meta Description</Label>
-          <Textarea id="metaDescriptionEdit" value={metaDescription} onChange={(e) => setMetaDescription(e.target.value)} placeholder="Enter meta description" rows={3} disabled={isChangingStatus || isContentLockedByReviewStatus} />
+          <Textarea id="metaDescriptionEdit" value={metaDescription} onChange={(e) => setMetaDescription(e.target.value)} placeholder="Enter meta description" rows={3} disabled={contentEditingDisabled} />
         </div>
 
         <div>
           <Label>Blog Content (Word Count: {wordCount})</Label>
           <div className="mt-1 border rounded-md shadow-sm">
             <div className="flex items-center gap-1 p-2 border-b bg-muted rounded-t-md overflow-x-auto">
-                <Button variant="ghost" size="icon" onClick={() => execCommand('bold')} title="Bold" disabled={isChangingStatus || isContentLockedByReviewStatus}><Bold size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('italic')} title="Italic" disabled={isChangingStatus || isContentLockedByReviewStatus}><Italic size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('underline')} title="Underline" disabled={isChangingStatus || isContentLockedByReviewStatus}><Underline size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H1')} title="Heading 1" disabled={isChangingStatus || isContentLockedByReviewStatus}>H1</Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H2')} title="Heading 2" disabled={isChangingStatus || isContentLockedByReviewStatus}>H2</Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H3')} title="Heading 3" disabled={isChangingStatus || isContentLockedByReviewStatus}>H3</Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('insertUnorderedList')} title="Unordered List" disabled={isChangingStatus || isContentLockedByReviewStatus}><List size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('insertOrderedList')} title="Ordered List" disabled={isChangingStatus || isContentLockedByReviewStatus}><ListOrdered size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'p')} title="Paragraph" disabled={isChangingStatus || isContentLockedByReviewStatus}><Pilcrow size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('undo')} title="Undo" disabled={isChangingStatus || isContentLockedByReviewStatus}><Undo size={18}/></Button>
-                <Button variant="ghost" size="icon" onClick={() => execCommand('redo')} title="Redo" disabled={isChangingStatus || isContentLockedByReviewStatus}><Redo size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('bold')} title="Bold" disabled={contentEditingDisabled}><Bold size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('italic')} title="Italic" disabled={contentEditingDisabled}><Italic size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('underline')} title="Underline" disabled={contentEditingDisabled}><Underline size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H1')} title="Heading 1" disabled={contentEditingDisabled}>H1</Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H2')} title="Heading 2" disabled={contentEditingDisabled}>H2</Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'H3')} title="Heading 3" disabled={contentEditingDisabled}>H3</Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('insertUnorderedList')} title="Unordered List" disabled={contentEditingDisabled}><List size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('insertOrderedList')} title="Ordered List" disabled={contentEditingDisabled}><ListOrdered size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'p')} title="Paragraph" disabled={contentEditingDisabled}><Pilcrow size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('undo')} title="Undo" disabled={contentEditingDisabled}><Undo size={18}/></Button>
+                <Button variant="ghost" size="icon" onClick={() => execCommand('redo')} title="Redo" disabled={contentEditingDisabled}><Redo size={18}/></Button>
             </div>
             <ScrollArea className="h-[400px]">
               <div
                 ref={contentEditableRef}
-                contentEditable={!isChangingStatus && !isContentLockedByReviewStatus}
+                contentEditable={!contentEditingDisabled}
                 onInput={handleEditorInput}
                 className="prose prose-sm dark:prose-invert max-w-none p-4 focus:outline-none min-h-[200px]"
                 suppressContentEditableWarning={true}
@@ -398,17 +492,59 @@ export default function EditBlogPage() {
             </ScrollArea>
           </div>
         </div>
+
+        {isComplianceView && (
+          <>
+            <Separator />
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-primary" /> Compliance Check Tools
+              </h3>
+              <Card className="bg-muted/30">
+                <CardContent className="p-4 space-y-3">
+                  <div>
+                    <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt)</Label>
+                    <div className="flex items-center gap-2 mt-1">
+                        <Input 
+                            id="complianceDocUpload" 
+                            type="file" 
+                            accept=".txt" 
+                            onChange={handleComplianceFileChange} 
+                            ref={complianceFileRef}
+                            className="flex-grow"
+                            disabled={allOperationsDisabled}
+                        />
+                         {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
+                    </div>
+                  </div>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent}>
+                    {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
+                    Run AI Compliance Check
+                  </Button>
+                  {complianceResultSummary && (
+                    <div className="mt-4 p-3 border rounded-md bg-background">
+                      <Label className="font-semibold">AI Compliance Summary:</Label>
+                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">{complianceResultSummary}</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        )}
+
       </CardContent>
       <CardFooter className="flex items-center justify-between">
-        <Button onClick={handleManualSave} disabled={isSaving || isAutoSaving || isChangingStatus || isContentLockedByReviewStatus}>
+        <Button onClick={handleManualSave} disabled={contentEditingDisabled}>
           {isSaving || isAutoSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : (saveStatus === "saved" ? <CheckCircle className="mr-2 h-4 w-4 text-green-500" /> : <Save className="mr-2 h-4 w-4" />)}
           {saveStatus === "saved" ? "Saved" : (isSaving || isAutoSaving ? "Saving..." : "Save Changes")}
         </Button>
         <div className="text-sm text-muted-foreground">
           {isAutoSaving && saveStatus !== 'saved' && <Loader2 className="inline-block mr-1 h-3 w-3 animate-spin" />}
-          {saveStatus === 'saved' ? "All changes saved." : (isAutoSaving ? "Autosaving..." : (isContentLockedByReviewStatus ? "Content locked by review status." : "Changes will autosave."))}
+          {saveStatus === 'saved' ? "All changes saved." : (isAutoSaving ? "Autosaving..." : (contentEditingDisabled ? "Content locked or operation in progress." : "Changes will autosave."))}
         </div>
       </CardFooter>
     </Card>
   );
 }
+

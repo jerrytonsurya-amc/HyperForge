@@ -4,6 +4,7 @@ import {
   PenSquare,
   FileText,
   Users, // Icon for Workspaces
+  ShieldCheck, // Icon for Compliance
 } from 'lucide-react';
 
 export interface NavItem {
@@ -29,6 +30,12 @@ export const navItems: NavItem[] = [
   {
     title: 'Workspaces',
     href: '/dashboard/workspaces',
-    icon: Users, // Added Workspaces navigation item
+    icon: Users,
+  },
+  {
+    title: 'Compliance',
+    href: '/dashboard/compliance',
+    icon: ShieldCheck,
   },
 ];
+
