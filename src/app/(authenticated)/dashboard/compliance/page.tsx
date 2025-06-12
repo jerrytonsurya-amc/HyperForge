@@ -36,7 +36,9 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
   switch (status) {
     case 'compliant': return 'default'; // Green
     case 'nonCompliant': return 'destructive'; // Red
-    case 'pending': return 'secondary'; // Yellowish/Gray
+    case 'pending':
+    case 'needsManualReview':
+        return 'secondary';
     default: return 'outline';
   }
 };
@@ -47,7 +49,6 @@ export default function CompliancePage() {
   const { data: approvedBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
     queryKey: ['globallyApprovedBlogs'],
     queryFn: () => {
-      // Future: Add role-based access control here if needed
       if (!user) throw new Error("User not authenticated");
       return getGloballyApprovedBlogs();
     },
@@ -97,10 +98,15 @@ export default function CompliancePage() {
             <Card key={blog.id} className="shadow-lg flex flex-col">
               <CardHeader>
                 <CardTitle className="font-headline text-lg line-clamp-2">{blog.title}</CardTitle>
-                <CardDescription className="text-xs">
-                  By: {blog.writerName} <br />
-                  Workspace Approved: {formatDate(blog.updatedAt)} <br />
-                  Compliance Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus || 'Pending'}</Badge>
+                <CardDescription className="text-xs space-y-0.5">
+                  <span>By: {blog.writerName}</span> <br />
+                  <span>Workspace Approved: {formatDate(blog.updatedAt)}</span> <br />
+                  <span>
+                    Compliance Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
+                  </span>
+                  {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                     <span className="block">Finalized by: {blog.complianceOfficerName}</span>
+                  )}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex-grow">
@@ -122,3 +128,4 @@ export default function CompliancePage() {
     </div>
   );
 }
+

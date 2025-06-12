@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon, ShieldCheck } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldAlert, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -39,6 +39,7 @@ interface EditableBlogData {
   reviewerName?: BlogDocument['reviewerName'];
   complianceStatus?: BlogDocument['complianceStatus'];
   complianceNotes?: BlogDocument['complianceNotes'];
+  complianceOfficerName?: BlogDocument['complianceOfficerName'];
 }
 
 export default function EditBlogPage() {
@@ -54,27 +55,28 @@ export default function EditBlogPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
-  
+
 
   const [title, setTitle] = useState("");
   const [metaTitle, setMetaTitle] = useState("");
   const [metaDescription, setMetaDescription] = useState("");
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
-  
+
   const [currentReviewStatus, setCurrentReviewStatus] = useState<BlogDocument['reviewStatus']>(null);
   const [currentReviewerName, setCurrentReviewerName] = useState<BlogDocument['reviewerName']>(null);
   const [currentComplianceStatus, setCurrentComplianceStatus] = useState<BlogDocument['complianceStatus']>(null);
   const [currentComplianceNotes, setCurrentComplianceNotes] = useState<BlogDocument['complianceNotes']>(null);
+  const [currentComplianceOfficerName, setCurrentComplianceOfficerName] = useState<BlogDocument['complianceOfficerName']>(null);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [initialBlogData, setInitialBlogData] = useState<EditableBlogData | null>(null);
 
-  const viewMode = searchParams.get('view'); 
+  const viewMode = searchParams.get('view');
   const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
   const isComplianceView = viewMode === 'compliance';
-  const currentWorkspaceId = searchParams.get('workspaceId'); 
+  const currentWorkspaceId = searchParams.get('workspaceId');
 
   const [complianceDocContent, setComplianceDocContent] = useState<string | null>(null);
   const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
@@ -118,7 +120,8 @@ export default function EditBlogPage() {
             setCurrentReviewerName(blogData.reviewerName);
             setCurrentComplianceStatus(blogData.complianceStatus);
             setCurrentComplianceNotes(blogData.complianceNotes);
-            setComplianceResultSummary(blogData.complianceNotes || null); // Display saved notes
+            setCurrentComplianceOfficerName(blogData.complianceOfficerName);
+            setComplianceResultSummary(blogData.complianceNotes || null);
             setBlogAuthorId(blogData.userId);
 
             setInitialBlogData({
@@ -130,6 +133,7 @@ export default function EditBlogPage() {
               reviewerName: blogData.reviewerName,
               complianceStatus: blogData.complianceStatus,
               complianceNotes: blogData.complianceNotes,
+              complianceOfficerName: blogData.complianceOfficerName,
             });
           } else {
             toast({ title: "Error", description: "Blog post not found.", variant: "destructive" });
@@ -163,14 +167,17 @@ export default function EditBlogPage() {
 
   const performSave = useCallback(async (currentData: EditableBlogData) => {
     if (!blogId || !user) return;
-    
+
     let allowSave = true;
+    // Basic content editing lock for workspace view if approved/rejected
     if (isWorkspaceView && (currentData.reviewStatus === 'approved' || currentData.reviewStatus === 'rejected') && user.uid !== blogAuthorId) {
        // Non-authors cannot edit content if it's already approved/rejected in a workspace
     }
-    if (isComplianceView) {
-        // Compliance officers can edit.
+    // Content editing lock for compliance view if compliant/nonCompliant
+    if (isComplianceView && (currentData.complianceStatus === 'compliant' || currentData.complianceStatus === 'nonCompliant')) {
+        // No one can edit if compliance status is final, unless we add a "re-open" feature
     }
+
 
     if (!allowSave) return;
 
@@ -179,7 +186,7 @@ export default function EditBlogPage() {
         currentData.contentHtml === initialBlogData.contentHtml &&
         currentData.metaTitle === initialBlogData.metaTitle &&
         currentData.metaDescription === initialBlogData.metaDescription) {
-      return; 
+      return;
     }
 
     setIsSaving(true);
@@ -188,7 +195,7 @@ export default function EditBlogPage() {
 
     try {
       await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription);
-      setInitialBlogData(prev => ({...prev, ...currentData})); 
+      setInitialBlogData(prev => ({...prev, title: currentData.title, contentHtml: currentData.contentHtml, metaTitle: currentData.metaTitle, metaDescription: currentData.metaDescription}));
       setSaveStatus("saved");
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
@@ -207,25 +214,31 @@ export default function EditBlogPage() {
     }
   }, [blogId, user, initialBlogData, saveStatus, queryClient, currentWorkspaceId, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
 
+
   const debouncedSave = useCallback(debounce(performSave, 2000), [performSave]);
 
   useEffect(() => {
     if (!isLoading && initialBlogData && user) {
-        const currentData: EditableBlogData = { 
-            title, 
-            contentHtml: editorContentHtml, 
-            metaTitle, 
-            metaDescription, 
-            reviewStatus: currentReviewStatus, 
+        const currentData: EditableBlogData = {
+            title,
+            contentHtml: editorContentHtml,
+            metaTitle,
+            metaDescription,
+            reviewStatus: currentReviewStatus,
             reviewerName: currentReviewerName,
             complianceStatus: currentComplianceStatus,
             complianceNotes: currentComplianceNotes,
+            complianceOfficerName: currentComplianceOfficerName,
         };
-        if (JSON.stringify(currentData) !== JSON.stringify(initialBlogData)) {
+         // Only compare content fields for autosave trigger
+        if (currentData.title !== initialBlogData.title ||
+            currentData.contentHtml !== initialBlogData.contentHtml ||
+            currentData.metaTitle !== initialBlogData.metaTitle ||
+            currentData.metaDescription !== initialBlogData.metaDescription) {
             debouncedSave(currentData);
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName]);
 
 
   const handleEditorInput = () => {
@@ -245,7 +258,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName };
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
   };
@@ -301,8 +314,8 @@ export default function EditBlogPage() {
       toast({ title: "Status Updated", description: `Blog has been ${newStatus}.` });
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', currentWorkspaceId] });
-      queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] }); 
-      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] }); 
+      queryClient.invalidateQueries({ queryKey: ['userBlogs', blogAuthorId] });
+      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
     },
     onError: (error: Error) => {
       toast({ title: "Status Update Failed", description: error.message, variant: "destructive" });
@@ -312,18 +325,45 @@ export default function EditBlogPage() {
   const handleApprove = () => changeReviewStatus('approved');
   const handleReject = () => changeReviewStatus('rejected');
 
+  const { mutate: changeComplianceStatus, isPending: isChangingComplianceStatus } = useMutation({
+    mutationFn: async (newStatus: 'compliant' | 'nonCompliant') => {
+      if (!blogId || !user?.uid) {
+        throw new Error("Missing information to update compliance status.");
+      }
+      const officerName = user.displayName || user.email || 'Compliance Officer';
+      // Pass currentComplianceNotes (which holds AI summary) or a new note if implemented
+      return updateBlogComplianceStatus(blogId, newStatus, user.uid, officerName, currentComplianceNotes);
+    },
+    onSuccess: (_, newStatus) => {
+      setCurrentComplianceStatus(newStatus);
+      const officerName = user?.displayName || user?.email || 'Compliance Officer';
+      setCurrentComplianceOfficerName(officerName);
+      setInitialBlogData(prev => prev ? {...prev, complianceStatus: newStatus, complianceOfficerName: officerName } : null);
+      toast({ title: "Compliance Status Updated", description: `Blog has been set to ${newStatus}.` });
+      queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
+      queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Compliance Status Update Failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleSetCompliant = () => changeComplianceStatus('compliant');
+  const handleSetNonCompliant = () => changeComplianceStatus('nonCompliant');
+
+
   const getStatusBadgeVariant = (status: BlogDocument['reviewStatus'] | BlogDocument['complianceStatus']) => {
     switch (status) {
-      case 'approved': 
+      case 'approved':
       case 'compliant':
-        return 'default'; 
-      case 'rejected': 
+        return 'default';
+      case 'rejected':
       case 'nonCompliant':
         return 'destructive';
-      case 'inReview': 
+      case 'inReview':
       case 'pending':
       case 'needsManualReview':
-        return 'secondary'; 
+        return 'secondary';
       case 'draft': return 'outline';
       default: return 'outline';
     }
@@ -374,19 +414,22 @@ export default function EditBlogPage() {
         blogTitle: title,
       };
       const result: CheckBlogComplianceOutput = await checkBlogCompliance(input);
-      
+
       setComplianceResultSummary(result.summaryOfFindings);
-      setCurrentComplianceStatus(result.overallComplianceStatus);
+      setCurrentComplianceStatus(result.overallComplianceStatus); // AI sets initial status
       setCurrentComplianceNotes(result.summaryOfFindings);
       setComplianceFlaggedSections(result.flaggedSections || []);
+      setCurrentComplianceOfficerName(null); // AI check is not a manual officer approval
 
-      await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, result.summaryOfFindings);
-      
-      setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings } : null);
+      // Save AI's findings, user who ran AI check, and AI's suggested status
+      const officerNameForAISave = user.displayName || user.email || 'AI System';
+      await updateBlogComplianceStatus(blogId, result.overallComplianceStatus, user.uid, officerNameForAISave, result.summaryOfFindings);
+
+      setInitialBlogData(prev => prev ? {...prev, complianceStatus: result.overallComplianceStatus, complianceNotes: result.summaryOfFindings, complianceOfficerName: null } : null);
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['globallyApprovedBlogs'] });
 
-      toast({ title: "Compliance Check Complete", description: `Status: ${result.overallComplianceStatus}. Review the summary and flagged sections.`});
+      toast({ title: "AI Compliance Check Complete", description: `AI Status: ${result.overallComplianceStatus}. Review the summary and flagged sections.`});
 
     } catch (error: any) {
       toast({ title: "AI Compliance Check Failed", description: error.message || "An error occurred during AI analysis.", variant: "destructive" });
@@ -406,8 +449,9 @@ export default function EditBlogPage() {
   }
 
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
-  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance;
-  const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus;
+  const isContentLockedByComplianceStatus = (isComplianceView && (currentComplianceStatus === 'compliant' || currentComplianceStatus === 'nonCompliant'));
+  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
+  const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isContentLockedByComplianceStatus;
 
 
   let pageTitleText = "Edit Blog Post";
@@ -417,7 +461,7 @@ export default function EditBlogPage() {
     pageDescriptionText = "Review the content and approve or reject.";
   } else if (isComplianceView) {
     pageTitleText = "Compliance Review";
-    pageDescriptionText = "Review this approved blog for compliance. Upload guidelines and run AI checks.";
+    pageDescriptionText = "Review this approved blog for compliance. Upload guidelines, run AI checks, and set final status.";
   }
 
 
@@ -434,23 +478,30 @@ export default function EditBlogPage() {
                   Workspace Status: {currentReviewStatus.replace('inReview', 'In Review')}
                 </Badge>
               )}
-              {isComplianceView && currentComplianceStatus && (
-                 <Badge variant={getStatusBadgeVariant(currentComplianceStatus)} className="capitalize">
-                  Compliance Status: {currentComplianceStatus.replace('needsManualReview', 'Needs Manual Review')}
-                </Badge>
-              )}
               {isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected') && currentReviewerName && (
                 <p className="text-xs text-muted-foreground">
                   {currentReviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {currentReviewerName}
                 </p>
+              )}
+              {isComplianceView && currentComplianceStatus && (
+                 <>
+                    <Badge variant={getStatusBadgeVariant(currentComplianceStatus)} className="capitalize">
+                    Compliance Status: {currentComplianceStatus.replace('needsManualReview', 'Needs Manual Review')}
+                    </Badge>
+                    {currentComplianceOfficerName && (currentComplianceStatus === 'compliant' || currentComplianceStatus === 'nonCompliant') && (
+                        <p className="text-xs text-muted-foreground">
+                            Finalized by: {currentComplianceOfficerName}
+                        </p>
+                    )}
+                 </>
               )}
             </div>
           </div>
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
             {isWorkspaceView && user && (
               <>
-                <Button 
-                  onClick={handleApprove} 
+                <Button
+                  onClick={handleApprove}
                   disabled={allOperationsDisabled || currentReviewStatus === 'approved'}
                   variant="default"
                   size="sm"
@@ -459,10 +510,10 @@ export default function EditBlogPage() {
                   {isChangingStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ThumbsUp className="mr-2 h-4 w-4" />}
                   Approve
                 </Button>
-                <Button 
-                  onClick={handleReject} 
+                <Button
+                  onClick={handleReject}
                   disabled={allOperationsDisabled || currentReviewStatus === 'rejected'}
-                  variant="destructive" 
+                  variant="destructive"
                   size="sm"
                 >
                   {isChangingStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ThumbsDown className="mr-2 h-4 w-4" />}
@@ -470,7 +521,30 @@ export default function EditBlogPage() {
                 </Button>
               </>
             )}
-             {(!isWorkspaceView && !isComplianceView) && ( 
+             {isComplianceView && user && (
+              <>
+                <Button
+                  onClick={handleSetCompliant}
+                  disabled={allOperationsDisabled || currentComplianceStatus === 'compliant'}
+                  variant="default"
+                  size="sm"
+                  className="bg-green-600 hover:bg-green-700 text-white"
+                >
+                  {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeCheck className="mr-2 h-4 w-4" />}
+                  Set as Compliant
+                </Button>
+                <Button
+                  onClick={handleSetNonCompliant}
+                  disabled={allOperationsDisabled || currentComplianceStatus === 'nonCompliant'}
+                  variant="destructive"
+                  size="sm"
+                >
+                  {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeX className="mr-2 h-4 w-4" />}
+                  Set as Non-Compliant
+                </Button>
+              </>
+            )}
+             {(!isWorkspaceView && !isComplianceView) && (
               <>
                 <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
                 {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
@@ -533,19 +607,19 @@ export default function EditBlogPage() {
                   <div>
                     <Label htmlFor="complianceDocUpload">Upload Compliance Document (.txt only)</Label>
                     <div className="flex items-center gap-2 mt-1">
-                        <Input 
-                            id="complianceDocUpload" 
-                            type="file" 
+                        <Input
+                            id="complianceDocUpload"
+                            type="file"
                             accept=".txt"
-                            onChange={handleComplianceFileChange} 
+                            onChange={handleComplianceFileChange}
                             ref={complianceFileRef}
                             className="flex-grow"
-                            disabled={allOperationsDisabled}
+                            disabled={allOperationsDisabled || contentEditingDisabled} // Also disable if content locked
                         />
                          {complianceDocFileName && <span className="text-xs text-muted-foreground truncate" title={complianceDocFileName}>{complianceDocFileName}</span>}
                     </div>
                   </div>
-                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent || !editorContentHtml}>
+                  <Button onClick={handleRunAIComplianceCheck} disabled={allOperationsDisabled || !complianceDocContent || !editorContentHtml || contentEditingDisabled}>
                     {isCheckingCompliance ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileTextIcon className="mr-2 h-4 w-4" /> }
                     Run AI Compliance Check
                   </Button>

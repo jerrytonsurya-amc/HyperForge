@@ -14,8 +14,9 @@ export interface BlogData {
   reviewerId?: string | null;
   reviewerName?: string | null;
   reviewComments?: string | null;
-  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null; // Added needsManualReview
-  complianceCheckedBy?: string | null; 
+  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null;
+  complianceCheckedBy?: string | null;
+  complianceOfficerName?: string | null; // Added for the officer who manually approves/rejects compliance
   complianceCheckedAt?: Timestamp | null;
   complianceNotes?: string | null;
   createdAt: Timestamp;
@@ -78,8 +79,9 @@ export const saveBlogPost = async (
       reviewerId: null,
       reviewerName: null,
       reviewComments: null,
-      complianceStatus: 'pending', 
+      complianceStatus: 'pending',
       complianceCheckedBy: null,
+      complianceOfficerName: null, // Initialize
       complianceCheckedAt: null,
       complianceNotes: null,
       createdAt: serverTimestamp(),
@@ -114,7 +116,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', 
+      reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
       updatedAt: serverTimestamp(),
@@ -238,16 +240,16 @@ export const updateBlogPostContent = async (
 export const updateBlogReviewStatus = async (
   blogId: string,
   newStatus: BlogDocument['reviewStatus'],
-  reviewerId: string, 
-  reviewerName: string, 
-  workspaceId: string 
+  reviewerId: string,
+  reviewerName: string,
+  workspaceId: string
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
     await updateDoc(blogRef, {
       reviewStatus: newStatus,
       reviewerId: reviewerId,
-      reviewerName: reviewerName,
+      reviewerName: reviewerName, // Store reviewer's name
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -501,13 +503,15 @@ export const updateBlogComplianceStatus = async (
   blogId: string,
   newStatus: BlogDocument['complianceStatus'],
   complianceOfficerId: string,
-  notes?: string | null // notes can be null
+  complianceOfficerName: string, // Added name
+  notes?: string | null
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
     await updateDoc(blogRef, {
       complianceStatus: newStatus,
       complianceCheckedBy: complianceOfficerId,
+      complianceOfficerName: complianceOfficerName, // Store name
       complianceCheckedAt: serverTimestamp(),
       complianceNotes: notes || null,
       updatedAt: serverTimestamp(),
