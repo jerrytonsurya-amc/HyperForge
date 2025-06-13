@@ -197,7 +197,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **Meta Description**:
     - Meta description length must be between 150 and 160 characters.
     - Include the primary keyword ("{{{primaryKeyword}}}") naturally within the meta description.
-    - Consider including Call-to-Action (CTA) trigger words (e.g., discover, learn, explore, find out, click, get) to encourage clicks.
+    - Consider including Call-to-Action (CTA) trigger words (e.g., discover, learn, explore, find out, click, get) to encourage clicks from search results.
   - **User Engagement & Introduction**:
     - The introduction (first paragraph or two) should aim to hook the reader. Try to start with a compelling statistic or a personal anecdote using "I." For example: "I took a look at the latest data, and it shows..." or "In my experience, I've found that..."
     - The conclusion should summarize the key takeaways and ideally include a call to action, such as inviting comments, asking a question for readers to ponder, or suggesting a next step.
