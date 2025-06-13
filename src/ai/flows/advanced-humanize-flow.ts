@@ -8,14 +8,14 @@
  * - AdvancedHumanizeTextOutput - The return type for the advancedHumanizeText function.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import {ai}from '@/ai/genkit';
+import {z}from 'genkit';
 
 const AdvancedHumanizeTextInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to humanize.'),
-  blogTitle: z.string().describe('The title of the blog post.'),
-  primaryKeyword: z.string().describe('The primary keyword for SEO.'),
-  secondaryKeyword: z.string().describe('The secondary keyword for SEO.'),
+  blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
+  primaryKeyword: z.string().optional().describe('The primary keyword for SEO, to maintain if possible.'),
+  secondaryKeyword: z.string().optional().describe('The secondary keyword for SEO, to maintain if possible.'),
   tone: z
     .enum([
       'Informative',
@@ -28,8 +28,9 @@ const AdvancedHumanizeTextInputSchema = z.object({
       'Academic',
       'Empathetic',
     ])
-    .describe('The desired tone of the humanized text.'),
-  targetWordCount: z.number().describe('The target word count for the humanized text.'),
+    .optional()
+    .describe('The desired tone of the humanized text. If not provided, will try to match existing or use a general engaging tone.'),
+  targetWordCount: z.number().optional().describe('The approximate target word count for the humanized text. If not provided, will aim for similar length.'),
 });
 export type AdvancedHumanizeTextInput = z.infer<typeof AdvancedHumanizeTextInputSchema>;
 
@@ -48,18 +49,22 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema},
-  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound more natural, engaging, and less like AI-generated text, while adhering to the specified tone, keywords, and target word count.
+  // No explicit model here, will use default from genkit.ts
+  config: { temperature: 0.6 },
+  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound more natural, engaging, and less like AI-generated text. Preserve the core meaning and information.
 
-HTML Content:
+HTML Content to Humanize:
 {{{htmlContent}}}
 
-Blog Title: {{{blogTitle}}}
-Primary Keyword: {{{primaryKeyword}}}
-Secondary Keyword: {{{secondaryKeyword}}}
-Tone: {{{tone}}}
-Target Word Count: {{{targetWordCount}}}
+Context (if provided):
+{{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
+{{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (try to maintain its presence naturally){{/if}}
+{{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (try to maintain its presence naturally){{/if}}
+{{#if tone}}Desired Tone: {{{tone}}}{{/if}}
+{{#if targetWordCount}}Target Word Count: Approximately {{{targetWordCount}}} words{{/if}}
 
-Return the humanized HTML content.
+Rewrite the HTML content to be more human-like. Vary sentence structure, use more common vocabulary where appropriate, and inject a natural flow. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
+Return only the humanized HTML content in the 'humanizedHtmlContent' field.
 `,
 });
 
@@ -68,14 +73,31 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     name: 'advancedHumanizeTextFlow',
     inputSchema: AdvancedHumanizeTextInputSchema,
     outputSchema: AdvancedHumanizeTextOutputSchema,
+    // No explicit model here, will use default from genkit.ts
   },
-  async input => {
-    // Placeholder implementation: For now, just return the original content.
-    // In a real scenario, you would call the prompt:
-    // const {output} = await advancedHumanizeTextPrompt(input);
-    // return output!;
-    
-    // For now, to ensure the app runs:
-    return { humanizedHtmlContent: input.htmlContent };
+  async (input: AdvancedHumanizeTextInput) => {
+    try {
+      const response = await advancedHumanizeTextPrompt(input);
+      if (!response || !response.output) {
+        console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for text humanization.');
+      }
+      return response.output;
+    } catch (error: any) {
+      console.error('Error in advancedHumanizeTextFlow:', error);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+         if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      }
+      throw new Error(`[advancedHumanizeTextFlow] Failed to humanize text. Detail: ${detailMessage}`);
+    }
   }
 );

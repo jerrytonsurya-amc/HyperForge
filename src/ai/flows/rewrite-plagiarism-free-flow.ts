@@ -8,14 +8,14 @@
  * - RewritePlagiarismFreeOutput - The return type for the rewritePlagiarismFree function.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import {ai}from '@/ai/genkit';
+import {z}from 'genkit';
 
 const RewritePlagiarismFreeInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to rewrite to be plagiarism-free.'),
-  blogTitle: z.string().describe('The title of the blog post, for context.'),
-  primaryKeyword: z.string().describe('The primary keyword, for context and to ensure it remains.'),
-  secondaryKeyword: z.string().describe('The secondary keyword, for context.'),
+  blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
+  primaryKeyword: z.string().optional().describe('The primary keyword, to maintain if possible.'),
+  secondaryKeyword: z.string().optional().describe('The secondary keyword, to maintain if possible.'),
   tone: z
     .enum([
       'Informative',
@@ -28,8 +28,9 @@ const RewritePlagiarismFreeInputSchema = z.object({
       'Academic',
       'Empathetic',
     ])
-    .describe('The desired tone of the rewritten text.'),
-  targetWordCount: z.number().describe('The target word count for the rewritten text.'),
+    .optional()
+    .describe('The desired tone of the rewritten text. If not provided, will try to match existing or use a neutral tone.'),
+  targetWordCount: z.number().optional().describe('The approximate target word count for the rewritten text. If not provided, will aim for similar length.'),
 });
 export type RewritePlagiarismFreeInput = z.infer<typeof RewritePlagiarismFreeInputSchema>;
 
@@ -48,21 +49,29 @@ const rewritePlagiarismFreePrompt = ai.definePrompt({
   name: 'rewritePlagiarismFreePrompt',
   input: {schema: RewritePlagiarismFreeInputSchema},
   output: {schema: RewritePlagiarismFreeOutputSchema},
+  // No explicit model here, will use default from genkit.ts
+  config: { temperature: 0.7 },
   prompt: `You are an expert content editor specializing in rewriting text to ensure it is original and plagiarism-free, while maintaining the core message, tone, and SEO keywords.
 
-Review the provided HTML content and rewrite it. The goal is to produce content that passes plagiarism checks.
-
-Original HTML Content:
+Original HTML Content to Rewrite:
 {{{htmlContent}}}
 
-Contextual Information:
-Blog Title: {{{blogTitle}}}
-Primary Keyword: {{{primaryKeyword}}}
-Secondary Keyword: {{{secondaryKeyword}}}
-Desired Tone: {{{tone}}}
-Target Word Count: {{{targetWordCount}}}
+Contextual Information (if provided):
+{{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
+{{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (ensure this remains prominent and natural){{/if}}
+{{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (integrate naturally){{/if}}
+{{#if tone}}Desired Tone: {{{tone}}}{{/if}}
+{{#if targetWordCount}}Target Word Count: Approximately {{{targetWordCount}}} words{{/if}}
 
-Return the rewritten HTML content. Ensure all HTML structure is preserved.
+Instructions:
+- Rewrite the provided HTML content thoroughly to make it unique and pass plagiarism checks.
+- Preserve all essential information and the overall meaning of the original text.
+- Maintain the original HTML structure (headings, paragraphs, lists, etc.).
+- If keywords are provided, ensure they are naturally integrated into the rewritten content.
+- If a tone is specified, adapt the rewritten content to that tone. Otherwise, maintain the original tone or use a clear, professional tone.
+- If a target word count is specified, try to meet it. Otherwise, aim for a similar length to the original.
+
+Return only the rewritten HTML content in the 'rewrittenHtmlContent' field.
 `,
 });
 
@@ -71,14 +80,31 @@ const rewritePlagiarismFreeFlow = ai.defineFlow(
     name: 'rewritePlagiarismFreeFlow',
     inputSchema: RewritePlagiarismFreeInputSchema,
     outputSchema: RewritePlagiarismFreeOutputSchema,
+    // No explicit model here, will use default from genkit.ts
   },
-  async input => {
-    // Placeholder implementation: For now, just return the original content.
-    // In a real scenario, you would call the prompt:
-    // const {output} = await rewritePlagiarismFreePrompt(input);
-    // return output!;
-    
-    // For now, to ensure the app runs:
-    return { rewrittenHtmlContent: `<!-- Rewritten placeholder for: ${input.blogTitle} --> ${input.htmlContent}` };
+  async (input: RewritePlagiarismFreeInput) => {
+    try {
+      const response = await rewritePlagiarismFreePrompt(input);
+      if (!response || !response.output) {
+        console.error('rewritePlagiarismFreeFlow: LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output for plagiarism-free rewrite.');
+      }
+      return response.output;
+    } catch (error: any) {
+      console.error('Error in rewritePlagiarismFreeFlow:', error);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+         if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      }
+      throw new Error(`[rewritePlagiarismFreeFlow] Failed to rewrite content. Detail: ${detailMessage}`);
+    }
   }
 );
