@@ -436,7 +436,7 @@ export default function BlogPostEditor() {
     resetScoresAndHighlights();
     setReferenceFetchResults([]);
     try {
-      const inputForAI: RegenerateBlogPostInput = {
+      const inputForAI = {
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
         secondaryKeyword: currentValues.secondaryKeyword,
@@ -619,7 +619,7 @@ export default function BlogPostEditor() {
     let currentMetaDescription = generatedMetaDescription;
 
     try {
-        const regenInput: RegenerateBlogPostInput = {
+        const regenInput: RegenerateBlogPostInput & { existingHtmlContent?: string } = {
             blogTitle: currentFormValues.blogTitle,
             primaryKeyword: currentFormValues.primaryKeyword,
             secondaryKeyword: currentFormValues.secondaryKeyword,
@@ -1141,3 +1141,6 @@ export default function BlogPostEditor() {
     </div>
   );
 }
+
+
+    
