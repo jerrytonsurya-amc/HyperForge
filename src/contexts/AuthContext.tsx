@@ -36,6 +36,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userRole, setUserRole] = useState<UserRole>(null);
   const pathname = usePathname();
   const router = useRouter();
+  const [isMounted, setIsMounted] = useState(false); // Ensure logic runs only client-side
+
+  useEffect(() => {
+    setIsMounted(true); // Component has mounted on the client
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -102,7 +107,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    if (!loading && pathname) {
+    if (!loading && pathname && isMounted) { // Check isMounted here
       const isPublicPath = PUBLIC_PATHS.includes(pathname);
       const isRootPath = pathname === "/";
 
@@ -116,10 +121,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       }
     }
-  }, [user, loading, pathname, router]);
+  }, [user, loading, pathname, router, isMounted]); // Add isMounted to dependency array
 
 
-  if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/") {
+  if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/" && isMounted) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
