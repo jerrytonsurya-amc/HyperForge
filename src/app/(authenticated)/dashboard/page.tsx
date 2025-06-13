@@ -781,7 +781,7 @@ export default function BlogPostEditor() {
     }
   };
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     // Show loader while auth is resolving or if user is being redirected
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -1141,6 +1141,3 @@ export default function BlogPostEditor() {
     </div>
   );
 }
-
-
-    
