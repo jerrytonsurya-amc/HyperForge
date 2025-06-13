@@ -123,7 +123,7 @@ export default function CompliancePage() {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE].includes(userRole)) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.COMPLIANCE) {
       toast({ title: "Access Denied", description: "You do not have permission to access the Compliance board.", variant: "destructive" });
       router.replace('/dashboard'); 
     }
@@ -157,7 +157,7 @@ export default function CompliancePage() {
     queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', workspaceId]});
   };
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE].includes(userRole))) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.COMPLIANCE)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
