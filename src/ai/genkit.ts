@@ -16,9 +16,8 @@ export const ai = genkit({
   plugins: [
     googleAI({
       apiKey: apiKey,
-      apiVersion: 'v1beta', // Use v1beta for newer models like 1.5 series
+      apiVersion: 'v1beta', // Ensure v1beta for newer/specific models like 2.0-flash
     })
   ],
-  model: 'googleai/gemini-1.5-flash-latest', // Use a powerful, recent text model
+  model: 'googleai/gemini-2.0-flash', // User specified model
 });
-
