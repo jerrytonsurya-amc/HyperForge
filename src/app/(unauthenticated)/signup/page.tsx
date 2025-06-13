@@ -1,6 +1,8 @@
 
 "use client";
 
+export const dynamic = 'force-dynamic'; // Add this line
+
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
@@ -42,18 +44,18 @@ export default function SignupPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [isSubmitting, setIsSubmitting] = useState(false); // Renamed from isLoading to avoid confusion with authLoading
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { user, loading: authLoading } = useAuth();
 
   const [inviteToken, setInviteToken] = useState<string | null>(null);
-  const [clientMounted, setClientMounted] = useState(false); // New state to track client mount
+  const [clientMounted, setClientMounted] = useState(false);
 
   useEffect(() => {
-    setClientMounted(true); // Set to true once component mounts on client
+    setClientMounted(true);
   }, []);
 
   useEffect(() => {
-    if (clientMounted) { // Ensure this runs only after client mount
+    if (clientMounted) {
       const token = searchParams.get('inviteToken');
       if (token) {
         setInviteToken(token);
@@ -61,12 +63,9 @@ export default function SignupPage() {
     }
   }, [searchParams, clientMounted]);
 
-  // AuthContext should handle redirection if user is already logged in.
-  // This useEffect is more for context if needed for additional logic related to invite tokens.
   useEffect(() => {
     if (clientMounted && !authLoading && user && inviteToken) {
-      // User is logged in, AuthContext will handle redirect.
-      // Any inviteToken specific logic for an already logged-in user could go here if necessary.
+      // Logic for already logged-in user with invite token (AuthContext handles main redirect)
     }
   }, [user, authLoading, inviteToken, clientMounted]);
 
@@ -88,7 +87,6 @@ export default function SignupPage() {
         values.email,
         values.password
       );
-      // await updateProfile(userCredential.user, { displayName: "New User" }); 
       
       let mainMessage = "Your account has been created.";
       let workspaceJoinedMessage = "";
@@ -135,8 +133,6 @@ export default function SignupPage() {
     }
   };
 
-  // Defer rendering of the main form until the client has mounted and auth state is no longer loading.
-  // This helps ensure consistency between server render (which will show loader) and client initial render.
   if (!clientMounted || authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -145,8 +141,6 @@ export default function SignupPage() {
     );
   }
   
-  // If user is resolved by AuthContext and they are logged in, AuthContext should have already redirected them.
-  // This form should primarily be visible to unauthenticated users.
   return (
     <Card className="shadow-2xl">
       <CardHeader>

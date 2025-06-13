@@ -5,12 +5,18 @@ config(); // Load environment variables at the very start
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
 
-// Ensure the API key is being loaded. If this logs undefined, dotenv isn't working as expected in this context.
-// console.log('GOOGLE_API_KEY in genkit.ts:', process.env.GOOGLE_API_KEY);
+const apiKey = process.env.GOOGLE_API_KEY;
+
+if (!apiKey) {
+  // This log will be crucial for debugging on the server.
+  console.error("CRITICAL_ERROR: GOOGLE_API_KEY is not defined in the environment. Genkit's GoogleAI plugin will likely fail. Ensure this environment variable is set in your App Hosting backend configuration.");
+}
 
 export const ai = genkit({
   plugins: [
-    googleAI({ apiKey: process.env.GOOGLE_API_KEY }) // Explicitly pass the API key
+    // Pass apiKey even if it's undefined; the plugin should handle it or error out,
+    // and our log above will give a clear indication if it was missing.
+    googleAI({ apiKey: apiKey })
   ],
   model: 'googleai/gemini-1.5-flash-latest', // Changed to a stable text model
 });
