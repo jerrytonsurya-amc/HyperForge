@@ -14,10 +14,10 @@ if (!apiKey) {
 
 export const ai = genkit({
   plugins: [
-    googleAI({ 
+    googleAI({
       apiKey: apiKey,
-      apiVersion: 'v1beta', // Explicitly set to v1beta to match the error's URL
+      apiVersion: 'v1', // Explicitly set to v1 as requested
     })
   ],
-  model: 'googleai/gemini-pro', // Use the generic 'gemini-pro' model, compatible with v1beta
+  model: 'googleai/gemini-pro', // Use the generic 'gemini-pro' model, compatible with v1
 });
