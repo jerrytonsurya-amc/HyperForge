@@ -1,7 +1,7 @@
 
 "use client";
 
-export const dynamic = 'force-dynamic'; // Add this line
+export const dynamic = 'force-dynamic'; 
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -18,7 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, Suspense } from "react"; // Import Suspense
 import { useRouter, useSearchParams } from "next/navigation";
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth";
 import { auth } from "@/lib/firebase";
@@ -40,7 +40,7 @@ const signupSchema = z
 
 type SignupFormValues = z.infer<typeof signupSchema>;
 
-export default function SignupPage() {
+function SignupPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
@@ -48,26 +48,19 @@ export default function SignupPage() {
   const { user, loading: authLoading } = useAuth();
 
   const [inviteToken, setInviteToken] = useState<string | null>(null);
-  const [clientMounted, setClientMounted] = useState(false);
-
+  
   useEffect(() => {
-    setClientMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (clientMounted) {
-      const token = searchParams.get('inviteToken');
-      if (token) {
-        setInviteToken(token);
-      }
+    const token = searchParams.get('inviteToken');
+    if (token) {
+      setInviteToken(token);
     }
-  }, [searchParams, clientMounted]);
+  }, [searchParams]);
 
   useEffect(() => {
-    if (clientMounted && !authLoading && user && inviteToken) {
+    if (!authLoading && user && inviteToken) {
       // Logic for already logged-in user with invite token (AuthContext handles main redirect)
     }
-  }, [user, authLoading, inviteToken, clientMounted]);
+  }, [user, authLoading, inviteToken]);
 
 
   const form = useForm<SignupFormValues>({
@@ -133,7 +126,7 @@ export default function SignupPage() {
     }
   };
 
-  if (!clientMounted || authLoading) {
+  if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -212,5 +205,28 @@ export default function SignupPage() {
         </p>
       </CardFooter>
     </Card>
+  );
+}
+
+
+export default function SignupPage() {
+  const [clientMounted, setClientMounted] = useState(false);
+
+  useEffect(() => {
+    setClientMounted(true);
+  }, []);
+
+  if (!clientMounted) {
+    return (
+      <div className="flex h-screen items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+      <SignupPageContent />
+    </Suspense>
   );
 }
