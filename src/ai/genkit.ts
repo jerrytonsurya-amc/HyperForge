@@ -14,12 +14,10 @@ if (!apiKey) {
 
 export const ai = genkit({
   plugins: [
-    // Pass apiKey even if it's undefined; the plugin should handle it or error out,
-    // and our log above will give a clear indication if it was missing.
     googleAI({ 
       apiKey: apiKey,
-      apiVersion: 'v1', // Explicitly use the v1 API
+      apiVersion: 'v1beta', // Explicitly set to v1beta to match the error's URL
     })
   ],
-  model: 'googleai/gemini-1.0-pro', // Use a stable, generally available model identifier
+  model: 'googleai/gemini-pro', // Use the generic 'gemini-pro' model, compatible with v1beta
 });
