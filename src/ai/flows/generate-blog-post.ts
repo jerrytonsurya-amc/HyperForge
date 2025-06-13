@@ -100,8 +100,10 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
         scrapedContents = (scrapedContents || "") + result.htmlContent;
       }
     });
-    if (scrapedContents && scrapedContents.trim() === "") {
+    if (typeof scrapedContents === 'string') {
+      if (scrapedContents.trim() === "") {
         scrapedContents = undefined;
+      }
     }
   }
   
