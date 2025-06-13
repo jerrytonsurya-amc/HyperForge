@@ -43,13 +43,20 @@ export default function MyBlogsPage() {
   const [currentDeletingBlogId, setCurrentDeletingBlogId] = useState<string | null>(null);
   const [showSendToWorkspaceDialog, setShowSendToWorkspaceDialog] = useState(false);
   const [selectedBlogForWorkspace, setSelectedBlogForWorkspace] = useState<{ id: string, title: string } | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+    setIsMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isMounted || authLoading) return; // Wait for mount and auth to resolve
+
+    if (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
       toast({ title: "Access Denied", description: "You do not have permission to access My Blogs.", variant: "destructive" });
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
     }
-  }, [userRole, authLoading, router, toast]);
+  }, [isMounted, userRole, authLoading, router, toast]);
 
   const { data: blogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
     queryKey: ['userBlogs', user?.uid],
@@ -102,7 +109,9 @@ export default function MyBlogsPage() {
     queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] }); 
   };
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+  // This early return handles both loading and unauthorized access attempts.
+  // The useEffect for redirection will only run if this condition is not met initially.
+  if (!isMounted || authLoading || (isMounted && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
