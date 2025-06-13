@@ -16,8 +16,9 @@ export const ai = genkit({
   plugins: [
     googleAI({
       apiKey: apiKey,
-      apiVersion: 'v1', // Explicitly set to v1 as requested
+      apiVersion: 'v1', // Explicitly set to v1 (stable API)
     })
   ],
-  model: 'googleai/gemini-pro', // Use the generic 'gemini-pro' model, compatible with v1
+  model: 'googleai/gemini-pro', // Use the generic 'gemini-pro' model
 });
+
