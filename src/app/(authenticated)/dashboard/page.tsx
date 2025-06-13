@@ -19,7 +19,7 @@ import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutp
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
 import { analyzeContentAuthenticity, type AnalyzeContentAuthenticityOutput, type FlaggedSegment } from '@/ai/flows/analyze-content-authenticity-flow';
-import { rewritePlagiarismFree, type RewritePlagiarismFreeInput } from '@/ai/flows/rewrite-plagiarism-free-flow';
+import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
 import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
 import React, { useState, useRef, useEffect } from 'react';
@@ -392,14 +392,10 @@ export default function BlogPostEditor() {
 
     if (editorRef.current) editorRef.current.innerHTML = '';
     try {
-      const referenceUrlsInput = [values.referenceUrl1, values.referenceUrl2, values.referenceUrl3];
-      const validReferenceUrls = referenceUrlsInput.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
-      
       const inputForAI: GenerateBlogPostInput = {
         ...values,
-        knowledgeBase: knowledgeFileContent ?? undefined,
-        brandGuidelines: brandGuidelinesFileContent ?? undefined,
-        referenceBlogUrls: validReferenceUrls,
+        knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
+        brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
       };
       const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
       setGeneratedContent(result.blogPostContent);
@@ -440,20 +436,18 @@ export default function BlogPostEditor() {
     resetScoresAndHighlights();
     setReferenceFetchResults([]);
     try {
-      const referenceUrlsInputRegen = [currentValues.referenceUrl1, currentValues.referenceUrl2, currentValues.referenceUrl3];
-      const validReferenceUrlsRegen = referenceUrlsInputRegen.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
-
       const inputForAI: RegenerateBlogPostInput = {
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
         secondaryKeyword: currentValues.secondaryKeyword,
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
-        referenceUrl1: validReferenceUrlsRegen[0], 
-        referenceUrl2: validReferenceUrlsRegen[1],
-        referenceUrl3: validReferenceUrlsRegen[2],
+        referenceUrl1: currentValues.referenceUrl1 || undefined, 
+        referenceUrl2: currentValues.referenceUrl2 || undefined,
+        referenceUrl3: currentValues.referenceUrl3 || undefined,
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined, 
         brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
+        existingHtmlContent: editorRef.current?.innerHTML || undefined,
       };
       const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
       setGeneratedContent(result.blogPost);
@@ -625,20 +619,18 @@ export default function BlogPostEditor() {
     let currentMetaDescription = generatedMetaDescription;
 
     try {
-        const referenceUrlsInputHumanize = [currentFormValues.referenceUrl1, currentFormValues.referenceUrl2, currentFormValues.referenceUrl3];
-        const validReferenceUrlsHumanize = referenceUrlsInputHumanize.filter(url => typeof url === 'string' && url.trim() !== '') as string[];
-
         const regenInput: RegenerateBlogPostInput = {
             blogTitle: currentFormValues.blogTitle,
             primaryKeyword: currentFormValues.primaryKeyword,
             secondaryKeyword: currentFormValues.secondaryKeyword,
             tone: currentFormValues.tone,
             targetWordCount: Number(currentFormValues.targetWordCount),
-            referenceUrl1: validReferenceUrlsHumanize[0], 
-            referenceUrl2: validReferenceUrlsHumanize[1],
-            referenceUrl3: validReferenceUrlsHumanize[2],
+            referenceUrl1: currentFormValues.referenceUrl1 || undefined, 
+            referenceUrl2: currentFormValues.referenceUrl2 || undefined,
+            referenceUrl3: currentFormValues.referenceUrl3 || undefined,
             knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
             brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
+            existingHtmlContent: editorRef.current?.innerHTML || undefined,
         };
         const regenResult = await regenerateBlogPost(regenInput);
         contentForIteration = regenResult.blogPost;
@@ -739,7 +731,7 @@ export default function BlogPostEditor() {
         tone: currentFormValues.tone,
         targetWordCount: Number(currentFormValues.targetWordCount),
       };
-      const result = await rewritePlagiarismFree(inputForAI);
+      const result: RewritePlagiarismFreeOutput = await rewritePlagiarismFree(inputForAI);
       const newContent = result.rewrittenHtmlContent;
       setGeneratedContent(newContent);
       if (editorRef.current) editorRef.current.innerHTML = newContent;
@@ -1149,5 +1141,3 @@ export default function BlogPostEditor() {
     </div>
   );
 }
-
-    
