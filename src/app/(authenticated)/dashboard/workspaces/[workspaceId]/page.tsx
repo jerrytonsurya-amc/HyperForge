@@ -163,7 +163,7 @@ export default function WorkspaceDetailPage() {
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
        router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
     }
@@ -177,7 +177,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceByIdForUser(workspaceId, user.uid);
     },
-    enabled: !!user && !authLoading && !!workspaceId && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
+    enabled: !!user && !authLoading && !!workspaceId, // Made permissive
   });
 
   const { data: members, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
@@ -186,7 +186,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceMembers(workspaceId);
     },
-    enabled: !!workspaceId && !!user && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
+    enabled: !!workspaceId && !!user && !authLoading, // Made permissive
   });
 
   const { data: sharedBlogs, isLoading: sharedBlogsLoading, error: sharedBlogsError } = useQuery<WorkspaceBlogDocument[], Error>({
@@ -195,7 +195,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceBlogs(workspaceId);
     },
-    enabled: !!workspaceId && !!user && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
+    enabled: !!workspaceId && !!user && !authLoading, // Made permissive
   });
 
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
@@ -268,7 +268,7 @@ export default function WorkspaceDetailPage() {
   }, [sharedBlogs]);
 
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) { // Retain role check for this visual loader
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -303,7 +303,7 @@ export default function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) {
+  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual
     return (
       <Card>
         <CardHeader>
@@ -319,7 +319,6 @@ export default function WorkspaceDetailPage() {
     );
   }
   
-  // If workspace is null and user is not admin/writer (implies they were redirected or are still loading), render nothing or a minimal loader.
   if(!workspace) {
       return (
         <div className="flex h-[calc(100vh-10rem)] items-center justify-center">

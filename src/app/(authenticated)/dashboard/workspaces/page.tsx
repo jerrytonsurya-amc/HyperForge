@@ -25,9 +25,7 @@ export default function WorkspacesPage() {
   const { toast } = useToast();
 
   useEffect(() => {
-    // TEMPORARY: Forcing admin role for UI visibility debugging
-    // This will be removed or properly implemented based on custom claims later
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole) && userRole !== 'admin') { // Checking against actual 'admin' for temp override
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) { 
       toast({ title: "Access Denied", description: "You do not have permission to access Workspaces.", variant: "destructive" });
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
     }
@@ -39,10 +37,10 @@ export default function WorkspacesPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === 'admin'), // Temp admin override
+    enabled: !!user && !authLoading, // Made permissive
   });
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole) && userRole !== 'admin')) { // Temp admin override
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) { 
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -50,7 +48,7 @@ export default function WorkspacesPage() {
     );
   }
 
-  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === 'admin')) { // Temp admin override
+  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual loader
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

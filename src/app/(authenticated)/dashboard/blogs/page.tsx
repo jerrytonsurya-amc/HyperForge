@@ -50,7 +50,7 @@ export default function MyBlogsPage() {
   }, []);
 
   useEffect(() => {
-    if (!isMounted || authLoading) return; // Wait for mount and auth to resolve
+    if (!isMounted || authLoading) return; 
 
     if (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to access My Blogs.", variant: "destructive" });
@@ -64,7 +64,7 @@ export default function MyBlogsPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserBlogs(user.uid);
     },
-    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER),
+    enabled: !!user && !authLoading, // Made permissive
   });
 
   const { mutate: performDelete, isPending: isDeletingMutation } = useMutation<void, Error, string>({
@@ -109,8 +109,7 @@ export default function MyBlogsPage() {
     queryClient.invalidateQueries({ queryKey: ['workspaceBlogs'] }); 
   };
 
-  // This early return handles both loading and unauthorized access attempts.
-  // The useEffect for redirection will only run if this condition is not met initially.
+  
   if (!isMounted || authLoading || (isMounted && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -119,7 +118,7 @@ export default function MyBlogsPage() {
     );
   }
   
-  if (blogsLoading && !blogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) {
+  if (blogsLoading && !blogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual loader
      return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

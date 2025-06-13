@@ -135,13 +135,14 @@ export default function CompliancePage() {
       if (!user?.uid) throw new Error("User not authenticated.");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE),
-    onSuccess: (data) => {
-      if (!selectedWorkspaceId && data && data.length > 0) {
-        setSelectedWorkspaceId(data[0].id); // Select the first workspace by default
-      }
-    }
+    enabled: !!user && !authLoading, // Made permissive
   });
+
+  useEffect(() => {
+    if (userWorkspaces && userWorkspaces.length > 0 && !selectedWorkspaceId) {
+      setSelectedWorkspaceId(userWorkspaces[0].id); // Select the first workspace by default
+    }
+  }, [userWorkspaces, selectedWorkspaceId]);
 
   const { data: pipelineBlogs, isLoading: blogsLoading, error: blogsFetchError } = useQuery<BlogDocument[], Error>({
     queryKey: ['blogsForCompliancePipeline', selectedWorkspaceId], 
@@ -149,7 +150,7 @@ export default function CompliancePage() {
       if (!user || !selectedWorkspaceId) throw new Error("User not authenticated or workspace not selected.");
       return getBlogsForCompliancePipeline(selectedWorkspaceId); 
     },
-    enabled: !!user && !authLoading && !!selectedWorkspaceId && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE),
+    enabled: !!user && !authLoading && !!selectedWorkspaceId, // Made permissive
   });
   
   const handleWorkspaceChange = (workspaceId: string) => {
@@ -167,7 +168,7 @@ export default function CompliancePage() {
   
   const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && blogsLoading && !pipelineBlogs && !blogsFetchError);
 
-  if (isLoading && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE)) {
+  if (isLoading && (userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE)) { // Retain role check for this visual loader
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
