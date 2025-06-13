@@ -88,7 +88,7 @@ async function fetchAndExtractText(url: string): Promise<{url: string, htmlConte
 
 export async function generateBlogPost(input: GenerateBlogPostInput): Promise<GenerateBlogPostOutput> {
   const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
-  let scrapedContents: string | undefined = undefined;
+  let accumulatedScrapedHtml: string = ""; // Initialize as an empty string, always a string
 
   if (input.referenceBlogUrls && input.referenceBlogUrls.length > 0) {
     const fetchPromises = input.referenceBlogUrls.map(url => fetchAndExtractText(url));
@@ -96,20 +96,22 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     
     results.forEach(result => {
       referenceFetchResults.push(result);
-      if (result.htmlContent) {
-        scrapedContents = (scrapedContents || "") + result.htmlContent;
+      if (result.htmlContent) { // result.htmlContent is string | undefined
+        accumulatedScrapedHtml += result.htmlContent; // Append to the string
       }
     });
-    if (typeof scrapedContents === 'string') {
-      if (scrapedContents.trim() === "") {
-        scrapedContents = undefined;
-      }
-    }
+  }
+
+  // Process the accumulatedScrapedHtml to determine the final value for the prompt
+  let finalScrapedContentsForPrompt: string | undefined = undefined;
+  // .trim() is called on accumulatedScrapedHtml, which is guaranteed to be a string
+  if (accumulatedScrapedHtml.trim() !== "") {
+    finalScrapedContentsForPrompt = accumulatedScrapedHtml;
   }
   
   const promptInput: InternalGenerateBlogPostPromptInput = {
     ...input,
-    scrapedReferenceStructures: scrapedContents,
+    scrapedReferenceStructures: finalScrapedContentsForPrompt, // This is string | undefined
   };
 
   const flowResult = await generateBlogPostFlow(promptInput);
@@ -266,3 +268,6 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
+
+
+    
