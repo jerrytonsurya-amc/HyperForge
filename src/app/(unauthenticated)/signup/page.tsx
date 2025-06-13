@@ -42,28 +42,33 @@ export default function SignupPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(false);
-  const { user, loading: authLoading } = useAuth(); // AuthContext will handle redirection
+  const [isSubmitting, setIsSubmitting] = useState(false); // Renamed from isLoading to avoid confusion with authLoading
+  const { user, loading: authLoading } = useAuth();
 
   const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [clientMounted, setClientMounted] = useState(false); // New state to track client mount
 
   useEffect(() => {
-    const token = searchParams.get('inviteToken');
-    if (token) {
-      setInviteToken(token);
-    }
-  }, [searchParams]);
+    setClientMounted(true); // Set to true once component mounts on client
+  }, []);
 
-  // If user is already authenticated and lands here (e.g. with an invite token),
-  // AuthContext should redirect them to the dashboard where the token will be processed by AuthenticatedLayout.
-  // We still show the loader while AuthContext is figuring this out.
   useEffect(() => {
-    if (!authLoading && user && inviteToken) {
-      // User is logged in, AuthContext will handle redirect and token processing in AuthenticatedLayout
-      // No need to push here, as AuthContext already manages this.
-      // We keep the inviteToken state for the UI message if needed.
+    if (clientMounted) { // Ensure this runs only after client mount
+      const token = searchParams.get('inviteToken');
+      if (token) {
+        setInviteToken(token);
+      }
     }
-  }, [user, authLoading, inviteToken, router]);
+  }, [searchParams, clientMounted]);
+
+  // AuthContext should handle redirection if user is already logged in.
+  // This useEffect is more for context if needed for additional logic related to invite tokens.
+  useEffect(() => {
+    if (clientMounted && !authLoading && user && inviteToken) {
+      // User is logged in, AuthContext will handle redirect.
+      // Any inviteToken specific logic for an already logged-in user could go here if necessary.
+    }
+  }, [user, authLoading, inviteToken, clientMounted]);
 
 
   const form = useForm<SignupFormValues>({
@@ -76,7 +81,7 @@ export default function SignupPage() {
   });
 
   const onSubmit = async (values: SignupFormValues) => {
-    setIsLoading(true);
+    setIsSubmitting(true);
     try {
       const userCredential = await createUserWithEmailAndPassword(
         auth,
@@ -105,7 +110,6 @@ export default function SignupPage() {
       
       toast({ title: "Signup Successful", description: mainMessage + workspaceJoinedMessage });
       // AuthContext will handle redirect to dashboard automatically after signup
-      // router.push("/dashboard"); // No longer needed here
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -127,11 +131,13 @@ export default function SignupPage() {
         variant: "destructive",
       });
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  if (authLoading) {
+  // Defer rendering of the main form until the client has mounted and auth state is no longer loading.
+  // This helps ensure consistency between server render (which will show loader) and client initial render.
+  if (!clientMounted || authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -139,9 +145,8 @@ export default function SignupPage() {
     );
   }
   
-  // If user is resolved by AuthContext and they are logged in,
-  // AuthContext should have already redirected them.
-  // This form is primarily for unauthenticated users.
+  // If user is resolved by AuthContext and they are logged in, AuthContext should have already redirected them.
+  // This form should primarily be visible to unauthenticated users.
   return (
     <Card className="shadow-2xl">
       <CardHeader>
@@ -193,8 +198,8 @@ export default function SignupPage() {
                 </FormItem>
               )}
             />
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? (
+            <Button type="submit" className="w-full" disabled={isSubmitting}>
+              {isSubmitting ? (
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
                 <UserPlus className="mr-2 h-4 w-4" />
