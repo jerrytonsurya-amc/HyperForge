@@ -52,7 +52,7 @@ export default function MyBlogsPage() {
   useEffect(() => {
     if (!isMounted || authLoading) return; // Wait for mount and auth to resolve
 
-    if (userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+    if (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to access My Blogs.", variant: "destructive" });
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
     }
@@ -111,7 +111,7 @@ export default function MyBlogsPage() {
 
   // This early return handles both loading and unauthorized access attempts.
   // The useEffect for redirection will only run if this condition is not met initially.
-  if (!isMounted || authLoading || (isMounted && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+  if (!isMounted || authLoading || (isMounted && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
