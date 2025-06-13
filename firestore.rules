@@ -26,15 +26,16 @@ service cloud.firestore {
       return isAuthenticated() && (request.auth.token.appRole == 'compliance' || isAdmin()); // Admins can also be compliance
     }
 
-    // Function to check if the user owns the workspace (reads existing workspace doc)
+    // Function to check if the user owns the workspace
     function userOwnsWorkspace(workspaceId) {
-      return isAuthenticated() && get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
+      let workspaceDoc = get(/databases/$(database)/documents/workspaces/$(workspaceId));
+      return isAuthenticated() && workspaceDoc.data.ownerId == request.auth.uid;
     }
 
     // Function to check if user is part of the workspace (simplified, real checks might need more complex logic or claims)
     function isInWorkspaceContext(workspaceId) {
       // This is a placeholder. For true member checks in rules, you'd typically:
-      // 1. Have a workspaceMembers subcollection and check existence: exists(/databases/$(database)/documents/workspaces/$(workspaceId)/workspaceMembers/$(request.auth.uid + '_' + workspaceId)) // if member doc id is composite
+      // 1. Have a workspaceMembers subcollection and check existence: exists(/databases/$(database)/documents/workspaces/$(workspaceId)/workspaceMembers/$(request.auth.uid + '_' + workspaceId))
       // 2. Or use custom claims that list workspace memberships/roles.
       // For now, this relies on other rules to gate workspace-specific actions.
       return isAuthenticated() && request.auth.uid != null; // Basic auth check for context
@@ -47,15 +48,18 @@ service cloud.firestore {
 
     // Blogs Collection
     match /blogs/{blogId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated(); // Allow any authenticated user to read blog posts (adjust if needed)
 
       allow create: if isAuthenticated()
-                      && request.resource.data.userId == request.auth.uid
+                      && request.resource.data.userId == request.auth.uid // Ensures creator is setting their own userId
+                      // == Field Validations ==
                       && request.resource.data.title is string && request.resource.data.title.size() > 0
-                      && request.resource.data.contentHtml is string
-                      && request.resource.data.metaTitle is string
-                      && request.resource.data.metaDescription is string
+                      && request.resource.data.contentHtml is string // HTML content
+                      && request.resource.data.metaTitle is string   // Meta title
+                      && request.resource.data.metaDescription is string // Meta description
                       && request.resource.data.writerName is string && request.resource.data.writerName.size() > 0
+                      // == Initial Status Validations ==
+                      // These must match exactly what `saveBlogPost` in firestoreService.ts sets initially
                       && request.resource.data.workspaceId == null
                       && request.resource.data.reviewStatus == 'draft'
                       && request.resource.data.reviewerId == null
@@ -67,6 +71,9 @@ service cloud.firestore {
                       && request.resource.data.complianceCheckedAt == null
                       && request.resource.data.complianceNotes == null
                       && request.resource.data.complianceRejectionReason == null
+                      // == Timestamps & Structure ==
+                      // Client sends serverTimestamp(), so we don't compare to request.time on create for these.
+                      // We ensure all expected fields are present and no more, matching the `saveBlogPost` service function.
                       && request.resource.data.keys().hasOnly([
                           'userId', 'title', 'contentHtml', 'metaTitle', 'metaDescription', 'writerName',
                           'workspaceId', 'reviewStatus', 'reviewerId', 'reviewerName', 'reviewComments',
@@ -75,184 +82,191 @@ service cloud.firestore {
                       ]);
 
       allow update: if isAuthenticated() &&
+                      // Scenario 1: Author updates their own blog's content fields
                       (
                         isBlogAuthor(resource.data) &&
-                        request.resource.data.userId == resource.data.userId &&
+                        request.resource.data.userId == resource.data.userId && // userId cannot change
+                        // Allow content edits only if not fully compliant or if it's their personal blog (no workspaceId)
                         (resource.data.complianceStatus != 'compliant' || resource.data.workspaceId == null) &&
+                        // If in a workspace, allow content edits only if not approved or rejected by reviewer (it's still a draft from author's POV)
                         (resource.data.workspaceId == null || (resource.data.reviewStatus != 'approved' && resource.data.reviewStatus != 'rejected')) &&
-                        request.resource.data.keys().hasOnly(['title', 'contentHtml', 'metaTitle', 'metaDescription', 'updatedAt']) &&
                         request.resource.data.title is string && request.resource.data.title.size() > 0 &&
                         request.resource.data.contentHtml is string &&
                         request.resource.data.metaTitle is string &&
                         request.resource.data.metaDescription is string &&
-                        request.resource.data.updatedAt == request.time
+                        request.resource.data.updatedAt == request.time &&
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'contentHtml', 'metaTitle', 'metaDescription', 'updatedAt'])
                       ) ||
+                      // Scenario 2: Author assigns their blog to a workspace
                       (
                         isBlogAuthor(resource.data) &&
-                        resource.data.workspaceId == null && 
+                        resource.data.workspaceId == null && // Can only assign if not already in a workspace
                         request.resource.data.workspaceId is string && request.resource.data.workspaceId.size() > 0 &&
-                        request.resource.data.reviewStatus == 'draft' &&
-                        request.resource.data.keys().hasOnly(['workspaceId', 'reviewStatus', 'updatedAt', 'reviewerId', 'reviewerName']) &&
-                        request.resource.data.reviewerId == null && request.resource.data.reviewerName == null &&
+                        request.resource.data.reviewStatus == 'draft' && // Reset to draft when sending to workspace
+                        request.resource.data.reviewerId == null &&
+                        request.resource.data.reviewerName == null &&
                         request.resource.data.updatedAt == request.time &&
-                        request.resource.data.title == resource.data.title &&
-                        request.resource.data.contentHtml == resource.data.contentHtml
+                        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['workspaceId', 'reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt'])
                       ) ||
+                      // Scenario 3: Workspace Reviewer (Writer/Admin) updates review status
                       (
-                        isInWorkspaceContext(resource.data.workspaceId) &&
-                        (isWriter() || isAdmin()) && 
+                        isInWorkspaceContext(resource.data.workspaceId) && // User is part of the workspace
+                        (isWriter() || isAdmin()) && // Reviewer role (adjust as needed)
                         request.resource.data.reviewerId == request.auth.uid &&
                         request.resource.data.reviewerName is string && request.resource.data.reviewerName.size() > 0 &&
                         (request.resource.data.reviewStatus == 'approved' || request.resource.data.reviewStatus == 'rejected') &&
+                        request.resource.data.updatedAt == request.time &&
+                        // Ensure blog content itself is not changed by reviewer
+                        request.resource.data.title == resource.data.title &&
+                        request.resource.data.contentHtml == resource.data.contentHtml &&
                         (
                             (request.resource.data.reviewStatus == 'approved' &&
-                             request.resource.data.complianceStatus == 'pending' &&
+                             request.resource.data.complianceStatus == 'pending' && // This must be explicitly set in the update
                              request.resource.data.complianceCheckedBy == null &&
                              request.resource.data.complianceOfficerName == null &&
                              request.resource.data.complianceCheckedAt == null &&
                              request.resource.data.complianceNotes == null &&
                              request.resource.data.complianceRejectionReason == null &&
-                             request.resource.data.keys().hasOnly(['reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt', 'complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason'])
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt', 'complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason'])
                             ) ||
                             (request.resource.data.reviewStatus == 'rejected' &&
-                             request.resource.data.keys().hasOnly(['reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt'])
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt'])
                             )
-                        ) &&
-                        request.resource.data.updatedAt == request.time &&
-                        request.resource.data.title == resource.data.title &&
-                        request.resource.data.contentHtml == resource.data.contentHtml
+                        )
                       ) ||
+                      // Scenario 4: Compliance Officer (Compliance/Admin) updates compliance status
                       (
-                        isInWorkspaceContext(resource.data.workspaceId) && 
-                        (isComplianceOfficer() || isAdmin()) && 
-                        resource.data.reviewStatus == 'approved' && 
+                        isInWorkspaceContext(resource.data.workspaceId) && // User is part of the workspace context
+                        (isComplianceOfficer() || isAdmin()) && // Compliance role
+                        resource.data.reviewStatus == 'approved' && // Can only compliance check blogs that are workspace-approved
                         request.resource.data.complianceCheckedBy == request.auth.uid &&
                         request.resource.data.complianceOfficerName is string && request.resource.data.complianceOfficerName.size() > 0 &&
-                        request.resource.data.complianceNotes is string && 
+                        request.resource.data.complianceNotes is string && // Notes can be empty string
                         (
                             request.resource.data.complianceStatus == 'compliant' ||
                             request.resource.data.complianceStatus == 'nonCompliant' ||
-                            request.resource.data.complianceStatus == 'needsManualReview'
+                            request.resource.data.complianceStatus == 'needsManualReview' // AI might set this
                         ) &&
+                        request.resource.data.complianceCheckedAt == request.time && // This is the timestamp for the compliance action
+                        request.resource.data.updatedAt == request.time && // General document update timestamp
+                        // Ensure blog content itself is not changed by compliance officer
+                        request.resource.data.title == resource.data.title &&
+                        request.resource.data.contentHtml == resource.data.contentHtml &&
                         (
                             (request.resource.data.complianceStatus == 'nonCompliant' &&
-                             request.resource.data.reviewStatus == 'draft' && 
-                             request.resource.data.reviewerId == null && request.resource.data.reviewerName == null &&
+                             request.resource.data.reviewStatus == 'draft' && // Client must send this change to reset review status
+                             request.resource.data.reviewerId == null && request.resource.data.reviewerName == null && // Reset reviewer fields
                              request.resource.data.complianceRejectionReason is string && request.resource.data.complianceRejectionReason.size() > 0 &&
-                             request.resource.data.keys().hasOnly(['complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason', 'reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt'])
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason', 'reviewStatus', 'reviewerId', 'reviewerName', 'updatedAt'])
                             ) ||
                             (request.resource.data.complianceStatus != 'nonCompliant' &&
-                             request.resource.data.complianceRejectionReason == null &&
-                             request.resource.data.keys().hasOnly(['complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason', 'updatedAt'])
+                             request.resource.data.complianceRejectionReason == null && // No rejection reason if not nonCompliant
+                             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complianceStatus', 'complianceCheckedBy', 'complianceOfficerName', 'complianceCheckedAt', 'complianceNotes', 'complianceRejectionReason', 'updatedAt'])
                             )
-                        ) &&
-                        request.resource.data.complianceCheckedAt == request.time &&
-                        request.resource.data.updatedAt == request.time &&
-                        request.resource.data.title == resource.data.title &&
-                        request.resource.data.contentHtml == resource.data.contentHtml
+                        )
                       );
 
-      allow delete: if isAuthenticated() && isBlogAuthor(resource.data);
+      allow delete: if isAuthenticated() && isBlogAuthor(resource.data); // Only original author can delete
     }
 
     // Workspaces Collection
     match /workspaces/{workspaceId} {
-      allow read: if isAuthenticated() && (userOwnsWorkspace(workspaceId) || isAdmin() || exists(/databases/$(database)/documents/workspaceMembers/$(request.auth.uid + '_' + workspaceId)));
+      allow read: if isAuthenticated() && (userOwnsWorkspace(workspaceId) || isAdmin() || exists(/databases/$(database)/documents/workspaceMembers/$(request.auth.uid + '_' + workspaceId))); // Owner, admin, or member
       
       allow create: if isAuthenticated()
                       && request.resource.data.ownerId == request.auth.uid
                       && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50
                       && request.resource.data.keys().hasOnly(['name', 'ownerId', 'createdAt', 'updatedAt']);
+                      // Timestamps are set by serverTimestamp() in client code
 
-      allow update: if isAuthenticated() && userOwnsWorkspace(workspaceId)
+      allow update: if isAuthenticated() && userOwnsWorkspace(workspaceId) // Only owner can update (e.g., name)
                       && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 50
-                      && request.resource.data.ownerId == resource.data.ownerId 
-                      && request.resource.data.keys().hasOnly(['name', 'updatedAt']);
+                      && request.resource.data.ownerId == resource.data.ownerId // OwnerId cannot change
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'updatedAt']);
 
-      allow delete: if isAuthenticated() && userOwnsWorkspace(workspaceId);
+      allow delete: if isAuthenticated() && userOwnsWorkspace(workspaceId); // Only owner can delete
     }
 
     // WorkspaceMembers Collection
     match /workspaceMembers/{memberDocId} {
-      allow read: if isAuthenticated();
+      allow read: if isAuthenticated(); // Any authenticated user can see who is in a workspace (for UI)
 
       allow create: if isAuthenticated() &&
-                      // Common data validation for any member creation
-                      request.resource.data.workspaceId is string &&
-                      request.resource.data.userId is string &&
-                      request.resource.data.email is string &&
-                      request.resource.data.role is string && (request.resource.data.role in ['owner', 'editor', 'reviewer', 'member']) &&
-                      request.resource.data.status is string && (request.resource.data.status in ['pending', 'active']) &&
-                      request.resource.data.keys().hasOnly(['workspaceId', 'userId', 'email', 'role', 'status', 'joinedAt']) &&
                       (
-                        // Scenario 1: Workspace owner is auto-added when creating workspace (part of a batch)
-                        // In this scenario, we can't use userOwnsWorkspace() because the workspace doc might not exist yet.
-                        // The createWorkspace client function ensures ownerId in the workspace doc matches this userId.
-                        // The rule for /workspaces/{workspaceId} create ensures its ownerId is request.auth.uid.
+                        // Scenario 1: Workspace owner is auto-added when creating workspace
                         (
-                           request.resource.data.userId == request.auth.uid && // The user creating the member is themselves
-                           request.resource.data.role == 'owner' &&         // They are being added as 'owner'
-                           request.resource.data.status == 'active'           // They are immediately 'active'
+                           request.resource.data.userId == request.auth.uid &&
+                           // Crucially, for a batch write, userOwnsWorkspace might not work if workspace doesn't exist yet.
+                           // We trust that the createWorkspace function on client/server correctly sets ownerId in workspace.
+                           // This rule primarily validates the member document structure during initial creation by owner.
+                           request.resource.data.role == 'owner' &&
+                           request.resource.data.status == 'active' &&
+                           getAfter(/databases/$(database)/documents/workspaces/$(request.resource.data.workspaceId)).data.ownerId == request.auth.uid
                         ) ||
                         // Scenario 2: User is being added via an invite (assume token was validated server-side before this write)
                         (
                            request.resource.data.userId == request.auth.uid && // User is adding themselves after invite
                            request.resource.data.status == 'active' &&
                            (request.resource.data.role == 'member' || request.resource.data.role == 'editor' || request.resource.data.role == 'reviewer')
-                           // `workspaceId` comes from the invite token processing, assumed valid
+                           // Ensure invite token processing logic is robust and server-side if possible
                         )
-                      );
+                      ) &&
+                      request.resource.data.workspaceId is string &&
+                      request.resource.data.userId is string &&
+                      request.resource.data.email is string &&
+                      request.resource.data.role is string && (request.resource.data.role in ['owner', 'editor', 'reviewer', 'member']) &&
+                      request.resource.data.status is string && (request.resource.data.status in ['pending', 'active']) &&
+                      request.resource.data.keys().hasOnly(['workspaceId', 'userId', 'email', 'role', 'status', 'joinedAt']);
+                      // joinedAt is serverTimestamp
 
-      allow update: if isAuthenticated() && userOwnsWorkspace(request.resource.data.workspaceId) 
-                      && request.resource.data.workspaceId == resource.data.workspaceId 
-                      && request.resource.data.userId == resource.data.userId         
-                      && request.resource.data.email == resource.data.email             
+      // Generally, member updates (like role changes) should be restricted to owners or admins.
+      allow update: if isAuthenticated() && userOwnsWorkspace(request.resource.data.workspaceId) // Only owner of the workspace can change member roles/status
+                      && request.resource.data.workspaceId == resource.data.workspaceId // workspaceId cannot change
+                      && request.resource.data.userId == resource.data.userId         // userId cannot change
+                      && request.resource.data.email == resource.data.email             // email cannot change
                       && request.resource.data.role is string && (request.resource.data.role in ['owner', 'editor', 'reviewer', 'member'])
                       && request.resource.data.status is string && (request.resource.data.status in ['pending', 'active'])
-                      && request.resource.data.keys().hasOnly(['role', 'status']);
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'status']); // Owner can only change role and status
 
 
+      // Owner can remove other members. Members cannot remove themselves via this rule directly (handled by client logic if needed).
       allow delete: if isAuthenticated() && userOwnsWorkspace(resource.data.workspaceId) && resource.data.userId != request.auth.uid;
     }
 
     // WorkspaceInvitations Collection
     match /workspaceInvitations/{inviteId} {
-      allow read: if isAuthenticated() && (request.auth.uid == resource.data.createdBy || isAdmin());
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.createdBy || isAdmin()); // Creator or admin can read
 
       allow create: if isAuthenticated()
-                      && userOwnsWorkspace(request.resource.data.workspaceId) 
+                      && userOwnsWorkspace(request.resource.data.workspaceId) // Only workspace owner can create invites
                       && request.resource.data.createdBy == request.auth.uid
                       && request.resource.data.workspaceId is string
                       && request.resource.data.token is string && request.resource.data.token.size() > 0
                       && request.resource.data.status == 'pending'
                       && request.resource.data.keys().hasOnly(['workspaceId', 'token', 'createdBy', 'createdAt', 'status']);
+                      // createdAt is serverTimestamp
 
+      // User accepting an invite, or owner/admin expiring it
       allow update: if isAuthenticated() &&
                       (
+                        // Scenario 1: User accepts the invite
                         (
                           request.resource.data.status == 'accepted' &&
                           request.resource.data.acceptedByUserId == request.auth.uid &&
-                          resource.data.status == 'pending' && 
-                          request.resource.data.keys().hasOnly(['status', 'acceptedByUserId', 'acceptedAt']) &&
+                          resource.data.status == 'pending' && // Can only accept pending invites
                           request.resource.data.acceptedAt == request.time &&
-                          request.resource.data.workspaceId == resource.data.workspaceId &&
-                          request.resource.data.token == resource.data.token &&
-                          request.resource.data.createdBy == resource.data.createdBy
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedByUserId', 'acceptedAt'])
                         ) ||
+                        // Scenario 2: Owner/Admin expires the invite
                         (
                           (userOwnsWorkspace(resource.data.workspaceId) || isAdmin()) &&
                           request.resource.data.status == 'expired' &&
-                          resource.data.status == 'pending' && 
-                          request.resource.data.keys().hasOnly(['status']) &&
-                          request.resource.data.workspaceId == resource.data.workspaceId &&
-                          request.resource.data.token == resource.data.token &&
-                          request.resource.data.createdBy == resource.data.createdBy &&
-                          request.resource.data.acceptedByUserId == resource.data.acceptedByUserId &&
-                          request.resource.data.acceptedAt == resource.data.acceptedAt
+                          resource.data.status == 'pending' && // Can only expire pending invites
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
                         )
                       );
 
-      allow delete: if isAuthenticated() && (userOwnsWorkspace(resource.data.workspaceId) || isAdmin());
+      allow delete: if isAuthenticated() && (userOwnsWorkspace(resource.data.workspaceId) || isAdmin()); // Owner or Admin can delete invites
     }
 
     // Default deny all other paths
