@@ -11,7 +11,7 @@
  */
 
 import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import {z}from 'genkit';
 
 const EstimateRankingPotentialInputSchema = z.object({
   blogHtml: z.string().describe('The HTML content of the blog post.'),
@@ -69,13 +69,13 @@ const estimateRankingPotentialFlow = ai.defineFlow(
       const response = await estimateRankingPotentialPromptObj(input); // Use the renamed prompt object
       if (!response || !response.output) {
         console.error('estimateRankingPotentialFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for ranking potential estimation.');
+        throw new Error('[estimateRankingPotentialFlow] AI model did not return the expected output for ranking potential estimation.');
       }
       return response.output;
     } catch (error: any) {
       console.error('Error in estimateRankingPotentialFlow:', error);
       const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`Failed to estimate ranking potential. Detail: ${detail}`);
+      throw new Error(`[estimateRankingPotentialFlow] Failed to estimate ranking potential. Detail: ${detail}`);
     }
   }
 );

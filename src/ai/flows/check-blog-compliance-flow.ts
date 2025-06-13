@@ -10,7 +10,7 @@
  */
 
 import {ai}from '@/ai/genkit';
-import {z} from 'genkit';
+import {z}from 'genkit';
 
 const CheckBlogComplianceInputSchema = z.object({
   blogHtmlContent: z.string().describe('The HTML content of the blog post to check.'),
@@ -88,7 +88,7 @@ const checkBlogComplianceFlow = ai.defineFlow(
       const response = await complianceCheckPrompt(input);
       if (!response || !response.output) {
         console.error('checkBlogComplianceFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for blog compliance check.');
+        throw new Error('[checkBlogComplianceFlow] AI model did not return the expected output for blog compliance check.');
       }
       // Ensure flaggedSections is always an array, even if the model doesn't return it when it should be empty
       return {
@@ -98,7 +98,7 @@ const checkBlogComplianceFlow = ai.defineFlow(
     } catch (error: any) {
       console.error('Error in checkBlogComplianceFlow:', error);
       const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`Failed to check blog compliance. Detail: ${detail}`);
+      throw new Error(`[checkBlogComplianceFlow] Failed to check blog compliance. Detail: ${detail}`);
     }
   }
 );

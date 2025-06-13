@@ -236,14 +236,13 @@ const generateBlogPostFlow = ai.defineFlow(
       const response = await generateBlogPostPrompt(promptInput);
       if (!response || !response.output) {
         console.error('generateBlogPostFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for blog post generation.');
+        throw new Error('[generateBlogPostFlow] AI model did not return the expected output for blog post generation.');
       }
       return response.output;
     } catch (error: any) {
       console.error('Error in generateBlogPostFlow:', error);
-      // Construct a more informative error message if possible
       const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`Failed to generate blog post. Detail: ${detail}`);
+      throw new Error(`[generateBlogPostFlow] Failed to generate blog post. Detail: ${detail}`);
     }
   }
 );

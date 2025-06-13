@@ -256,7 +256,7 @@ const regenerateBlogPostFlow = ai.defineFlow(
             if (url === input.referenceUrl3) fetchedHtmlContents.referenceBlogHtml3 = result.htmlContent.substring(0, 20000);
           }
         } catch (e: any) {
-          console.error(`Fetch tool execution failed for ${url}:`, e);
+          console.error(`[regenerateBlogPostFlow] Fetch tool execution failed for ${url}:`, e);
           referenceFetchResults.push({ url, error: `Tool execution failed: ${e.message}` });
         }
       }
@@ -271,8 +271,8 @@ const regenerateBlogPostFlow = ai.defineFlow(
           !initialDraftResponse.output.blogPost || 
           !initialDraftResponse.output.metaTitle || 
           !initialDraftResponse.output.metaDescription) {
-        console.error('regenerateBlogPostFlow: Initial draft generation failed or returned invalid structure.');
-        throw new Error('AI model failed to generate the initial blog post draft with meta tags.');
+        console.error('[regenerateBlogPostFlow] Initial draft generation failed or returned invalid structure.');
+        throw new Error('[regenerateBlogPostFlow] AI model failed to generate the initial blog post draft with meta tags.');
       }
       const initialOutput = initialDraftResponse.output;
 
@@ -287,15 +287,15 @@ const regenerateBlogPostFlow = ai.defineFlow(
           !revisedResponse.output.blogPost || 
           !revisedResponse.output.metaTitle || 
           !revisedResponse.output.metaDescription) {
-        console.error('regenerateBlogPostFlow: Revision step failed or returned invalid structure.');
-        throw new Error('AI model failed to revise the blog post with meta tags.');
+        console.error('[regenerateBlogPostFlow] Revision step failed or returned invalid structure.');
+        throw new Error('[regenerateBlogPostFlow] AI model failed to revise the blog post with meta tags.');
       }
 
       return { ...revisedResponse.output, referenceFetchResults };
     } catch (error: any) {
       console.error('Error in regenerateBlogPostFlow:', error);
       const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`Failed to regenerate blog post. Detail: ${detail}`);
+      throw new Error(`[regenerateBlogPostFlow] Failed to regenerate blog post. Detail: ${detail}`);
     }
   }
 );
