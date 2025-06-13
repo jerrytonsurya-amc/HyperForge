@@ -24,7 +24,6 @@ const FlaggedComplianceSectionSchema = z.object({
   issueDescription: z.string().describe('A clear description of the compliance issue found in this section.'),
   suggestionForCorrection: z.string().optional().describe('A specific suggestion on how to correct the issue to meet compliance.'),
   ruleViolated: z.string().optional().describe('The specific rule or guideline from the compliance document that was violated, if identifiable. Should be as precise as possible, including accurate section/rule numbers if present in the compliance document.'),
-  // Added for potential AI verification of cited rule
   citationVerificationNotes: z.string().optional().describe('AI notes on verifying the cited rule against the provided compliance document. E.g., "Rule 3.2.a correctly cited and applicable." or "Could not find rule #7 in the document."')
 });
 export type FlaggedComplianceSection = z.infer<typeof FlaggedComplianceSectionSchema>;
@@ -88,18 +87,35 @@ const checkBlogComplianceFlow = ai.defineFlow(
       const response = await complianceCheckPrompt(input);
       if (!response || !response.output) {
         console.error('checkBlogComplianceFlow: LLM did not return a valid output structure.');
-        throw new Error('[checkBlogComplianceFlow] AI model did not return the expected output for blog compliance check.');
+        throw new Error('AI model did not return the expected output for blog compliance check.');
       }
-      // Ensure flaggedSections is always an array, even if the model doesn't return it when it should be empty
       return {
           ...response.output,
           flaggedSections: response.output.flaggedSections || [],
       };
     } catch (error: any) {
       console.error('Error in checkBlogComplianceFlow:', error);
-      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`[checkBlogComplianceFlow] Failed to check blog compliance. Detail: ${detail}`);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+        if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+         if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
+             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      } else {
+        try {
+          detailMessage = JSON.stringify(error);
+        } catch (e) {
+          detailMessage = 'Failed to stringify error object during error handling.';
+        }
+      }
+      throw new Error(`[checkBlogComplianceFlow] Failed to check blog compliance. Detail: ${detailMessage}`);
     }
   }
 );
-

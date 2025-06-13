@@ -52,7 +52,6 @@ const GenerateBlogPostOutputSchema = z.object({
   metaTitle: z.string().describe('SEO-friendly meta title (50-60 chars).'),
   metaDescription: z.string().describe('Compelling meta description (150-160 chars).'),
   blogPostContent: z.string().describe('Blog post content in HTML format.'),
-  // Added to match the output from regenerateBlogPost flow, to ensure consistency if this is used by similar UI
   referenceFetchResults: z.array(z.object({ 
     url: z.string().url(), 
     htmlContent: z.string().optional(), 
@@ -236,14 +235,32 @@ const generateBlogPostFlow = ai.defineFlow(
       const response = await generateBlogPostPrompt(promptInput);
       if (!response || !response.output) {
         console.error('generateBlogPostFlow: LLM did not return a valid output structure.');
-        throw new Error('[generateBlogPostFlow] AI model did not return the expected output for blog post generation.');
+        throw new Error('AI model did not return the expected output for blog post generation.');
       }
       return response.output;
     } catch (error: any) {
       console.error('Error in generateBlogPostFlow:', error);
-      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`[generateBlogPostFlow] Failed to generate blog post. Detail: ${detail}`);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+        if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
+             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      } else {
+        try {
+          detailMessage = JSON.stringify(error);
+        } catch (e) {
+          detailMessage = 'Failed to stringify error object during error handling.';
+        }
+      }
+      throw new Error(`[generateBlogPostFlow] Failed to generate blog post. Detail: ${detailMessage}`);
     }
   }
 );
-

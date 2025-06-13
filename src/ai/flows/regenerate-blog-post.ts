@@ -272,7 +272,7 @@ const regenerateBlogPostFlow = ai.defineFlow(
           !initialDraftResponse.output.metaTitle || 
           !initialDraftResponse.output.metaDescription) {
         console.error('[regenerateBlogPostFlow] Initial draft generation failed or returned invalid structure.');
-        throw new Error('[regenerateBlogPostFlow] AI model failed to generate the initial blog post draft with meta tags.');
+        throw new Error('AI model failed to generate the initial blog post draft with meta tags.');
       }
       const initialOutput = initialDraftResponse.output;
 
@@ -288,15 +288,33 @@ const regenerateBlogPostFlow = ai.defineFlow(
           !revisedResponse.output.metaTitle || 
           !revisedResponse.output.metaDescription) {
         console.error('[regenerateBlogPostFlow] Revision step failed or returned invalid structure.');
-        throw new Error('[regenerateBlogPostFlow] AI model failed to revise the blog post with meta tags.');
+        throw new Error('AI model failed to revise the blog post with meta tags.');
       }
 
       return { ...revisedResponse.output, referenceFetchResults };
     } catch (error: any) {
       console.error('Error in regenerateBlogPostFlow:', error);
-      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`[regenerateBlogPostFlow] Failed to regenerate blog post. Detail: ${detail}`);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+        if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
+             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      } else {
+        try {
+          detailMessage = JSON.stringify(error);
+        } catch (e) {
+          detailMessage = 'Failed to stringify error object during error handling.';
+        }
+      }
+      throw new Error(`[regenerateBlogPostFlow] Failed to regenerate blog post. Detail: ${detailMessage}`);
     }
   }
 );
-

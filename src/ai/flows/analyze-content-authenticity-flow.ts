@@ -71,18 +71,37 @@ const analyzeContentAuthenticityFlow = ai.defineFlow(
       const response = await analyzeContentAuthenticityPrompt(input);
       if (!response || !response.output) {
         console.error('analyzeContentAuthenticityFlow: LLM did not return a valid output structure.');
-        throw new Error('[analyzeContentAuthenticityFlow] AI model did not return the expected output for content authenticity analysis.');
+        throw new Error('AI model did not return the expected output for content authenticity analysis.');
       }
-      // Ensure flaggedSegments is always an array, even if the model doesn't return it
       return {
           ...response.output,
           flaggedSegments: response.output.flaggedSegments || [],
       };
     } catch (error: any) {
       console.error('Error in analyzeContentAuthenticityFlow:', error);
-      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`[analyzeContentAuthenticityFlow] Failed to analyze content authenticity. Detail: ${detail}`);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+        if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        // Genkit errors often have a 'details' property or structured 'cause'
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
+             // If cause is an object with a message, it might be more informative
+             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      } else {
+        try {
+          detailMessage = JSON.stringify(error);
+        } catch (e) {
+          detailMessage = 'Failed to stringify error object during error handling.';
+        }
+      }
+      throw new Error(`[analyzeContentAuthenticityFlow] Failed to analyze content authenticity. Detail: ${detailMessage}`);
     }
   }
 );
-

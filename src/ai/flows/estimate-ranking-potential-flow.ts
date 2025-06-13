@@ -42,7 +42,7 @@ export async function estimateRankingPotential(
   return estimateRankingPotentialFlow(input);
 }
 
-const estimateRankingPotentialPromptObj = ai.definePrompt({ // Renamed to avoid conflict if `prompt` is a common variable name
+const estimateRankingPotentialPromptObj = ai.definePrompt({
   name: 'estimateRankingPotentialPrompt',
   input: {schema: EstimateRankingPotentialInputSchema},
   output: {schema: EstimateRankingPotentialOutputSchema},
@@ -66,17 +66,35 @@ const estimateRankingPotentialFlow = ai.defineFlow(
   },
   async input => {
     try {
-      const response = await estimateRankingPotentialPromptObj(input); // Use the renamed prompt object
+      const response = await estimateRankingPotentialPromptObj(input);
       if (!response || !response.output) {
         console.error('estimateRankingPotentialFlow: LLM did not return a valid output structure.');
-        throw new Error('[estimateRankingPotentialFlow] AI model did not return the expected output for ranking potential estimation.');
+        throw new Error('AI model did not return the expected output for ranking potential estimation.');
       }
       return response.output;
     } catch (error: any) {
       console.error('Error in estimateRankingPotentialFlow:', error);
-      const detail = error.cause && typeof error.cause === 'string' ? error.cause : (error.details || error.message);
-      throw new Error(`[estimateRankingPotentialFlow] Failed to estimate ranking potential. Detail: ${detail}`);
+      let detailMessage = 'No specific detail available.';
+      if (error instanceof Error) {
+        detailMessage = error.message;
+        if ((error as any).cause) {
+          detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        }
+        if ((error as any).details) {
+             detailMessage += ` | Details: ${String((error as any).details)}`;
+        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
+             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
+        }
+      } else if (typeof error === 'string') {
+        detailMessage = error;
+      } else {
+        try {
+          detailMessage = JSON.stringify(error);
+        } catch (e) {
+          detailMessage = 'Failed to stringify error object during error handling.';
+        }
+      }
+      throw new Error(`[estimateRankingPotentialFlow] Failed to estimate ranking potential. Detail: ${detailMessage}`);
     }
   }
 );
-
