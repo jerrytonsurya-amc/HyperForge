@@ -107,7 +107,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    if (!loading && pathname && isMounted) { // Check isMounted here
+    if (!loading && pathname && isMounted) { // Client-side navigation effects should wait for mount
       const isPublicPath = PUBLIC_PATHS.includes(pathname);
       const isRootPath = pathname === "/";
 
@@ -121,10 +121,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         }
       }
     }
-  }, [user, loading, pathname, router, isMounted]); // Add isMounted to dependency array
+  }, [user, loading, pathname, router, isMounted]);
 
 
-  if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/" && isMounted) {
+  // Conditional rendering for the global loader:
+  // This should NOT depend on `isMounted` to ensure server and client render consistently
+  // when auth is initially loading for a protected route.
+  if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
