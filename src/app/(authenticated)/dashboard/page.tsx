@@ -125,7 +125,7 @@ export default function BlogPostEditor() {
   const brandFileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to access the AI Blog Writer.", variant: "destructive" });
       router.replace('/dashboard/compliance'); // Or a generic access denied page if available
     }
@@ -1149,3 +1149,5 @@ export default function BlogPostEditor() {
     </div>
   );
 }
+
+    
