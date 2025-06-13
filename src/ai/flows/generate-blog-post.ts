@@ -8,7 +8,7 @@
  * - GenerateBlogPostOutput - The return type for the generateBlogPost function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai}from '@/ai/genkit';
 import {z}from 'genkit';
 import { fetchUrlContentTool, type FetchUrlContentOutput } from '@/ai/tools/fetch-url-content-tool';
 
@@ -118,7 +118,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
   // No explicit model here, will use default from genkit.ts
   config: { 
-    temperature: 0.7, // Adjusted for more focused output with gemini-pro
+    temperature: 0.7,
   },
   prompt: `You are an expert blog writer. Your task is to generate a blog post based on the provided inputs.
 
@@ -179,7 +179,7 @@ const generateBlogPostFlow = ai.defineFlow(
   },
   async (promptInput: InternalGenerateBlogPostPromptInput) => {
     try {
-      const response = await generateBlogPostPrompt(promptInput);
+      const response = await generateBlogPostPrompt(promptInput); // This call uses the prompt object, which inherits the model
       if (!response || !response.output) {
         console.error('generateBlogPostFlow: LLM did not return a valid output structure for blog post.');
         throw new Error('AI model did not return the expected output for blog post generation.');
