@@ -211,7 +211,7 @@ export default function BlogPostEditor() {
               
               const span = document.createElement('span');
               span.className = 'ai-highlight';
-              span.title = suggestion;
+              span.title = suggestion ?? '';
               span.textContent = matchedText;
               parent.insertBefore(span, targetNode);
 
