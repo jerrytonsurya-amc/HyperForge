@@ -139,7 +139,7 @@ function SignupPageContent() {
       <CardHeader>
         <CardTitle className="text-2xl font-headline">Create Account</CardTitle>
         <CardDescription>
-          Enter your details to sign up for VisionX AI.
+          Enter your details to sign up for Textify AI.
           {inviteToken && <span className="block mt-1 text-sm text-primary">You're signing up with an invite token!</span>}
         </CardDescription>
       </CardHeader>
