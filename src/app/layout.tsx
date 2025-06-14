@@ -5,7 +5,7 @@ import { Providers } from '@/components/providers';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'VisionX AI',
+  title: 'Textify AI',
   description: 'AI-powered toolkit for marketing professionals',
 };
 

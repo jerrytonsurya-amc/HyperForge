@@ -72,7 +72,7 @@ export function Sidebar() {
         <div className="flex h-16 items-center border-b border-sidebar-border px-6">
           <Link href="/dashboard" className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground">
             <Bot className="h-7 w-7 text-sidebar-primary" />
-            <span className="text-lg">VisionX AI</span>
+            <span className="text-lg">Textify AI</span>
           </Link>
         </div>
         <ScrollArea className="flex-1">
@@ -123,7 +123,7 @@ export function Sidebar() {
         <AlertDialogHeader>
           <AlertDialogTitle>Confirm Logout</AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to log out of VisionX AI?
+            Are you sure you want to log out of Textify AI?
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

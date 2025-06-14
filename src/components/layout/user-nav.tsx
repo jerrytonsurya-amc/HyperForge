@@ -109,7 +109,7 @@ export function UserNav() {
         <AlertDialogHeader>
           <AlertDialogTitle>Confirm Logout</AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to log out of VisionX AI?
+            Are you sure you want to log out of Textify AI?
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
