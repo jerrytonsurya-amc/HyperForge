@@ -1,7 +1,7 @@
 
-import { initializeApp, getApps, getApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeApp, getApps, getApp, type FirebaseApp } from 'firebase/app';
+import { getAuth, type Auth } from 'firebase/auth';
+import { getFirestore, type Firestore } from 'firebase/firestore';
 
 const firebaseConfigValues = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -26,7 +26,7 @@ if (!firebaseConfigValues.apiKey) {
 }
 
 // Initialize Firebase
-let app;
+let app: FirebaseApp;
 try {
   if (!getApps().length) {
     app = initializeApp(firebaseConfigValues);
@@ -39,8 +39,8 @@ try {
   throw new Error(`Firebase initialization failed. Original error: ${e instanceof Error ? e.message : String(e)}. Check the logged config above.`);
 }
 
-let auth;
-let db;
+let auth: Auth;
+let db: Firestore;
 
 try {
   auth = getAuth(app);
