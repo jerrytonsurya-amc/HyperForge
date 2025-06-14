@@ -1,6 +1,6 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue } from 'firebase/firestore';
 
 export interface BlogData {
   userId: string;
@@ -118,11 +118,11 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', 
+      reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
       // complianceStatus remains 'pending' or its current state until explicitly changed by compliance team
-      updatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp() as Timestamp,
     });
   } catch (error) {
     console.error(`Error assigning blog ${blogId} to workspace ${workspaceId}: `, error);
@@ -186,7 +186,7 @@ export const getBlogsForCompliancePipeline = async (workspaceId: string): Promis
     const q1 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('reviewStatus', '==', 'approved'));
     const q2 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'compliant'));
     const q3 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'nonCompliant'));
-    
+
     const [snapshot1, snapshot2, snapshot3] = await Promise.all([
       getDocs(q1),
       getDocs(q2),
@@ -204,7 +204,7 @@ export const getBlogsForCompliancePipeline = async (workspaceId: string): Promis
     processSnapshot(snapshot1);
     processSnapshot(snapshot2);
     processSnapshot(snapshot3);
-    
+
     const blogs = Array.from(blogMap.values());
 
     return blogs.sort((a, b) => {
@@ -253,7 +253,7 @@ export const updateBlogPostContent = async (
       contentHtml,
       metaTitle,
       metaDescription,
-      updatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp() as Timestamp,
     });
   } catch (error) {
     console.error('Error updating blog post content: ', error);
@@ -267,7 +267,7 @@ export const updateBlogReviewStatus = async (
   newStatus: BlogDocument['reviewStatus'],
   reviewerId: string,
   reviewerName: string,
-  workspaceId: string 
+  workspaceId: string
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -275,7 +275,7 @@ export const updateBlogReviewStatus = async (
       reviewStatus: newStatus,
       reviewerId: reviewerId,
       reviewerName: reviewerName,
-      updatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp() as Timestamp,
     };
 
     if (newStatus === 'approved') {
@@ -367,7 +367,7 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     const workspacesCollection = collection(db, 'workspaces');
     const workspaceQuery = query(workspacesCollection, where(documentId(), 'in', limitedWorkspaceIds));
     const workspaceDocSnapshots = await getDocs(workspaceQuery);
-    
+
     const workspaces: Workspace[] = workspaceDocSnapshots.docs
       .map(snapshot => ({ id: snapshot.id, ...snapshot.data() } as Workspace));
 
@@ -561,18 +561,18 @@ export const updateBlogComplianceStatus = async (
       complianceStatus: newStatus,
       complianceCheckedBy: complianceOfficerId,
       complianceOfficerName: complianceOfficerName,
-      complianceCheckedAt: serverTimestamp(),
+      complianceCheckedAt: serverTimestamp() as Timestamp,
       complianceNotes: notes || null,
-      updatedAt: serverTimestamp(),
+      updatedAt: serverTimestamp() as Timestamp,
     };
 
     if (newStatus === 'nonCompliant') {
       updateData.complianceRejectionReason = rejectionReason || 'No specific reason provided.';
-      updateData.reviewStatus = 'draft'; 
-      updateData.reviewerId = null; 
+      updateData.reviewStatus = 'draft';
+      updateData.reviewerId = null;
       updateData.reviewerName = null;
     } else if (newStatus === 'compliant') {
-      updateData.complianceRejectionReason = null; 
+      updateData.complianceRejectionReason = null;
     }
 
     await updateDoc(blogRef, updateData);
@@ -581,3 +581,4 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
+
