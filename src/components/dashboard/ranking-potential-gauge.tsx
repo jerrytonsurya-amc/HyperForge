@@ -6,10 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { ListChecks, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { cn } from "@/lib/utils"; // Import cn from lib/utils
+import { cn } from "@/lib/utils";
 
-interface RankingPotentialGaugeProps extends Partial<EstimateRankingPotentialOutput> {
+interface RankingPotentialGaugeProps extends Partial<Omit<EstimateRankingPotentialOutput, 'score'>> {
   score: number | null; // Allow null for loading/error states
+  // justification, positivePoints, areasForImprovement will be string | undefined, string[] | undefined, string[] | undefined respectively
 }
 
 export function RankingPotentialGauge({
@@ -76,5 +77,3 @@ export function RankingPotentialGauge({
     </Card>
   );
 }
-
-// Removed local cn function, as it should be imported from @/lib/utils
