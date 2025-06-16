@@ -135,11 +135,15 @@ export default function LoginPage() {
         </Form>
       </CardContent>
       <CardFooter className="flex justify-center">
+        {/* The link to signup page has been removed here. 
+            Users can still navigate to /signup directly if they know the URL or use an invite link.
+        */}
         <p className="text-sm text-muted-foreground">
-          Don't have an account?{" "}
+          {/* Don't have an account?{" "}
           <Button variant="link" asChild className="p-0 h-auto">
             <Link href="/signup">Sign up</Link>
-          </Button>
+          </Button> */}
+          New users can sign up via invitation links.
         </p>
       </CardFooter>
     </Card>
