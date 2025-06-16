@@ -204,7 +204,7 @@ export default function WorkspaceDetailPage() {
       return generateWorkspaceInvitationToken(workspaceId, user.uid);
     },
     onSuccess: (token) => {
-      const fullInviteLink = `${window.location.origin}/signup?inviteToken=${token}`;
+      const fullInviteLink = `https://textify.visionx.one/signup?inviteToken=${token}`;
       setInviteLink(fullInviteLink);
       toast({ title: "Invite Link Generated", description: "You can now copy and share the link. Previous pending links for this workspace have been invalidated." });
     },
