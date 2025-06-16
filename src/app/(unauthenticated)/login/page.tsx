@@ -67,7 +67,7 @@ function LoginPageContent() {
         case "auth/user-not-found":
         case "auth/wrong-password":
         case "auth/invalid-credential":
-          errorMessage = "Invalid email or password.";
+          errorMessage = "Invalid email or password. User accounts are created by administrators.";
           break;
         default:
           errorMessage = error.message || errorMessage;
@@ -138,7 +138,7 @@ function LoginPageContent() {
       </CardContent>
       <CardFooter className="flex justify-center">
         <p className="text-sm text-muted-foreground">
-          New users can sign up via invitation links.
+          User accounts are created by administrators. Access is via login.
         </p>
       </CardFooter>
     </Card>

@@ -23,9 +23,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const PUBLIC_PATHS = ['/login', '/signup'];
+const PUBLIC_PATHS = ['/login']; // Removed '/signup'
 const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
-const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login'; // Changed from /signup
+const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login'; 
 
 export const ROLES = {
   ADMIN: 'admin',
@@ -135,7 +135,7 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
         if (currentInviteToken) { 
           router.replace(`${DEFAULT_UNAUTHENTICATED_REDIRECT}?inviteToken=${currentInviteToken}`);
         } else if (isRootPath) {
-          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT); // Changed this line
+          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT); 
         } else if (!isPublicPath) { 
           router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT);
         }
@@ -174,4 +174,3 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
-
