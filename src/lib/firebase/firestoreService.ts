@@ -9,6 +9,7 @@ export interface BlogData {
   metaTitle: string;
   metaDescription: string;
   writerName: string;
+  tone?: string; // Added tone
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
@@ -65,7 +66,8 @@ export const saveBlogPost = async (
   contentHtml: string,
   metaTitle: string,
   metaDescription: string,
-  writerName: string
+  writerName: string,
+  tone?: string // Added optional tone parameter
 ): Promise<string> => {
   try {
     const docRef = await addDoc(collection(db, 'blogs'), {
@@ -75,19 +77,20 @@ export const saveBlogPost = async (
       metaTitle,
       metaDescription,
       writerName,
+      tone: tone || null, // Store tone, default to null if not provided
       workspaceId: null,
       reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
       reviewComments: null,
-      complianceStatus: 'pending', // Default to pending compliance check
+      complianceStatus: 'pending',
       complianceCheckedBy: null,
       complianceOfficerName: null,
       complianceCheckedAt: null,
       complianceNotes: null,
       complianceRejectionReason: null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: serverTimestamp() as Timestamp,
+      updatedAt: serverTimestamp() as Timestamp,
     });
     return docRef.id;
   } catch (error) {
@@ -121,7 +124,6 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
       reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
-      // complianceStatus remains 'pending' or its current state until explicitly changed by compliance team
       updatedAt: serverTimestamp() as Timestamp,
     });
   } catch (error) {
@@ -287,7 +289,7 @@ export const updateBlogReviewStatus = async (
         updateData.complianceRejectionReason = null;
     }
 
-    await updateDoc(blogRef, updateData);
+    await updateDoc(blogRef, updateData as Record<string, any>);
   } catch (error) {
     console.error(`Error updating review status for blog ${blogId} to ${newStatus}: `, error);
     throw new Error('Could not update blog review status.');
@@ -317,8 +319,8 @@ export const createWorkspace = async (userId: string, userEmail: string, workspa
   batch.set(workspaceRef, {
     name: workspaceName,
     ownerId: userId,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
+    createdAt: serverTimestamp() as Timestamp,
+    updatedAt: serverTimestamp() as Timestamp,
   });
   const memberRef = doc(collection(db, 'workspaceMembers'));
   batch.set(memberRef, {
@@ -327,7 +329,7 @@ export const createWorkspace = async (userId: string, userEmail: string, workspa
     email: userEmail,
     role: 'owner',
     status: 'active',
-    joinedAt: serverTimestamp(),
+    joinedAt: serverTimestamp() as Timestamp,
   });
   try {
     await batch.commit();
@@ -487,7 +489,7 @@ export const processInviteAndAddMember = async (
      await updateDoc(doc(db, 'workspaceInvitations', invitation.id), {
       status: 'accepted',
       acceptedByUserId: newUserId,
-      acceptedAt: serverTimestamp(),
+      acceptedAt: serverTimestamp() as Timestamp,
     });
     const workspaceData = await getDoc(doc(db, 'workspaces', workspaceId));
     return workspaceData.exists() ? { workspaceId, workspaceName: workspaceData.data()?.name || 'Unnamed Workspace' } : null;
@@ -501,14 +503,14 @@ export const processInviteAndAddMember = async (
     email: newUserEmail,
     role: defaultRole,
     status: 'active',
-    joinedAt: serverTimestamp(),
+    joinedAt: serverTimestamp() as Timestamp,
   });
 
   const inviteRefDb = doc(db, 'workspaceInvitations', invitation.id);
   batch.update(inviteRefDb, {
     status: 'accepted',
     acceptedByUserId: newUserId,
-    acceptedAt: serverTimestamp(),
+    acceptedAt: serverTimestamp() as Timestamp,
   });
 
   try {
@@ -539,7 +541,7 @@ export const generateWorkspaceInvitationToken = async (workspaceId: string, owne
     workspaceId,
     token,
     createdBy: ownerId,
-    createdAt: serverTimestamp(),
+    createdAt: serverTimestamp() as Timestamp,
     status: 'pending',
   });
   await batch.commit();
@@ -575,7 +577,7 @@ export const updateBlogComplianceStatus = async (
       updateData.complianceRejectionReason = null;
     }
 
-    await updateDoc(blogRef, updateData);
+    await updateDoc(blogRef, updateData as Record<string, any>);
   } catch (error) {
     console.error(`Error updating compliance status for blog ${blogId}: `, error);
     throw new Error('Could not update blog compliance status.');

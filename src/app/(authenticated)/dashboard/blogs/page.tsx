@@ -14,6 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 import { SendToWorkspaceDialog } from "@/components/dashboard/blogs/SendToWorkspaceDialog";
 import { useRouter } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
 
 
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100): string => {
@@ -64,7 +65,7 @@ export default function MyBlogsPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserBlogs(user.uid);
     },
-    enabled: !!user && !authLoading, // Made permissive
+    enabled: !!user && !authLoading, 
   });
 
   const { mutate: performDelete, isPending: isDeletingMutation } = useMutation<void, Error, string>({
@@ -118,7 +119,7 @@ export default function MyBlogsPage() {
     );
   }
   
-  if (blogsLoading && !blogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual loader
+  if (blogsLoading && !blogs && !blogsError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { 
      return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -169,6 +170,9 @@ export default function MyBlogsPage() {
                   <CardTitle className="font-headline text-lg line-clamp-2">{blog.title}</CardTitle>
                   <CardDescription className="text-xs">
                     By {blog.writerName} on {formatDate(blog.createdAt)}
+                    {blog.tone && (
+                      <Badge variant="outline" className="ml-2 capitalize">{blog.tone}</Badge>
+                    )}
                     {blog.workspaceId && <span className="block text-primary dark:text-primary/80 mt-1"> (In Workspace Review: {blog.reviewStatus || 'Draft'})</span>}
                   </CardDescription>
                 </CardHeader>
