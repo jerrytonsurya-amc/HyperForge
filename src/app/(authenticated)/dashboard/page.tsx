@@ -21,7 +21,7 @@ import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHuma
 import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
-import { assessTextUniqueness, type AssessTextUniquenessInput, type AssessTextUniquenessOutput } from '@/ai/flows/assess-text-uniqueness-flow';
+import { checkPlagiarism, type CheckPlagiarismInput, type CheckPlagiarismOutput } from '@/ai/flows/check-plagiarism-flow';
 import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
 import React, { useState, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,7 +29,7 @@ import {
   Loader2, Copy, RefreshCw, Wand2, Save, Sparkles, Replace, Percent, ShieldCheck,
   Bold, Italic, Underline, Strikethrough, PilcrowSquare, Heading1, Heading2, Heading3, Heading4,
   List, ListOrdered, AlignLeft, AlignCenter, AlignRight, AlignJustify, Undo2, Redo2,
-  FileCheck, ListChecks, Upload, Info, GaugeCircle, HelpCircle, Brain, BarChart3, SearchCheck, MessageSquareQuote, Lightbulb, BookCheck
+  FileCheck, ListChecks, Upload, Info, GaugeCircle, HelpCircle, Brain, BarChart3, SearchCheck, MessageSquareQuote, Lightbulb, ShieldAlert
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter } from 'next/navigation';
@@ -109,12 +109,12 @@ export default function BlogPostEditor() {
   const [isSaving, setIsSaving] = useState(false);
   const [isHumanizing, setIsHumanizing] = useState(false);
   const [isCheckingContentCharacteristics, setIsCheckingContentCharacteristics] = useState(false);
-  const [isCheckingUniqueness, setIsCheckingUniqueness] = useState(false);
+  const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
   const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
   const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
 
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
-  const [uniquenessAssessmentResult, setUniquenessAssessmentResult] = useState<AssessTextUniquenessOutput | null>(null);
+  const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
   const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
 
   const editorRef = useRef<HTMLDivElement>(null);
@@ -229,7 +229,7 @@ export default function BlogPostEditor() {
 
   const resetScoresAndAnalysis = () => {
     setContentCharacteristics(null);
-    setUniquenessAssessmentResult(null);
+    setPlagiarismCheckResult(null);
     setRankingPotential(null);
   };
 
@@ -464,34 +464,34 @@ export default function BlogPostEditor() {
     }
   };
   
-  const handleCheckUniqueness = async (contentHtmlToCheck?: string) => {
+  const handleCheckPlagiarism = async (contentHtmlToCheck?: string) => {
     const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
-      setUniquenessAssessmentResult(null);
+      setPlagiarismCheckResult(null);
       toast({ title: 'Nothing to Assess', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return;
     }
-    setIsCheckingUniqueness(true);
-    setUniquenessAssessmentResult(null);
+    setIsCheckingPlagiarism(true);
+    setPlagiarismCheckResult(null);
     const currentFormValues = form.getValues();
 
     try {
-      const input: AssessTextUniquenessInput = {
+      const input: CheckPlagiarismInput = {
         htmlContent: currentEditorHtml,
         blogTitle: currentFormValues.blogTitle || undefined,
       };
-      const result = await assessTextUniqueness(input);
-      setUniquenessAssessmentResult(result);
+      const result = await checkPlagiarism(input);
+      setPlagiarismCheckResult(result);
       toast({
-        title: `Uniqueness Assessment: ${result.uniquenessScore}%`,
-        description: "Detailed uniqueness analysis updated below.",
+        title: `Plagiarism Risk: ${result.plagiarismScore}%`,
+        description: "AI-based plagiarism risk assessment updated below. This is not a definitive check.",
         duration: 8000,
       });
     } catch (error: any) {
-      setUniquenessAssessmentResult(null);
-      toast({ title: 'Uniqueness Assessment Failed', description: error.message || 'Could not assess text uniqueness.', variant: 'destructive' });
+      setPlagiarismCheckResult(null);
+      toast({ title: 'Plagiarism Check Failed', description: error.message || 'Could not perform AI plagiarism check.', variant: 'destructive' });
     } finally {
-      setIsCheckingUniqueness(false);
+      setIsCheckingPlagiarism(false);
     }
   };
 
@@ -539,7 +539,7 @@ export default function BlogPostEditor() {
         toast({ title: 'Humanization Complete!', description: 'Content refined based on AI characteristics. Re-assessing...', duration: 5000 });
 
         await handleCheckContentCharacteristics(newHumanizedContent);
-        await handleCheckUniqueness(newHumanizedContent); 
+        await handleCheckPlagiarism(newHumanizedContent); 
         await runPostGenerationAnalyses(newHumanizedContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
         
     } catch (error: any) {
@@ -579,7 +579,7 @@ export default function BlogPostEditor() {
       toast({ title: 'Content Rewritten for Originality!', description: 'The blog post has been processed. Scores will be updated.' });
 
       await handleCheckContentCharacteristics(newContent);
-      await handleCheckUniqueness(newContent);
+      await handleCheckPlagiarism(newContent);
       await runPostGenerationAnalyses(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
     } catch (error: any) {
       toast({ title: 'Rewrite Failed', description: error.message || 'Could not rewrite the content.', variant: 'destructive' });
@@ -616,7 +616,7 @@ export default function BlogPostEditor() {
     const isUserEdit = e.nativeEvent instanceof InputEvent && e.nativeEvent.inputType !== 'historyUndo' && e.nativeEvent.inputType !== 'historyRedo';
     if (isUserEdit) {
         setContentCharacteristics(null); 
-        setUniquenessAssessmentResult(null);
+        setPlagiarismCheckResult(null);
         setRankingPotential(null);
     }
   };
@@ -629,7 +629,7 @@ export default function BlogPostEditor() {
     );
   }
 
-  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingUniqueness || isEstimatingRanking;
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking;
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -932,9 +932,9 @@ export default function BlogPostEditor() {
                   {isCheckingContentCharacteristics ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
                   Check AI Characteristics
                 </Button>
-                <Button onClick={() => handleCheckUniqueness()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingUniqueness}>
-                  {isCheckingUniqueness ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BookCheck className="mr-2 h-4 w-4" />}
-                  Assess Uniqueness
+                <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
+                  {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
+                  Check Plagiarism Risk
                 </Button>
               </div>
                <div className="mt-2"> 
@@ -974,14 +974,14 @@ export default function BlogPostEditor() {
               <Card>
                 <CardHeader className="p-4">
                   <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                   <BookCheck className="h-4 w-4" /> Est. Uniqueness Score
+                   <ShieldAlert className="h-4 w-4" /> Est. Plagiarism Risk
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 text-center">
-                  <p className="text-4xl font-bold">{uniquenessAssessmentResult ? `${uniquenessAssessmentResult.uniquenessScore}%` : 'N/A'}</p>
-                   {uniquenessAssessmentResult && (
+                  <p className="text-4xl font-bold">{plagiarismCheckResult ? `${plagiarismCheckResult.plagiarismScore}%` : 'N/A'}</p>
+                   {plagiarismCheckResult && (
                     <p className="text-xs text-muted-foreground mt-1 capitalize">
-                      ({uniquenessAssessmentResult.uniquenessScore >= 70 ? 'Likely Unique' : uniquenessAssessmentResult.uniquenessScore >= 40 ? 'Moderately Common' : 'Very Common'})
+                      ({plagiarismCheckResult.plagiarismScore <= 20 ? 'Low Risk' : plagiarismCheckResult.plagiarismScore <= 50 ? 'Moderate Risk' : 'High Risk'})
                     </p>
                   )}
                 </CardContent>
@@ -1034,44 +1034,45 @@ export default function BlogPostEditor() {
                 </AccordionItem>
               </Accordion>
             )}
-             {isCheckingUniqueness && !uniquenessAssessmentResult && (
+             {isCheckingPlagiarism && !plagiarismCheckResult && (
               <div className="text-center p-4 text-muted-foreground">
-                <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Assessing text uniqueness...
+                <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Estimating plagiarism risk...
               </div>
             )}
-            {uniquenessAssessmentResult && !isCheckingUniqueness && (
+            {plagiarismCheckResult && !isCheckingPlagiarism && (
               <Accordion type="single" collapsible className="w-full mt-2">
-                <AccordionItem value="uniqueness-analysis">
+                <AccordionItem value="plagiarism-analysis">
                   <AccordionTrigger>
                     <div className="flex items-center gap-2 text-base">
-                      <BookCheck className="h-5 w-5 text-primary" /> Detailed Uniqueness Assessment
+                      <ShieldAlert className="h-5 w-5 text-primary" /> AI Plagiarism Risk Details
                     </div>
                   </AccordionTrigger>
                   <AccordionContent className="space-y-3 p-1">
                     <div>
                       <h4 className="font-semibold text-sm">Assessment Summary:</h4>
-                      <p className="text-xs text-muted-foreground">{uniquenessAssessmentResult.assessmentSummary}</p>
+                      <p className="text-xs text-muted-foreground">{plagiarismCheckResult.assessmentSummary}</p>
                     </div>
-                    {uniquenessAssessmentResult.potentiallyUnoriginalSegments && uniquenessAssessmentResult.potentiallyUnoriginalSegments.length > 0 && (
+                    {plagiarismCheckResult.flaggedSegments && plagiarismCheckResult.flaggedSegments.length > 0 && (
                       <div>
-                        <h4 className="font-semibold text-sm">Potentially Common/Clichéd Segments:</h4>
+                        <h4 className="font-semibold text-sm">Potentially Unoriginal Segments:</h4>
                         <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
-                          {uniquenessAssessmentResult.potentiallyUnoriginalSegments.map((segment, idx) => (
-                            <li key={`segment-${idx}`}>"{segment}"</li>
+                          {plagiarismCheckResult.flaggedSegments.map((segment, idx) => (
+                            <li key={`segment-plag-${idx}`}>"{segment}"</li>
                           ))}
                         </ul>
                       </div>
                     )}
-                    {uniquenessAssessmentResult.suggestionsForUniqueness && uniquenessAssessmentResult.suggestionsForUniqueness.length > 0 && (
+                    {plagiarismCheckResult.suggestionsForOriginality && plagiarismCheckResult.suggestionsForOriginality.length > 0 && (
                       <div>
-                        <h4 className="font-semibold text-sm">Suggestions for Improving Uniqueness:</h4>
+                        <h4 className="font-semibold text-sm">Suggestions for Improving Originality:</h4>
                         <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
-                          {uniquenessAssessmentResult.suggestionsForUniqueness.map((suggestion, idx) => (
-                            <li key={`suggestion-unique-${idx}`}>{suggestion}</li>
+                          {plagiarismCheckResult.suggestionsForOriginality.map((suggestion, idx) => (
+                            <li key={`suggestion-plag-${idx}`}>{suggestion}</li>
                           ))}
                         </ul>
                       </div>
                     )}
+                     <p className="text-xs text-muted-foreground italic mt-2">Note: This AI-based check identifies patterns of unoriginality based on its training data. It is not a definitive plagiarism check against a live internet index.</p>
                   </AccordionContent>
                 </AccordionItem>
               </Accordion>
