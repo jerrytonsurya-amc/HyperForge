@@ -1,13 +1,17 @@
+
 "use client";
 
+import React, { useEffect, type ReactNode } from 'react'; // Import React for React.memo
 import { Sidebar } from '@/components/layout/sidebar';
 import { AppHeader } from '@/components/layout/app-header';
-import { useEffect } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { processInviteAndAddMember } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
-import type { ReactNode } from 'react';
+
+// Memoize layout components to prevent unnecessary re-renders
+const MemoizedSidebar = React.memo(Sidebar);
+const MemoizedAppHeader = React.memo(AppHeader);
 
 export default function AuthenticatedLayout({
   children,
@@ -55,9 +59,9 @@ export default function AuthenticatedLayout({
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background">
-      <Sidebar />
+      <MemoizedSidebar />
       <div className="flex flex-col md:ml-64">
-        <AppHeader />
+        <MemoizedAppHeader />
         <main className="flex-1 p-4 md:p-6 lg:p-8">
           <div className="mx-auto max-w-[1200px] w-full">
              {children}

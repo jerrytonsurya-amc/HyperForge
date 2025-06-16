@@ -43,12 +43,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => { // Removed async
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
         // TEMPORARY DEBUGGING: Force all authenticated users to have an 'admin' UI role.
         // This will make all navigation items, including "Compliance", visible.
-        console.log(`AuthContext: User ${currentUser.uid} detected. FORCING ADMIN ROLE FOR UI DEBUGGING.`);
+        // console.log(`AuthContext: User ${currentUser.uid} detected. FORCING ADMIN ROLE FOR UI DEBUGGING.`);
         setUserRole(ROLES.ADMIN);
 
         /* Original Role Determination Logic (Commented Out for Debugging)
@@ -149,3 +149,4 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
+
