@@ -1,14 +1,10 @@
+// This page is intentionally simple.
+// The AuthProvider in src/contexts/AuthContext.tsx
+// will handle redirecting to /login if not authenticated,
+// or to /dashboard if authenticated.
 
 export default function HomePage() {
-  return (
-    <div style={{ padding: '20px', fontFamily: 'sans-serif', textAlign: 'center' }}>
-      <h1>Welcome to Textify AI - Minimal Test Page</h1>
-      <p>If you are seeing this, the root route ('/') is working.</p>
-      <p>
-        <a href="/login" style={{ marginRight: '10px' }}>Login Page</a>
-        <a href="/dashboard">Dashboard (if logged in)</a>
-      </p>
-      <p>Current time: {new Date().toLocaleTimeString()}</p>
-    </div>
-  );
+  // Content is not strictly necessary here due to redirects,
+  // but returning null or a minimal placeholder is fine.
+  return null;
 }
