@@ -109,14 +109,12 @@ const regeneratePrompt = ai.definePrompt({
   name: 'regenerateBlogPostPrompt',
   input: {schema: InternalRegeneratePromptInputSchema},
   output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
-  // No explicit model, uses default from genkit.ts
   config: { temperature: 0.75 },
   prompt: `You are an expert blog writer. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any).
 
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
 Secondary Keyword: "{{{secondaryKeyword}}}"
-Tone: {{{tone}}}
 Target Word Count: Approximately {{{targetWordCount}}} words.
 
 {{#if existingHtmlContent}}
@@ -145,23 +143,22 @@ Scraped Text Content from Reference URLs (for structural inspiration - DO NOT CO
 {{{scrapedReferenceStructures}}}
 {{/if}}
 
-{{#if knowledgeBaseFileContent}}
-Knowledge Base:
-{{{knowledgeBaseFileContent}}}
-{{/if}}
-
-{{#if brandGuidelinesFileContent}}
-Brand Guidelines:
-{{{brandGuidelinesFileContent}}}
-{{/if}}
-
 Output Instructions:
+- Regenerate or refine the content to be in a '{{{tone}}}' tone. This is a crucial instruction.
 - The blog post content MUST be in HTML format.
 - The main blog title (H1) MUST be: <h1>{{{blogTitle}}}</h1>.
 - Use H2, H3, H4 for headings. Paragraphs in <p> tags. Lists in <ul> or <ol>.
 - Generate an SEO-friendly meta title (50-60 characters).
 - Generate a compelling meta description (150-160 characters).
-- Ensure the content is high-quality, integrates keywords naturally, and matches the tone and word count.
+- Ensure the content is high-quality, integrates keywords naturally, and aims for approximately {{{targetWordCount}}} words.
+{{#if knowledgeBaseFileContent}}
+Prioritize instructions from Knowledge Base:
+{{{knowledgeBaseFileContent}}}
+{{/if}}
+{{#if brandGuidelinesFileContent}}
+Prioritize instructions from Brand Guidelines:
+{{{brandGuidelinesFileContent}}}
+{{/if}}
 `,
 });
 
@@ -171,7 +168,6 @@ const regenerateBlogPostFlow = ai.defineFlow(
     name: 'regenerateBlogPostFlow',
     inputSchema: InternalRegeneratePromptInputSchema,
     outputSchema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true }),
-    // No explicit model, uses default from genkit.ts
   },
   async (promptInput: InternalRegeneratePromptInput) => {
     try {

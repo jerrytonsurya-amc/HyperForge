@@ -116,7 +116,6 @@ const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
   output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
-  // No explicit model here, will use default from genkit.ts
   config: { 
     temperature: 0.7,
   },
@@ -125,8 +124,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
-  Tone: {{{tone}}}
-  Target Word Count: {{{targetWordCount}}}
+  Target Word Count: Approximately {{{targetWordCount}}} words.
 
   {{#if referenceUrl1}}
   Reference Blog URL 1 (for context, may have been skipped if fetching failed): {{{referenceUrl1}}}
@@ -147,17 +145,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{/if}}
   {{/if}}
 
-  {{#if knowledgeBaseFileContent}}
-  User-Provided Knowledge Base (Specific SEO instructions/content guidelines to prioritize):
-  {{{knowledgeBaseFileContent}}}
-  {{/if}}
-
-  {{#if brandGuidelinesFileContent}}
-  User-Provided Brand Guidelines (Specific compliance rules/brand voice to prioritize):
-  {{{brandGuidelinesFileContent}}}
-  {{/if}}
-
-  Instructions for HTML Output:
+  Instructions for Content Generation:
+  - Write the blog post in a '{{{tone}}}' tone. This is a crucial instruction.
   - The blog post content MUST be in HTML format.
   - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
   - Use H2, H3, and H4 tags for section and sub-section headings. All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
@@ -166,7 +155,15 @@ const generateBlogPostPrompt = ai.definePrompt({
   - Generate a compelling meta description (150-160 characters).
   - Integrate keywords naturally.
   - Ensure content is high-quality and relevant to the title and keywords.
-  - Adhere to the specified tone and target word count.
+  - Aim for approximately {{{targetWordCount}}} words.
+  {{#if knowledgeBaseFileContent}}
+  Prioritize instructions from User-Provided Knowledge Base:
+  {{{knowledgeBaseFileContent}}}
+  {{/if}}
+  {{#if brandGuidelinesFileContent}}
+  Prioritize instructions from User-Provided Brand Guidelines:
+  {{{brandGuidelinesFileContent}}}
+  {{/if}}
   `,
 });
 
@@ -175,11 +172,10 @@ const generateBlogPostFlow = ai.defineFlow(
     name: 'generateBlogPostFlow',
     inputSchema: InternalGenerateBlogPostPromptInputSchema,
     outputSchema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true }),
-     // No explicit model here, will use default from genkit.ts
   },
   async (promptInput: InternalGenerateBlogPostPromptInput) => {
     try {
-      const response = await generateBlogPostPrompt(promptInput); // This call uses the prompt object, which inherits the model
+      const response = await generateBlogPostPrompt(promptInput); 
       if (!response || !response.output) {
         console.error('generateBlogPostFlow: LLM did not return a valid output structure for blog post.');
         throw new Error('AI model did not return the expected output for blog post generation.');
