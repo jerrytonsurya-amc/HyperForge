@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview An AI agent for assessing content characteristics to estimate human vs. AI origin.
@@ -63,23 +64,32 @@ HTML Content to Analyze:
 </content>
 
 Analysis Instructions:
-1.  **Authenticity Score (0-100)**: Provide a score where 0 indicates text that is highly characteristic of human writing, and 100 indicates text that is highly characteristic of AI generation.
-2.  **Overall Assessment**: Summarize your reasoning for the authenticity score.
-3.  **Detailed Analysis**:
+1.  **Authenticity Score (0-100)**: Provide a nuanced score. A score of 0 suggests the text is indistinguishable from human writing. A score of 100 suggests the text is very clearly and obviously AI-generated. Use the full range of the scale to reflect subtle differences. For example:
+    *   0-10: Highly characteristic of human writing, natural, varied, and nuanced.
+    *   11-30: Likely human-written, but might have some predictable elements or overly polished style if AI-assisted.
+    *   31-50: Mixed signals. Could be heavily AI-assisted human writing or well-humanized AI text. Some AI-like patterns might be noticeable.
+    *   51-70: Likely AI-generated. Shows several indicators like lower perplexity/burstiness, or common AI phrasing.
+    *   71-100: Highly characteristic of AI generation. Exhibits strong patterns, uniformity, and predictability.
+    Base this score on a holistic analysis of all factors below.
+
+2.  **Overall Assessment**: Summarize your reasoning for the authenticity score, directly linking it to your findings in the detailed analysis.
+
+3.  **Detailed Analysis**: This section is CRUCIAL. Provide a thorough analysis for each sub-point.
     *   **Perplexity**:
         *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. Low perplexity (highly predictable text, common word choices, simple sentence structures) often suggests AI generation. High perplexity (less predictable, varied vocabulary, complex sentences) often suggests human writing.
-        *   'perplexityJustification': Explain your reasoning.
+        *   'perplexityJustification': Explain your reasoning with specific examples or observations from the text.
     *   **Burstiness**:
         *   'burstinessIndicator': Assess if the text has 'low', 'medium', 'high' burstiness. Low burstiness (uniform sentence lengths and structures) often suggests AI generation. High burstiness (varied sentence lengths and structures) often suggests human writing.
-        *   'burstinessJustification': Explain your reasoning.
+        *   'burstinessJustification': Explain your reasoning with specific examples or observations from the text.
     *   **Pattern Recognition**:
-        *   'patternAnalysis': Describe any observed patterns like repetitive phrases, overly formal/informal language for the context, common AI sentence starters (e.g., "In conclusion...", "Furthermore...", "It is important to note..."), unnatural transitions, or other structural tendencies indicative of AI.
-        *   'identifiedPatterns': List a few specific examples of such patterns if found. If none, this can be empty.
-    *   **Stylistic Observations**: Note any other stylistic elements (e.g., vocabulary choice, emotional tone, consistency, factual accuracy if discernible) that contribute to your assessment.
-4.  **Suggestions for Improvement**: If the content seems AI-generated (e.g., score > 50), provide 2-3 actionable suggestions to make it sound more human (e.g., "Vary sentence structure more," "Incorporate more idiomatic expressions," "Break up long paragraphs"). If it appears human-like, this can be empty or a simple "Content appears human-like."
+        *   'patternAnalysis': Describe any observed patterns like repetitive phrases, overly formal/informal language for the context, common AI sentence starters (e.g., "In conclusion...", "Furthermore...", "It is important to note..."), unnatural transitions, or other structural tendencies indicative of AI. Be specific.
+        *   'identifiedPatterns': List a few specific examples of such patterns if found. If none, this can be an empty array.
+    *   **Stylistic Observations**: Note any other stylistic elements (e.g., vocabulary choice, emotional tone, consistency, use of idioms, narrative flow, rhetorical devices) that contribute to your assessment.
+
+4.  **Suggestions for Improvement**: If the content seems AI-generated (e.g., score > 30), provide 2-3 specific, actionable suggestions to make it sound more human, directly tied to your findings in the detailed analysis. For example, "Increase sentence length variation in the second paragraph," "Replace generic phrases like 'delve into' with more specific verbs," "Incorporate a brief personal anecdote or rhetorical question to enhance engagement." If it appears human-like, this can be an empty array or a simple "Content appears human-like."
 
 Focus on the characteristics of the text itself. Do not base your assessment on the topic or assumed knowledge of the author.
-Ensure your output strictly adheres to the JSON schema provided for 'AssessContentCharacteristicsOutput'.
+Ensure your output strictly adheres to the JSON schema provided for 'AssessContentCharacteristicsOutput', fully populating all fields within 'detailedAnalysis'.
 `,
 });
 
@@ -91,25 +101,28 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      // Extract text from HTML for more focused analysis by the LLM if needed,
-      // though the prompt asks for HTML and will need to be robust to it.
-      // For this iteration, we pass HTML directly as per prompt.
       const response = await assessContentPrompt(input);
-      if (!response || !response.output) {
-        console.error('assessContentCharacteristicsFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for content assessment.');
+      if (!response || !response.output || !response.output.detailedAnalysis) {
+        console.error('assessContentCharacteristicsFlow: LLM did not return a valid output structure, or detailedAnalysis is missing.');
+        // Fallback if the detailedAnalysis is missing or the output is not as expected
+        return {
+            authenticityScore: 50, // Default score indicating uncertainty
+            overallAssessment: 'AI model did not return a complete analysis. Detailed breakdown unavailable.',
+            detailedAnalysis: {
+                perplexityIndicator: 'medium',
+                perplexityJustification: 'Default due to missing data from LLM.',
+                burstinessIndicator: 'medium',
+                burstinessJustification: 'Default due to missing data from LLM.',
+                patternAnalysis: 'Default due to missing data from LLM.',
+                identifiedPatterns: [],
+                stylisticObservations: 'Default due to missing data from LLM.'
+            },
+            suggestionsForImprovement: ['Review content manually as AI analysis was incomplete.'],
+        };
       }
       return {
         ...response.output,
-        detailedAnalysis: response.output.detailedAnalysis || { // Ensure detailedAnalysis object exists
-            perplexityIndicator: 'medium',
-            perplexityJustification: 'Default due to missing data from LLM.',
-            burstinessIndicator: 'medium',
-            burstinessJustification: 'Default due to missing data from LLM.',
-            patternAnalysis: 'Default due to missing data from LLM.',
-            identifiedPatterns: [],
-            stylisticObservations: 'Default due to missing data from LLM.'
-        },
+        // Ensure suggestionsForImprovement is an array even if LLM omits it when score is low
         suggestionsForImprovement: response.output.suggestionsForImprovement || [],
       };
     } catch (error: any) {
@@ -122,7 +135,23 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      throw new Error(`[assessContentCharacteristicsFlow] Failed to assess content. Detail: ${detailMessage}`);
+      // Construct a fallback output in case of a catch
+      return {
+            authenticityScore: 50, 
+            overallAssessment: `Failed to assess content due to an error: ${detailMessage}`,
+            detailedAnalysis: {
+                perplexityIndicator: 'medium',
+                perplexityJustification: 'Error during analysis.',
+                burstinessIndicator: 'medium',
+                burstinessJustification: 'Error during analysis.',
+                patternAnalysis: 'Error during analysis.',
+                identifiedPatterns: [],
+                stylisticObservations: 'Error during analysis.'
+            },
+            suggestionsForImprovement: ['Review content manually due to an error in AI analysis.'],
+        };
     }
   }
 );
+
+    

@@ -61,8 +61,8 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema},
-  config: { temperature: 0.7 }, // Slightly higher temperature for more creative humanization
-  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to address the feedback provided and produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale). Preserve the core meaning and information.
+  config: { temperature: 0.7 }, 
+  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale if it were re-evaluated). Preserve the core meaning and information.
 
 HTML Content to Humanize:
 <content_to_humanize>
@@ -77,28 +77,28 @@ Context (if provided):
 {{#if targetWordCount}}Target Word Count: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
-A previous AI content analysis provided the following feedback. Focus on addressing these points to make the text sound much more human:
+A previous AI content analysis provided the following feedback. Focus meticulously on addressing these points to make the text sound much more human:
 {{#if aiAnalysisFeedback.perplexityIndicator}}
-- Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low', significantly increase perplexity by varying sentence structures, using less predictable vocabulary, and incorporating nuanced phrasing. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
+- Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low' or 'medium', significantly increase perplexity by varying sentence structures dramatically, using less predictable vocabulary, incorporating nuanced phrasing, and avoiding overly simplistic or common word choices. Aim for high perplexity. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.burstinessIndicator}}
-- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity. Reason: "{{aiAnalysisFeedback.burstinessJustification}}"
+- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low' or 'medium', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity in sentence construction. Mix short, punchy sentences with longer, more complex ones. Reason: "{{aiAnalysisFeedback.burstinessJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.patternAnalysis}}
-- General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to eliminate these.
+- General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to eliminate these. This includes common AI sentence starters, repetitive transition words, or a consistently formal/robotic tone if not appropriate.
 {{/if}}
 {{#if aiAnalysisFeedback.identifiedPatterns.length}}
-- Specific AI-like patterns included: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. Eradicate or thoroughly rephrase these.
+- Specific AI-like patterns included: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. Eradicate or thoroughly rephrase these specific instances and similar constructions.
 {{/if}}
 {{#if aiAnalysisFeedback.stylisticObservations}}
-- Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". Incorporate changes based on these.
+- Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". Incorporate changes based on these to improve naturalness, flow, and engagement.
 {{/if}}
-Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics. Aim for a result that would convincingly pass as human-written.
+Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics. Aim for a result that would convincingly pass as human-written and likely achieve a very low AI-generated score (e.g., under 15%) upon re-evaluation.
 {{else}}
-Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability. Aim for a result that would convincingly pass as human-written.
+Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability. Aim for a result that would convincingly pass as human-written and likely achieve a very low AI-generated score (e.g., under 15%) upon re-evaluation.
 {{/if}}
 
-Rewrite the HTML content to be as human-like as possible. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, and inject a truly natural flow. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
+Rewrite the HTML content to be as human-like as possible. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
 Return only the humanized HTML content in the 'humanizedHtmlContent' field.
 `,
 });
@@ -136,3 +136,4 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   }
 );
 
+    
