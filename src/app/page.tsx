@@ -1,22 +1,14 @@
-"use client";
-
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
 
 export default function HomePage() {
-  const router = useRouter();
-
-  useEffect(() => {
-    // Directly redirect to the dashboard.
-    // AuthContext will still attempt to load a Firebase user if one was previously signed in.
-    router.replace('/dashboard');
-  }, [router]);
-
-  // Show a loader while the redirect is happening.
   return (
-    <div className="flex min-h-screen items-center justify-center">
-      <Loader2 className="h-12 w-12 animate-spin text-primary" />
+    <div style={{ padding: '20px', fontFamily: 'sans-serif', textAlign: 'center' }}>
+      <h1>Welcome to Textify AI - Minimal Test Page</h1>
+      <p>If you are seeing this, the root route ('/') is working.</p>
+      <p>
+        <a href="/login" style={{ marginRight: '10px' }}>Login Page</a>
+        <a href="/dashboard">Dashboard (if logged in)</a>
+      </p>
+      <p>Current time: {new Date().toLocaleTimeString()}</p>
     </div>
   );
 }
