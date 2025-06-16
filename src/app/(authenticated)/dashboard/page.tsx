@@ -18,7 +18,7 @@ import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
-import { analyzeContentAuthenticity, type AnalyzeContentAuthenticityOutput, type FlaggedSegment } from '@/ai/flows/analyze-content-authenticity-flow';
+import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
 import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
@@ -28,10 +28,12 @@ import {
   Loader2, Copy, RefreshCw, Wand2, Save, Sparkles, Replace, Percent, ShieldCheck,
   Bold, Italic, Underline, Strikethrough, PilcrowSquare, Heading1, Heading2, Heading3, Heading4,
   List, ListOrdered, AlignLeft, AlignCenter, AlignRight, AlignJustify, Undo2, Redo2,
-  FileCheck, ListChecks, Upload, Info, GaugeCircle
+  FileCheck, ListChecks, Upload, Info, GaugeCircle, HelpCircle, Brain, BarChart3, SearchCheck, MessageSquareQuote, Lightbulb
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter } from 'next/navigation';
+import { Badge } from '@/components/ui/badge';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 
 
 const blogGenerationSchema = z.object({
@@ -90,7 +92,7 @@ const RichTextToolbarMock = ({
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
-  const { user: currentUser, userRole, loading: authLoading } = useAuth(); // Renamed to currentUser for clarity
+  const { user: currentUser, userRole, loading: authLoading } = useAuth(); 
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -105,12 +107,12 @@ export default function BlogPostEditor() {
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isHumanizing, setIsHumanizing] = useState(false);
-  const [isCheckingAIScore, setIsCheckingAIScore] = useState(false);
+  const [isCheckingContentCharacteristics, setIsCheckingContentCharacteristics] = useState(false);
   const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
   const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
   const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
 
-  const [aiContentAnalysis, setAiContentAnalysis] = useState<AnalyzeContentAuthenticityOutput | null>(null);
+  const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismScore, setPlagiarismScore] = useState<string | number>("N/A");
   const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
 
@@ -127,126 +129,13 @@ export default function BlogPostEditor() {
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to access the AI Blog Writer.", variant: "destructive" });
-      router.replace('/dashboard/compliance'); // Or a generic access denied page if available
+      router.replace('/dashboard/compliance'); 
     }
   }, [userRole, authLoading, router, toast]);
 
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
-  };
-
-  const escapeRegex = (string: string): string => {
-    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  };
-
-  const removeHighlights = () => {
-    if (!editorRef.current) return;
-    const editor = editorRef.current;
-    const selection = window.getSelection();
-    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
-
-    const highlights = Array.from(editor.querySelectorAll('span.ai-highlight'));
-    highlights.forEach(span => {
-      const parent = span.parentNode;
-      if (parent) {
-        while (span.firstChild) {
-          parent.insertBefore(span.firstChild, span);
-        }
-        parent.removeChild(span);
-        parent.normalize(); 
-      }
-    });
-
-    if (selection && range) {
-        try {
-            selection.removeAllRanges();
-            selection.addRange(range);
-        } catch (e) {
-            // console.warn("Could not restore selection after removing highlights:", e);
-        }
-    }
-  };
-
-  const highlightFlaggedSegments = (segments: FlaggedSegment[]) => {
-    if (!editorRef.current || !segments || segments.length === 0) return;
-    const editor = editorRef.current;
-
-    const selection = window.getSelection();
-    const currentRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
-    
-    const sortedSegments = [...segments].sort((a, b) => b.segment.length - a.segment.length);
-
-    function walkAndHighlight(node: Node) {
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        if ((node as HTMLElement).classList?.contains('ai-highlight') || 
-            ['SCRIPT', 'STYLE', 'BUTTON', 'INPUT', 'TEXTAREA'].includes((node as HTMLElement).tagName)) {
-          return;
-        }
-        const children = Array.from(node.childNodes);
-        for (const child of children) {
-          walkAndHighlight(child);
-        }
-        return;
-      }
-
-      if (node.nodeType !== Node.TEXT_NODE || !node.textContent) {
-        return;
-      }
-      
-      function highlightNodeRecursively(targetNode: Node, segmentsToHighlight: FlaggedSegment[]) {
-        if (targetNode.nodeType === Node.TEXT_NODE && targetNode.textContent) {
-          let currentSegmentText = targetNode.textContent;
-          const parent = targetNode.parentNode;
-          if (!parent) return;
-
-          for (const { segment, suggestion } of segmentsToHighlight) {
-            const index = currentSegmentText.toLowerCase().indexOf(segment.toLowerCase());
-            if (index !== -1) {
-              const before = currentSegmentText.substring(0, index);
-              const matchedText = currentSegmentText.substring(index, index + segment.length);
-              const after = currentSegmentText.substring(index + segment.length);
-
-              if (before) parent.insertBefore(document.createTextNode(before), targetNode);
-              
-              const span = document.createElement('span');
-              span.className = 'ai-highlight';
-              span.title = suggestion ?? '';
-              span.textContent = matchedText;
-              parent.insertBefore(span, targetNode);
-
-              parent.removeChild(targetNode); 
-
-              if (after) {
-                const afterNode = document.createTextNode(after);
-                parent.insertBefore(afterNode, span.nextSibling); 
-                highlightNodeRecursively(afterNode, segmentsToHighlight); 
-              }
-              return; 
-            }
-          }
-        } else if (targetNode.nodeType === Node.ELEMENT_NODE) {
-          if ((targetNode as HTMLElement).classList?.contains('ai-highlight') ||
-              ['SCRIPT', 'STYLE', 'BUTTON', 'INPUT', 'TEXTAREA'].includes((targetNode as HTMLElement).tagName)) {
-            return;
-          }
-          Array.from(targetNode.childNodes).forEach(child => highlightNodeRecursively(child, segmentsToHighlight));
-        }
-      }
-      highlightNodeRecursively(node, sortedSegments);
-    }
-    
-    Array.from(editor.childNodes).forEach(child => walkAndHighlight(child));
-
-
-    if (selection && currentRange) {
-        try {
-            selection.removeAllRanges();
-            selection.addRange(currentRange);
-        } catch (e) {
-            // console.warn("Could not restore selection after highlighting:", e);
-        }
-    }
   };
   
   useEffect(() => {
@@ -340,16 +229,15 @@ export default function BlogPostEditor() {
   const resetHumanizationTracking = () => {
   };
 
-  const resetScoresAndHighlights = () => {
-    setAiContentAnalysis(null);
+  const resetScoresAndAnalysis = () => {
+    setContentCharacteristics(null);
     setPlagiarismScore("N/A");
     setRankingPotential(null);
-    removeHighlights();
     resetHumanizationTracking();
   };
 
-  const runPostGenerationAnalyses = async (content: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
-    if (!content.trim() || !primaryKeyword.trim() || !title.trim()) {
+  const runPostGenerationAnalyses = async (contentHtml: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
+    if (!contentHtml.trim() || !primaryKeyword.trim() || !title.trim()) {
        toast({ title: 'Missing Info for SEO Score', description: 'Blog Title and Primary Keyword are needed for SEO score.', variant: 'destructive', duration: 6000 });
        setRankingPotential(null); 
        return;
@@ -359,7 +247,7 @@ export default function BlogPostEditor() {
     setRankingPotential(prev => prev ? {...prev, justification: "Estimating..."} : { score: 0, justification: 'Estimating...', positivePoints: [], areasForImprovement: [] });
     try {
       const rankingInput: EstimateRankingPotentialInput = {
-        blogHtml: content,
+        blogHtml: contentHtml,
         primaryKeyword: primaryKeyword,
         metaTitle: metaTitle || title, 
         metaDescription: metaDesc || `A blog post about ${title}.`,
@@ -388,7 +276,7 @@ export default function BlogPostEditor() {
     setGeneratedMetaTitle('');
     setGeneratedMetaDescription('');
     setReferenceFetchResults([]);
-    resetScoresAndHighlights();
+    resetScoresAndAnalysis();
 
     if (editorRef.current) editorRef.current.innerHTML = '';
     try {
@@ -433,7 +321,7 @@ export default function BlogPostEditor() {
     }
 
     setIsRegenerating(true);
-    resetScoresAndHighlights();
+    resetScoresAndAnalysis();
     setReferenceFetchResults([]);
     try {
       const inputForAI = {
@@ -511,18 +399,7 @@ export default function BlogPostEditor() {
 
   const getCleanedHtmlForSave = (): string => {
     if (!editorRef.current) return '';
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = editorRef.current.innerHTML; 
-    const highlights = Array.from(tempDiv.querySelectorAll('span.ai-highlight'));
-    highlights.forEach(span => {
-      const parent = span.parentNode;
-      if (parent) {
-        while (span.firstChild) { parent.insertBefore(span.firstChild, span); }
-        parent.removeChild(span);
-        parent.normalize(); 
-      }
-    });
-    return tempDiv.innerHTML;
+    return editorRef.current.innerHTML; 
   };
 
   const handleSaveContent = async () => {
@@ -544,7 +421,8 @@ export default function BlogPostEditor() {
     setIsSaving(true);
     try {
       const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
-      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName); 
+      const currentTone = form.getValues('tone');
+      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName, currentTone); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
       setGeneratedContent(contentToSave); 
@@ -556,35 +434,35 @@ export default function BlogPostEditor() {
     }
   };
 
- const handleCheckAIScoreInternal = async (contentToCheck?: string) => {
-    removeHighlights(); 
-    const currentEditorText = contentToCheck || editorRef.current?.innerText;
-    if (!currentEditorText || !currentEditorText.trim()) {
-      setAiContentAnalysis({ score: 0, justification: "N/A", flaggedSegments: [] });
+ const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
+    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
+    if (!currentEditorHtml || !currentEditorHtml.trim()) {
+      setContentCharacteristics(null);
+      toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return;
     }
-    setIsCheckingAIScore(true);
-    setAiContentAnalysis({ score: 0, justification: "Checking...", flaggedSegments: [] });
+    setIsCheckingContentCharacteristics(true);
+    setContentCharacteristics(null); 
+    const currentFormValues = form.getValues();
+
     try {
-      const result = await analyzeContentAuthenticity({ content: currentEditorText });
-      setAiContentAnalysis(result);
-      let toastMessage = `AI Content Score: ${result.score}% (Estimated). ${result.justification}`;
-      if (result.flaggedSegments && result.flaggedSegments.length > 0) {
-        highlightFlaggedSegments(result.flaggedSegments);
-        toastMessage += " Problematic segments highlighted with suggestions on hover.";
-      } else {
-        toastMessage += " No specific problematic segments were automatically highlighted by the AI for this score."
-      }
+      const input: AssessContentCharacteristicsInput = {
+        htmlContent: currentEditorHtml,
+        blogTitle: currentFormValues.blogTitle || undefined,
+        primaryKeyword: currentFormValues.primaryKeyword || undefined,
+      };
+      const result = await assessContentCharacteristics(input);
+      setContentCharacteristics(result);
       toast({
-        title: `AI Score: ${result.score}%`,
-        description: toastMessage,
+        title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
+        description: "Detailed analysis updated below. " + result.overallAssessment,
         duration: 10000, 
       });
     } catch (error: any) {
-      setAiContentAnalysis({ score: 0, justification: "Error", flaggedSegments: [] });
-      toast({ title: 'AI Score Check Failed', description: error.message || 'Could not analyze content authenticity.', variant: 'destructive' });
+      setContentCharacteristics(null);
+      toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
     } finally {
-      setIsCheckingAIScore(false);
+      setIsCheckingContentCharacteristics(false);
     }
   };
   
@@ -600,7 +478,6 @@ export default function BlogPostEditor() {
   };
 
   const handleHumanize = async () => {
-    removeHighlights();
     const currentFormValues = form.getValues();
     const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'secondaryKeyword', 'tone', 'targetWordCount'];
     const allFieldsValid = await form.trigger(requiredFields);
@@ -611,10 +488,10 @@ export default function BlogPostEditor() {
     }
 
     setIsHumanizing(true);
-    resetScoresAndHighlights(); 
+    resetScoresAndAnalysis(); 
     
     toast({ title: 'Humanize Stage 1/2: Regenerating Content...', description: 'Creating a highly humanized base text.' });
-    let contentForIteration = '';
+    let contentForIteration = editorRef.current?.innerHTML || generatedContent || '';
     let currentMetaTitle = generatedMetaTitle; 
     let currentMetaDescription = generatedMetaDescription;
 
@@ -630,7 +507,7 @@ export default function BlogPostEditor() {
             referenceUrl3: currentFormValues.referenceUrl3 || undefined,
             knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
             brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
-            existingHtmlContent: editorRef.current?.innerHTML || undefined,
+            existingHtmlContent: contentForIteration,
         };
         const regenResult = await regenerateBlogPost(regenInput);
         contentForIteration = regenResult.blogPost;
@@ -669,23 +546,17 @@ export default function BlogPostEditor() {
             setGeneratedContent(contentForIteration); 
             if (editorRef.current) editorRef.current.innerHTML = contentForIteration;
 
-            const plainTextForScore = editorRef.current?.innerText || "";
-            if (!plainTextForScore.trim()) {
-                lastAchievedAIScore = 100; 
-                toast({ title: `Humanize Attempt ${attempt} Result`, description: "Content became empty, stopping refinement." });
-                setAiContentAnalysis({score: lastAchievedAIScore, justification: "Content became empty during humanization.", flaggedSegments: []});
-                break;
-            }
-            const scoreResult = await analyzeContentAuthenticity({ content: plainTextForScore });
-            lastAchievedAIScore = scoreResult.score;
-            setAiContentAnalysis(scoreResult); 
+            const assessmentInput: AssessContentCharacteristicsInput = {
+                htmlContent: contentForIteration,
+                blogTitle: currentFormValues.blogTitle,
+                primaryKeyword: currentFormValues.primaryKeyword,
+            };
+            const scoreResult = await assessContentCharacteristics(assessmentInput);
+            lastAchievedAIScore = scoreResult.authenticityScore;
+            setContentCharacteristics(scoreResult); 
             
-            let toastMessage = `Refinement Attempt ${attempt} - AI Score: ${lastAchievedAIScore}%. ${scoreResult.justification}`;
-            if (scoreResult.flaggedSegments && scoreResult.flaggedSegments.length > 0 && (lastAchievedAIScore <= 5 || attempt === MAX_HUMANIZE_ATTEMPTS) ) {
-                 highlightFlaggedSegments(scoreResult.flaggedSegments);
-                 toastMessage += " Problematic segments highlighted.";
-            }
-            toast({ title: `Refinement Attempt ${attempt} AI Score: ${lastAchievedAIScore}%`, description: toastMessage, duration: 8000 });
+            let toastMessage = `Refinement Attempt ${attempt} - AI Authenticity Score: ${lastAchievedAIScore}%. ${scoreResult.overallAssessment}`;
+            toast({ title: `Refinement Attempt ${attempt} Score: ${lastAchievedAIScore}%`, description: toastMessage, duration: 8000 });
             
             if (typeof lastAchievedAIScore === 'number' && lastAchievedAIScore <= 5) {
                 toast({ title: 'Humanization Successful!', description: `AI score reached ${lastAchievedAIScore}%. Stopping early.` });
@@ -708,7 +579,6 @@ export default function BlogPostEditor() {
   };
 
   const handleRewritePlagiarism = async () => {
-    removeHighlights();
     const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
       toast({ title: 'Nothing to Rewrite', description: 'Please generate or write content first.', variant: 'destructive' });
@@ -721,7 +591,7 @@ export default function BlogPostEditor() {
       return;
     }
     setIsRewritingPlagiarism(true);
-    resetScoresAndHighlights(); 
+    resetScoresAndAnalysis(); 
     try {
       const inputForAI: RewritePlagiarismFreeInput = {
         htmlContent: currentEditorContent,
@@ -737,7 +607,7 @@ export default function BlogPostEditor() {
       if (editorRef.current) editorRef.current.innerHTML = newContent;
       toast({ title: 'Content Rewritten (Plagiarism-Free)!', description: 'The blog post has been processed. Scores will be updated.' });
 
-      await handleCheckAIScoreInternal(editorRef.current?.innerText);
+      await handleCheckContentCharacteristics(newContent);
       handleCheckPlagiarismScoreInternal();
       await runPostGenerationAnalyses(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
     } catch (error: any) {
@@ -774,7 +644,7 @@ export default function BlogPostEditor() {
   
     const isUserEdit = e.nativeEvent instanceof InputEvent; 
     if (isUserEdit) {
-        setAiContentAnalysis(null); 
+        setContentCharacteristics(null); 
         setPlagiarismScore("N/A");
         setRankingPotential(null);
         resetHumanizationTracking();
@@ -782,7 +652,6 @@ export default function BlogPostEditor() {
   };
 
   if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
-    // Show loader while auth is resolving or if user is being redirected
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -790,7 +659,7 @@ export default function BlogPostEditor() {
     );
   }
 
-  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingAIScore || isCheckingPlagiarism || isEstimatingRanking;
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking;
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -1009,8 +878,8 @@ export default function BlogPostEditor() {
 
       <Card className="lg:col-span-2 shadow-lg rounded-xl">
         <CardHeader>
-          <CardTitle className="text-2xl">Generated Content</CardTitle>
-          <CardDescription>Review and edit your AI-generated blog post and meta tags below. Highlighted words indicate potential AI-like phrases with suggestions on hover.</CardDescription>
+          <CardTitle className="text-2xl">Generated Content & Analysis</CardTitle>
+          <CardDescription>Review and edit your AI-generated blog post. Use the tools below to refine and analyze it.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col">
         <TooltipProvider>
@@ -1079,7 +948,7 @@ export default function BlogPostEditor() {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>Regenerates content then iteratively humanizes & checks AI score (up to 3 times or until score &lt;= 5%).</p>
+                    <p>Regenerates content then iteratively humanizes & checks AI characteristics (up to 3 times or until score is low).</p>
                   </TooltipContent>
                 </Tooltip>
                 <Button onClick={handleRewritePlagiarism} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
@@ -1089,9 +958,9 @@ export default function BlogPostEditor() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Button onClick={() => handleCheckAIScoreInternal()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingAIScore}>
-                  {isCheckingAIScore ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Percent className="mr-2 h-4 w-4" />}
-                  Check AI Score
+                <Button onClick={() => handleCheckContentCharacteristics()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingContentCharacteristics}>
+                  {isCheckingContentCharacteristics ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
+                  Check AI Characteristics
                 </Button>
                 <Button onClick={handleCheckPlagiarismScoreInternal} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
                   {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
@@ -1117,23 +986,79 @@ export default function BlogPostEditor() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <Card>
                 <CardHeader className="p-4">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">AI Content Score</CardTitle>
+                  <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
+                    <Brain className="h-4 w-4" /> AI Authenticity Score
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 text-center">
                   <p className="text-4xl font-bold">
-                    {aiContentAnalysis ? `${aiContentAnalysis.score}%` : 'N/A'} 
+                    {contentCharacteristics ? `${contentCharacteristics.authenticityScore}%` : 'N/A'} 
                   </p>
+                   {contentCharacteristics && (
+                    <p className="text-xs text-muted-foreground mt-1 capitalize">
+                      ({contentCharacteristics.authenticityScore <= 30 ? 'Likely Human' : contentCharacteristics.authenticityScore <= 60 ? 'Mixed Signals' : 'Likely AI'})
+                    </p>
+                  )}
                 </CardContent>
               </Card>
               <Card>
                 <CardHeader className="p-4">
-                  <CardTitle className="text-sm font-medium text-muted-foreground">Plagiarism Score</CardTitle>
+                  <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
+                   <ShieldCheck className="h-4 w-4" /> Plagiarism Score
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 text-center">
                   <p className="text-4xl font-bold">{plagiarismScore}</p>
                 </CardContent>
               </Card>
             </div>
+            {isCheckingContentCharacteristics && (
+                <div className="text-center p-4 text-muted-foreground">
+                    <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing content characteristics...
+                </div>
+            )}
+            {contentCharacteristics && !isCheckingContentCharacteristics && (
+              <Accordion type="single" collapsible className="w-full mt-4">
+                <AccordionItem value="item-1">
+                  <AccordionTrigger>
+                    <div className="flex items-center gap-2 text-base">
+                        <SearchCheck className="h-5 w-5 text-primary" /> Detailed AI Content Analysis
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 p-1">
+                    <div>
+                      <h4 className="font-semibold text-sm flex items-center gap-1"><BarChart3 className="h-4 w-4 text-primary/80" />Perplexity: <Badge variant="secondary" className="capitalize ml-1">{contentCharacteristics.detailedAnalysis.perplexityIndicator}</Badge></h4>
+                      <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.perplexityJustification}</p>
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-sm flex items-center gap-1"><BarChart3 className="h-4 w-4 text-primary/80" />Burstiness: <Badge variant="secondary" className="capitalize ml-1">{contentCharacteristics.detailedAnalysis.burstinessIndicator}</Badge></h4>
+                      <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.burstinessJustification}</p>
+                    </div>
+                     <div>
+                      <h4 className="font-semibold text-sm flex items-center gap-1"><MessageSquareQuote className="h-4 w-4 text-primary/80" />Pattern Analysis:</h4>
+                      <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.patternAnalysis}</p>
+                      {contentCharacteristics.detailedAnalysis.identifiedPatterns && contentCharacteristics.detailedAnalysis.identifiedPatterns.length > 0 && (
+                        <ul className="list-disc list-inside text-xs text-muted-foreground pl-7 mt-1 space-y-0.5">
+                          {contentCharacteristics.detailedAnalysis.identifiedPatterns.map((pattern, idx) => <li key={`pattern-${idx}`}>{pattern}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-sm flex items-center gap-1"><Info className="h-4 w-4 text-primary/80" />Stylistic Observations:</h4>
+                      <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.stylisticObservations}</p>
+                    </div>
+                    {contentCharacteristics.suggestionsForImprovement && contentCharacteristics.suggestionsForImprovement.length > 0 && (
+                        <div>
+                        <h4 className="font-semibold text-sm flex items-center gap-1"><Lightbulb className="h-4 w-4 text-primary/80" />Suggestions for Improvement:</h4>
+                        <ul className="list-disc list-inside text-xs text-muted-foreground pl-5 mt-1 space-y-0.5">
+                            {contentCharacteristics.suggestionsForImprovement.map((suggestion, idx) => <li key={`suggestion-${idx}`}>{suggestion}</li>)}
+                        </ul>
+                        </div>
+                    )}
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
+            )}
           </div>
         </TooltipProvider>
         </CardContent>
