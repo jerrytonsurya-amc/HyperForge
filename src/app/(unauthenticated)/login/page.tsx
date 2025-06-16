@@ -16,8 +16,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import Link from "next/link";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useState, useEffect, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signInWithEmailAndPassword } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useToast } from "@/hooks/use-toast";
@@ -31,8 +31,9 @@ const loginSchema = z.object({
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
-export default function LoginPage() {
+function LoginPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const { user, loading: authLoading } = useAuth();
@@ -50,7 +51,13 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password);
       toast({ title: "Login Successful", description: "Welcome back!" });
-      router.push("/dashboard"); // Redirect after successful login
+      
+      const inviteToken = searchParams.get('inviteToken');
+      if (inviteToken) {
+        router.push(`/dashboard?inviteToken=${inviteToken}`);
+      } else {
+        router.push("/dashboard");
+      }
     } catch (error: any) {
       let errorMessage = "An unexpected error occurred. Please try again.";
       switch (error.code) {
@@ -75,8 +82,6 @@ export default function LoginPage() {
     }
   };
   
-  // Display loading spinner while AuthContext is resolving authentication state.
-  // AuthContext will handle redirection if user is already logged in.
   if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center">
@@ -85,9 +90,6 @@ export default function LoginPage() {
     );
   }
 
-  // If user is resolved by AuthContext and they are logged in,
-  // AuthContext should have already redirected them.
-  // If user is null (and authLoading is false), show the login form.
   return (
     <Card className="shadow-2xl">
       <CardHeader>
@@ -135,17 +137,33 @@ export default function LoginPage() {
         </Form>
       </CardContent>
       <CardFooter className="flex justify-center">
-        {/* The link to signup page has been removed here. 
-            Users can still navigate to /signup directly if they know the URL or use an invite link.
-        */}
         <p className="text-sm text-muted-foreground">
-          {/* Don't have an account?{" "}
-          <Button variant="link" asChild className="p-0 h-auto">
-            <Link href="/signup">Sign up</Link>
-          </Button> */}
           New users can sign up via invitation links.
         </p>
       </CardFooter>
     </Card>
+  );
+}
+
+export default function LoginPage() {
+  const [clientMounted, setClientMounted] = useState(false);
+
+  useEffect(() => {
+    setClientMounted(true);
+  }, []);
+
+  if (!clientMounted) {
+    // You can return a loading spinner or null here
+    return (
+         <div className="flex h-screen items-center justify-center">
+            <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
+    );
+  }
+  
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+      <LoginPageContent />
+    </Suspense>
   );
 }

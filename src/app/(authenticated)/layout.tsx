@@ -6,8 +6,9 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { AppHeader } from '@/components/layout/app-header';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { processInviteAndAddMember } from '@/lib/firebase/firestoreService';
+import { processInviteAndAddMember, type ProcessInviteResult } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
+import { useQueryClient } from '@tanstack/react-query';
 
 // Memoize layout components to prevent unnecessary re-renders
 const MemoizedSidebar = React.memo(Sidebar);
@@ -23,6 +24,7 @@ export default function AuthenticatedLayout({
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const inviteToken = searchParams.get('inviteToken');
@@ -33,29 +35,52 @@ export default function AuthenticatedLayout({
         try {
           if (!user.email) {
             toast({ title: "Invite Failed", description: "Your email is not available to process the invitation.", variant: "destructive" });
-            // Clear token from URL
-            router.replace(pathname, { scroll: false });
-            return;
+            return; // Early return, URL will be cleaned in finally
           }
-          const result = await processInviteAndAddMember(user.uid, user.email, inviteToken);
-          if (result) {
-            toast({ title: "Workspace Joined!", description: `Successfully joined workspace: ${result.workspaceName}` });
+          const result: ProcessInviteResult | null = await processInviteAndAddMember(user.uid, user.email, inviteToken);
+          
+          if (result && result.workspaceId && result.workspaceName) {
+            let toastMessage = "";
+            switch (result.status) {
+              case 'newly_joined':
+                toastMessage = `Successfully joined workspace: ${result.workspaceName} as ${result.assignedRole}.`;
+                break;
+              case 'already_active_member':
+                toastMessage = `You are already an active member of ${result.workspaceName}. Your role remains ${result.assignedRole}.`;
+                break;
+              case 'reactivated_member':
+                toastMessage = `Reactivated membership in ${result.workspaceName} as ${result.assignedRole}.`;
+                break;
+              default:
+                toastMessage = `Processed invitation for ${result.workspaceName}.`;
+            }
+            toast({ title: "Workspace Invitation Processed", description: toastMessage });
+            
+            // Invalidate queries to refresh workspace data
+            queryClient.invalidateQueries({ queryKey: ['userWorkspaces', user.uid] });
+            queryClient.invalidateQueries({ queryKey: ['workspace', result.workspaceId, user.uid] });
+            queryClient.invalidateQueries({ queryKey: ['workspaceMembers', result.workspaceId] });
+
           } else {
-            toast({ title: "Invite Invalid", description: "The invite link used is invalid, expired, or you might already be a member.", variant: "destructive" });
+            toast({ title: "Invite Invalid", description: "The invite link used is invalid, expired, or you might already be a member. No changes made.", variant: "destructive" });
           }
         } catch (error: any) {
           console.error("Error processing invite token for existing user:", error);
           toast({ title: "Invite Processing Failed", description: error.message || "Could not process workspace invitation.", variant: "destructive" });
         } finally {
           // Clear token from URL after processing
-          const newSearchParams = new URLSearchParams(searchParams.toString());
-          newSearchParams.delete('inviteToken');
-          router.replace(`${pathname}?${newSearchParams.toString()}`, { scroll: false });
+          const currentPath = pathname || "/"; // Ensure pathname is not null
+          const newParams = new URLSearchParams(Array.from(searchParams.entries()));
+          newParams.delete('inviteToken');
+          const newQueryString = newParams.toString();
+          const finalPath = newQueryString ? `${currentPath}?${newQueryString}` : currentPath;
+          
+          router.replace(finalPath, { scroll: false });
         }
       };
       processToken();
     }
-  }, [user, authLoading, searchParams, router, toast, pathname]);
+  }, [user, authLoading, searchParams, router, toast, pathname, queryClient]);
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background">

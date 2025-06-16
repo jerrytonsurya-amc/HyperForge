@@ -13,10 +13,11 @@ import {
   type WorkspaceMember,
   removeWorkspaceMember,
   getWorkspaceBlogs,
-  type BlogDocument as WorkspaceBlogDocument
+  type BlogDocument as WorkspaceBlogDocument,
+  type WorkspaceMemberRole // Ensure this is exported if not already
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
@@ -159,11 +160,12 @@ export default function WorkspaceDetailPage() {
   const queryClient = useQueryClient();
 
   const [inviteLink, setInviteLink] = useState<string | null>(null);
+  const [generatedLinkRole, setGeneratedLinkRole] = useState<WorkspaceMemberRole | null>(null);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && userRole !== ROLES.REVIEWER && userRole !== ROLES.COMPLIANCE) {
       toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
        router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
     }
@@ -177,7 +179,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceByIdForUser(workspaceId, user.uid);
     },
-    enabled: !!user && !authLoading && !!workspaceId, // Made permissive
+    enabled: !!user && !authLoading && !!workspaceId,
   });
 
   const { data: members, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
@@ -186,7 +188,7 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceMembers(workspaceId);
     },
-    enabled: !!workspaceId && !!user && !authLoading, // Made permissive
+    enabled: !!workspaceId && !!user && !authLoading,
   });
 
   const { data: sharedBlogs, isLoading: sharedBlogsLoading, error: sharedBlogsError } = useQuery<WorkspaceBlogDocument[], Error>({
@@ -195,21 +197,29 @@ export default function WorkspaceDetailPage() {
       if (!workspaceId) throw new Error("Workspace ID is missing.");
       return getWorkspaceBlogs(workspaceId);
     },
-    enabled: !!workspaceId && !!user && !authLoading, // Made permissive
+    enabled: !!workspaceId && !!user && !authLoading,
   });
 
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (roleToAssign: WorkspaceMemberRole) => {
       if (!workspaceId || !user?.uid) throw new Error("Workspace or user ID is missing.");
-      return generateWorkspaceInvitationToken(workspaceId, user.uid);
+      if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member'].includes(roleToAssign)) {
+        throw new Error("A valid role (reviewer, compliance, editor, member) must be specified for the invite link.");
+      }
+      console.log(`[Page] Generating token for workspace ${workspaceId}, owner ${user.uid}, role ${roleToAssign}`);
+      return generateWorkspaceInvitationToken(workspaceId, user.uid, roleToAssign);
     },
-    onSuccess: (token) => {
-      const fullInviteLink = `https://textify.visionx.one/signup?inviteToken=${token}`;
+    onSuccess: (token, roleToAssign) => {
+      // The invitation link should point to /dashboard so AuthenticatedLayout can process it
+      const fullInviteLink = `https://textify.visionx.one/dashboard?inviteToken=${token}`;
       setInviteLink(fullInviteLink);
-      toast({ title: "Invite Link Generated", description: "You can now copy and share the link. Previous pending links for this workspace have been invalidated." });
+      setGeneratedLinkRole(roleToAssign);
+      toast({ title: `${roleToAssign.charAt(0).toUpperCase() + roleToAssign.slice(1)} Invite Link Generated`, description: "You can now copy and share the link." });
     },
     onError: (error: Error) => {
       toast({ title: "Link Generation Failed", description: error.message, variant: "destructive" });
+      setInviteLink(null);
+      setGeneratedLinkRole(null);
     },
     onSettled: () => {
       setIsGeneratingLink(false);
@@ -231,9 +241,11 @@ export default function WorkspaceDetailPage() {
     },
   });
 
-  const handleGenerateInviteLink = () => {
+  const handleGenerateInviteLink = (roleToAssign: WorkspaceMemberRole) => {
     setIsGeneratingLink(true);
-    generateTokenMutation();
+    setInviteLink(null); // Clear previous link
+    setGeneratedLinkRole(null);
+    generateTokenMutation(roleToAssign);
   };
 
   const handleCopyInviteLink = () => {
@@ -268,7 +280,7 @@ export default function WorkspaceDetailPage() {
   }, [sharedBlogs]);
 
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) { // Retain role check for this visual loader
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && userRole !== ROLES.REVIEWER && userRole !== ROLES.COMPLIANCE)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -277,7 +289,7 @@ export default function WorkspaceDetailPage() {
   }
   
   if ((workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
-    if(userRole === ROLES.ADMIN || userRole === ROLES.WRITER){ // Only show loader if user has access rights
+    if(userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE){
         return (
           <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -303,7 +315,7 @@ export default function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual
+  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE)) {
     return (
       <Card>
         <CardHeader>
@@ -352,7 +364,7 @@ export default function WorkspaceDetailPage() {
                 </Button>
               )}
             </div>
-            <CardDescription>Review and manage blogs shared within this workspace. Drag and drop functionality is not yet available.</CardDescription>
+            <CardDescription>Review and manage blogs shared within this workspace.</CardDescription>
           </CardHeader>
           
           <div className="p-0">
@@ -392,7 +404,7 @@ export default function WorkspaceDetailPage() {
                           <li key={member.id} className="flex items-center justify-between p-3 sm:p-4">
                             <div>
                               <p className="text-sm font-medium">{member.email}</p>
-                              <p className="text-xs text-muted-foreground">{member.role}</p>
+                              <p className="text-xs text-muted-foreground capitalize">{member.role}</p>
                             </div>
                             {isOwner && user?.uid !== member.userId && (
                               <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
@@ -421,34 +433,32 @@ export default function WorkspaceDetailPage() {
                     <LinkIcon className="h-5 w-5 text-primary" /> Invite Collaborators
                   </h2>
                   <Card className="bg-muted/30">
-                    <CardContent className="p-4 space-y-3">
-                      {!inviteLink && (
-                        <Button onClick={handleGenerateInviteLink} disabled={actualIsGenerating}>
-                          {actualIsGenerating ? (
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          ) : (
-                            <Share2 className="mr-2 h-4 w-4" />
-                          )}
-                          Generate Invite Link
+                    <CardContent className="p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Button onClick={() => handleGenerateInviteLink('reviewer')} disabled={actualIsGenerating} className="flex-1">
+                          {actualIsGenerating && generatedLinkRole !== 'reviewer' ? <Share2 className="mr-2 h-4 w-4" /> : (actualIsGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserCheck className="mr-2 h-4 w-4" />) }
+                          Generate Reviewer Invite
                         </Button>
-                      )}
-                      {inviteLink && (
-                        <div className="space-y-2">
-                          <p className="text-sm text-muted-foreground">Share this link with collaborators:</p>
+                        <Button onClick={() => handleGenerateInviteLink('compliance')} disabled={actualIsGenerating} className="flex-1">
+                         {actualIsGenerating && generatedLinkRole !== 'compliance' ? <Share2 className="mr-2 h-4 w-4" /> : (actualIsGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserCog className="mr-2 h-4 w-4" />) }
+                          Generate Compliance Invite
+                        </Button>
+                      </div>
+                      {inviteLink && generatedLinkRole && (
+                        <div className="space-y-2 pt-2">
+                           <p className="text-sm text-muted-foreground">
+                            Share this <span className="font-semibold capitalize">{generatedLinkRole}</span> invite link:
+                          </p>
                           <div className="flex items-center gap-2">
                             <Input value={inviteLink} readOnly className="flex-grow bg-background" />
                             <Button onClick={handleCopyInviteLink} variant="outline" size="icon" aria-label="Copy invite link">
                               <Copy className="h-4 w-4" />
                             </Button>
                           </div>
-                          <Button onClick={handleGenerateInviteLink} variant="link" size="sm" className="p-0 h-auto text-xs" disabled={actualIsGenerating}>
-                            {actualIsGenerating && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}
-                            Regenerate Link (invalidates previous link)
-                          </Button>
                         </div>
                       )}
-                      {actualIsGenerating && !inviteLink && (
-                        <p className="text-xs text-muted-foreground">Generating link...</p>
+                       {(isGeneratingLink || isGeneratingTokenMutation) && !inviteLink && (
+                        <p className="text-xs text-muted-foreground text-center pt-2">Generating link...</p>
                       )}
                     </CardContent>
                   </Card>
