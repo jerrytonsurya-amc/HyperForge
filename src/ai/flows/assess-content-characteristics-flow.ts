@@ -79,7 +79,7 @@ Analysis Instructions:
         *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. Low perplexity (highly predictable text, common word choices, simple sentence structures) often suggests AI generation. High perplexity (less predictable, varied vocabulary, complex sentences) often suggests human writing.
         *   'perplexityJustification': Explain your reasoning with specific examples or observations from the text.
     *   **Burstiness**:
-        *   'burstinessIndicator': Assess if the text has 'low', 'medium', 'high' burstiness. Low burstiness (uniform sentence lengths and structures) often suggests AI generation. High burstiness (varied sentence lengths and structures) often suggests human writing.
+        *   'burstinessIndicator': Assess if the text has 'low', 'medium', or 'high' burstiness. Low burstiness (uniform sentence lengths and structures) often suggests AI generation. High burstiness (varied sentence lengths and structures) often suggests human writing.
         *   'burstinessJustification': Explain your reasoning with specific examples or observations from the text.
     *   **Pattern Recognition**:
         *   'patternAnalysis': Describe any observed patterns like repetitive phrases, overly formal/informal language for the context, common AI sentence starters (e.g., "In conclusion...", "Furthermore...", "It is important to note..."), unnatural transitions, or other structural tendencies indicative of AI. Be specific.
@@ -99,14 +99,13 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
     inputSchema: AssessContentCharacteristicsInputSchema,
     outputSchema: AssessContentCharacteristicsOutputSchema,
   },
-  async (input) => {
+  async (input): Promise<AssessContentCharacteristicsOutput> => {
     try {
       const response = await assessContentPrompt(input);
       if (!response || !response.output || !response.output.detailedAnalysis) {
         console.error('assessContentCharacteristicsFlow: LLM did not return a valid output structure, or detailedAnalysis is missing.');
-        // Fallback if the detailedAnalysis is missing or the output is not as expected
-        return {
-            authenticityScore: 50, // Default score indicating uncertainty
+        const fallbackOutput: AssessContentCharacteristicsOutput = {
+            authenticityScore: 50, 
             overallAssessment: 'AI model did not return a complete analysis. Detailed breakdown unavailable.',
             detailedAnalysis: {
                 perplexityIndicator: 'medium',
@@ -119,10 +118,10 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
             },
             suggestionsForImprovement: ['Review content manually as AI analysis was incomplete.'],
         };
+        return fallbackOutput;
       }
       return {
         ...response.output,
-        // Ensure suggestionsForImprovement is an array even if LLM omits it when score is low
         suggestionsForImprovement: response.output.suggestionsForImprovement || [],
       };
     } catch (error: any) {
@@ -135,8 +134,7 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      // Construct a fallback output in case of a catch
-      return {
+      const errorFallbackOutput: AssessContentCharacteristicsOutput = {
             authenticityScore: 50, 
             overallAssessment: `Failed to assess content due to an error: ${detailMessage}`,
             detailedAnalysis: {
@@ -150,6 +148,7 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
             },
             suggestionsForImprovement: ['Review content manually due to an error in AI analysis.'],
         };
+        return errorFallbackOutput;
     }
   }
 );
