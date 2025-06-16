@@ -43,7 +43,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => { // Removed async
       setUser(currentUser);
       if (currentUser) {
         // TEMPORARY DEBUGGING: Force all authenticated users to have an 'admin' UI role.
@@ -104,7 +104,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setLoading(false);
     });
     return () => unsubscribe();
-  }, []);
+  }, []); // Empty dependency array, runs once on mount.
 
   useEffect(() => {
     if (!loading && pathname && isMounted) { // Client-side navigation effects should wait for mount
