@@ -11,13 +11,13 @@
 import {ai}from '@/ai/genkit';
 import {z}from 'genkit';
 
-export const AssessTextUniquenessInputSchema = z.object({
+const AssessTextUniquenessInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content of the blog post to assess for uniqueness.'),
   blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
 });
 export type AssessTextUniquenessInput = z.infer<typeof AssessTextUniquenessInputSchema>;
 
-export const AssessTextUniquenessOutputSchema = z.object({
+const AssessTextUniquenessOutputSchema = z.object({
   uniquenessScore: z
     .number()
     .min(0)
