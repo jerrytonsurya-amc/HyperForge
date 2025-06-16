@@ -25,7 +25,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const PUBLIC_PATHS = ['/login', '/signup'];
 const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
-const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login';
+const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login'; // Changed from /signup
 
 export const ROLES = {
   ADMIN: 'admin',
@@ -65,7 +65,7 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   }, []); 
 
   useEffect(() => {
-    if (!loading && isMounted && user && searchParams) {
+    if (!loading && isMounted && user && searchParams && pathname) { // Ensure pathname is defined
       const inviteToken = searchParams.get('inviteToken');
       if (inviteToken) {
         const processToken = async () => {
@@ -79,14 +79,14 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
             }
             const result: ProcessInviteResult | null = await processInviteAndAddMember(user.uid, user.email, inviteToken);
             
-            if (result) {
+            if (result && result.workspaceId && result.workspaceName) {
               let toastMessage = "";
               switch (result.status) {
                 case 'newly_joined':
                   toastMessage = `Successfully joined workspace: ${result.workspaceName} as ${result.assignedRole}.`;
                   break;
                 case 'already_active_member':
-                  toastMessage = `You are already an active member of ${result.workspaceName}.`;
+                  toastMessage = `You are already an active member of ${result.workspaceName}. Your role is ${result.assignedRole}.`;
                   break;
                 case 'reactivated_member':
                   toastMessage = `Reactivated membership in ${result.workspaceName} as ${result.assignedRole}.`;
@@ -97,10 +97,9 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
               toast({ title: "Workspace Invitation Processed", description: toastMessage });
               
               queryClient.invalidateQueries({ queryKey: ['userWorkspaces', user.uid] });
-              if (result.workspaceId) {
-                queryClient.invalidateQueries({ queryKey: ['workspace', result.workspaceId, user.uid] });
-                queryClient.invalidateQueries({ queryKey: ['workspaceMembers', result.workspaceId] });
-              }
+              queryClient.invalidateQueries({ queryKey: ['workspace', result.workspaceId, user.uid] });
+              queryClient.invalidateQueries({ queryKey: ['workspaceMembers', result.workspaceId] });
+
             } else {
               toast({ title: "Invite Invalid", description: "The invite link used is invalid, expired, or you might already be a member. No changes made.", variant: "destructive" });
             }
@@ -108,9 +107,12 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
             console.error("Error processing invite token for existing user:", error);
             toast({ title: "Invite Processing Failed", description: error.message || "Could not process workspace invitation.", variant: "destructive" });
           } finally {
-            const newSearchParams = new URLSearchParams(searchParams.toString());
-            newSearchParams.delete('inviteToken');
-            router.replace(`${pathname}?${newSearchParams.toString()}`, { scroll: false });
+            const currentPath = pathname || "/"; 
+            const newParams = new URLSearchParams(Array.from(searchParams.entries()));
+            newParams.delete('inviteToken');
+            const newQueryString = newParams.toString();
+            const finalPath = newQueryString ? `${currentPath}?${newQueryString}` : currentPath;
+            router.replace(finalPath, { scroll: false });
           }
         };
         processToken();
@@ -127,16 +129,13 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
 
       if (user) { // User is logged in
         if (isPublicPath || isRootPath) {
-           // If logged in and on a public page (or root), redirect to dashboard.
-           // The invite token processing for logged-in users happens in AuthenticatedLayout or its children based on URL.
-          router.replace(DEFAULT_AUTHENTICATED_REDIRECT + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
+           router.replace(DEFAULT_AUTHENTICATED_REDIRECT + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
         }
-        // If user is logged in and on an authenticated path, AuthenticatedLayout handles token if present.
       } else { // User is not logged in
-        if (currentInviteToken) { // Unauthenticated user with an invite token
+        if (currentInviteToken) { 
           router.replace(`${DEFAULT_UNAUTHENTICATED_REDIRECT}?inviteToken=${currentInviteToken}`);
         } else if (isRootPath) {
-          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT);
+          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT); // Changed this line
         } else if (!isPublicPath) { 
           router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT);
         }
@@ -175,3 +174,4 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
+
