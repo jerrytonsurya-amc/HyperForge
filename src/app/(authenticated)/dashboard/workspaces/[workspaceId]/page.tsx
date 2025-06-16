@@ -14,7 +14,7 @@ import {
   removeWorkspaceMember,
   getWorkspaceBlogs,
   type BlogDocument as WorkspaceBlogDocument,
-  type WorkspaceMemberRole // Ensure this is exported if not already
+  type WorkspaceMemberRole 
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog } from "lucide-react";
@@ -207,10 +207,13 @@ export default function WorkspaceDetailPage() {
         throw new Error("A valid role (reviewer, compliance, editor, member) must be specified for the invite link.");
       }
       console.log(`[Page] Generating token for workspace ${workspaceId}, owner ${user.uid}, role ${roleToAssign}`);
+      if (!workspaceId || !user.uid || !roleToAssign) { // Stricter check
+        console.error("Missing one of workspaceId, user.uid, or roleToAssign", { workspaceId, userId: user.uid, roleToAssign });
+        throw new Error("Critical: Missing parameter for token generation.");
+      }
       return generateWorkspaceInvitationToken(workspaceId, user.uid, roleToAssign);
     },
     onSuccess: (token, roleToAssign) => {
-      // The invitation link should point to /dashboard so AuthenticatedLayout can process it
       const fullInviteLink = `https://textify.visionx.one/dashboard?inviteToken=${token}`;
       setInviteLink(fullInviteLink);
       setGeneratedLinkRole(roleToAssign);
@@ -245,7 +248,12 @@ export default function WorkspaceDetailPage() {
     setIsGeneratingLink(true);
     setInviteLink(null); // Clear previous link
     setGeneratedLinkRole(null);
-    generateTokenMutation(roleToAssign);
+    if (user && user.uid && workspaceId) { // Check if user and workspaceId exist
+      generateTokenMutation(roleToAssign);
+    } else {
+      toast({ title: "Error", description: "Cannot generate link: User or Workspace ID missing.", variant: "destructive" });
+      setIsGeneratingLink(false);
+    }
   };
 
   const handleCopyInviteLink = () => {
