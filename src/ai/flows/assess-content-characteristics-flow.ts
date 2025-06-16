@@ -8,9 +8,9 @@
  */
 
 import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import {z}from 'genkit';
 
-export const AssessContentCharacteristicsInputSchema = z.object({
+const AssessContentCharacteristicsInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content of the blog post to assess.'),
   blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
   primaryKeyword: z.string().optional().describe('The primary keyword, for context on expected style.'),
@@ -27,7 +27,7 @@ const DetailedAnalysisSchema = z.object({
   stylisticObservations: z.string().describe("Other relevant stylistic observations regarding tone, vocabulary, and flow that contribute to the authenticity assessment."),
 });
 
-export const AssessContentCharacteristicsOutputSchema = z.object({
+const AssessContentCharacteristicsOutputSchema = z.object({
   authenticityScore: z
     .number()
     .min(0)
@@ -70,7 +70,7 @@ Analysis Instructions:
         *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. Low perplexity (highly predictable text, common word choices, simple sentence structures) often suggests AI generation. High perplexity (less predictable, varied vocabulary, complex sentences) often suggests human writing.
         *   'perplexityJustification': Explain your reasoning.
     *   **Burstiness**:
-        *   'burstinessIndicator': Assess if the text has 'low', 'medium', or 'high' burstiness. Low burstiness (uniform sentence lengths and structures) often suggests AI generation. High burstiness (varied sentence lengths and structures) often suggests human writing.
+        *   'burstinessIndicator': Assess if the text has 'low', 'medium', 'high' burstiness. Low burstiness (uniform sentence lengths and structures) often suggests AI generation. High burstiness (varied sentence lengths and structures) often suggests human writing.
         *   'burstinessJustification': Explain your reasoning.
     *   **Pattern Recognition**:
         *   'patternAnalysis': Describe any observed patterns like repetitive phrases, overly formal/informal language for the context, common AI sentence starters (e.g., "In conclusion...", "Furthermore...", "It is important to note..."), unnatural transitions, or other structural tendencies indicative of AI.
