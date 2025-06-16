@@ -115,7 +115,7 @@ export default function BlogPostEditor() {
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismScore, setPlagiarismScore] = useState<string | number>("N/A");
   const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
-  const [currentAiAnalysisFeedback, setCurrentAiAnalysisFeedback] = useState<AIAnalysisFeedback>(null);
+  // currentAiAnalysisFeedback is removed as feedback is now fetched right before humanization
 
   const editorRef = useRef<HTMLDivElement>(null);
 
@@ -231,7 +231,7 @@ export default function BlogPostEditor() {
     setContentCharacteristics(null);
     setPlagiarismScore("N/A");
     setRankingPotential(null);
-    setCurrentAiAnalysisFeedback(null);
+    // currentAiAnalysisFeedback is removed
   };
 
   const runPostGenerationAnalyses = async (contentHtml: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
@@ -424,7 +424,6 @@ export default function BlogPostEditor() {
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
       setGeneratedContent(contentToSave); 
-      // Do not reset scores on save, user might want to see them
     } catch (error: any) {
       toast({ title: 'Save Failed', description: `Error: ${error.message || 'Could not save blog post.'}`, variant: 'destructive' });
     } finally {
@@ -436,13 +435,11 @@ export default function BlogPostEditor() {
     const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
-      setCurrentAiAnalysisFeedback(null);
       toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return null;
     }
     setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
-    setCurrentAiAnalysisFeedback(null);
     const currentFormValues = form.getValues();
 
     try {
@@ -453,18 +450,16 @@ export default function BlogPostEditor() {
       };
       const result = await assessContentCharacteristics(input);
       setContentCharacteristics(result);
-      setCurrentAiAnalysisFeedback(result.detailedAnalysis as AIAnalysisFeedback); // Cast for type safety
       toast({
         title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
         description: "Detailed analysis updated below. " + result.overallAssessment,
         duration: 10000, 
       });
-      return result;
+      return result; // Return the full result
     } catch (error: any) {
       setContentCharacteristics(null);
-      setCurrentAiAnalysisFeedback(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
-      return null;
+      return null; // Return null on error
     } finally {
       setIsCheckingContentCharacteristics(false);
     }
@@ -498,78 +493,43 @@ export default function BlogPostEditor() {
     }
 
     setIsHumanizing(true);
-    toast({ title: 'Humanization Process Started...', description: 'Analyzing current content and then refining iteratively.', duration: 3000 });
+    toast({ title: 'Humanizing Content...', description: 'AI is analyzing and refining the text.', duration: 3000 });
     
-    let contentForIteration = currentEditorContent;
-    let feedbackForIteration: AIAnalysisFeedback = currentAiAnalysisFeedback; // Use existing feedback if available from manual check
-
-    // Step 1: Initial assessment if no prior feedback or content changed
-    if (!feedbackForIteration) {
-        const initialAssessmentResult = await handleCheckContentCharacteristics(contentForIteration);
-        if (!initialAssessmentResult) {
-            setIsHumanizing(false);
-            toast({ title: 'Humanization Cancelled', description: 'Initial content assessment failed.', variant: 'destructive' });
-            return;
-        }
-        feedbackForIteration = initialAssessmentResult.detailedAnalysis as AIAnalysisFeedback;
+    // Step 1: Assess current content
+    const initialAssessmentResult = await handleCheckContentCharacteristics(currentEditorContent);
+    if (!initialAssessmentResult) {
+        setIsHumanizing(false);
+        toast({ title: 'Humanization Cancelled', description: 'Initial content assessment failed.', variant: 'destructive' });
+        return;
     }
     
-    const MAX_HUMANIZE_ATTEMPTS = 3;
-    const TARGET_AI_SCORE = 15; 
-    let lastAchievedAIScore: number | null = contentCharacteristics?.authenticityScore ?? null;
-
-    for (let attempt = 1; attempt <= MAX_HUMANIZE_ATTEMPTS; attempt++) {
-        if (lastAchievedAIScore !== null && lastAchievedAIScore <= TARGET_AI_SCORE) {
-            toast({ title: 'Humanization Goal Reached!', description: `AI score is ${lastAchievedAIScore}%. Stopping refinement.`, duration: 5000 });
-            break;
-        }
-
-        toast({ title: `Humanize Refinement: Attempt ${attempt}/${MAX_HUMANIZE_ATTEMPTS}...`, description: "AI is refining content based on feedback..." });
+    // Step 2: Humanize based on assessment
+    try {
+        const humanizeInput: AdvancedHumanizeTextInput = {
+            htmlContent: currentEditorContent, 
+            blogTitle: currentFormValues.blogTitle,
+            primaryKeyword: currentFormValues.primaryKeyword,
+            secondaryKeyword: currentFormValues.secondaryKeyword,
+            tone: currentFormValues.tone,
+            targetWordCount: Number(currentFormValues.targetWordCount),
+            aiAnalysisFeedback: initialAssessmentResult.detailedAnalysis as AIAnalysisFeedback,
+        };
+        const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
+        const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
-        try {
-            const humanizeInput: AdvancedHumanizeTextInput = {
-                htmlContent: contentForIteration, 
-                blogTitle: currentFormValues.blogTitle,
-                primaryKeyword: currentFormValues.primaryKeyword,
-                secondaryKeyword: currentFormValues.secondaryKeyword,
-                tone: currentFormValues.tone,
-                targetWordCount: Number(currentFormValues.targetWordCount),
-                aiAnalysisFeedback: feedbackForIteration, // Pass the feedback
-            };
-            const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
-            contentForIteration = humanizationResult.humanizedHtmlContent; 
-            
-            setGeneratedContent(contentForIteration); 
-            if (editorRef.current) editorRef.current.innerHTML = contentForIteration;
+        setGeneratedContent(newHumanizedContent); 
+        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent;
+        toast({ title: 'Humanization Attempt Complete!', description: 'Content refined. Re-assessing AI characteristics...', duration: 5000 });
 
-            // Assess the newly humanized content
-            const assessmentResult = await handleCheckContentCharacteristics(contentForIteration);
-            if (!assessmentResult) {
-                 toast({ title: `Refinement Attempt ${attempt} Failed`, description: 'Could not assess humanized content. Stopping humanization.', variant: 'destructive' });
-                 break;
-            }
-            
-            feedbackForIteration = assessmentResult.detailedAnalysis as AIAnalysisFeedback; // Update feedback for next iteration
-            lastAchievedAIScore = assessmentResult.authenticityScore;
-
-            let toastMessage = `Refinement Attempt ${attempt} - New AI Authenticity Score: ${lastAchievedAIScore}%. ${assessmentResult.overallAssessment}`;
-            toast({ title: `Refinement Attempt ${attempt} Score: ${lastAchievedAIScore}%`, description: toastMessage, duration: 8000 });
-            
-            if (attempt < MAX_HUMANIZE_ATTEMPTS && (lastAchievedAIScore === null || lastAchievedAIScore > TARGET_AI_SCORE)) {
-                await new Promise(resolve => setTimeout(resolve, 1000)); // Brief pause
-            }
-        } catch (error: any) {
-            toast({ title: `Humanize Refinement Attempt ${attempt} Failed`, description: error.message || 'Could not refine content.', variant: 'destructive' });
-            break; 
-        }
-    }
-    
-    setIsHumanizing(false);
-    toast({ title: 'Humanization Process Complete', description: 'Final content is in the editor. Review scores below.', duration: 5000});
-
-    if (editorRef.current) { 
+        // Step 3: Re-assess the newly humanized content and run other checks
+        await handleCheckContentCharacteristics(newHumanizedContent); // This will update the UI
         handleCheckPlagiarismScoreInternal(); 
-        await runPostGenerationAnalyses(editorRef.current.innerHTML, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+        await runPostGenerationAnalyses(newHumanizedContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+        
+    } catch (error: any) {
+        toast({ title: 'Humanization Failed', description: error.message || 'Could not humanize content.', variant: 'destructive' });
+    } finally {
+        setIsHumanizing(false);
     }
   };
 
@@ -637,13 +597,11 @@ export default function BlogPostEditor() {
     const currentText = e.currentTarget.innerText;
     setEditorWordCount(countWords(currentText));
   
-    const isUserEdit = e.nativeEvent instanceof InputEvent; 
+    const isUserEdit = e.nativeEvent instanceof InputEvent && e.nativeEvent.inputType !== 'historyUndo' && e.nativeEvent.inputType !== 'historyRedo';
     if (isUserEdit) {
-        // Reset scores if user manually edits, as they are no longer valid for the current AI-generated/processed state
         setContentCharacteristics(null); 
         setPlagiarismScore("N/A");
         setRankingPotential(null);
-        setCurrentAiAnalysisFeedback(null);
     }
   };
 
@@ -944,7 +902,7 @@ export default function BlogPostEditor() {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>Iteratively refines content based on AI characteristic analysis to reduce AI-likeness.</p>
+                    <p>Refines content based on AI characteristic analysis to reduce AI-likeness.</p>
                   </TooltipContent>
                 </Tooltip>
                 <Button onClick={handleRewritePlagiarism} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
@@ -1008,7 +966,7 @@ export default function BlogPostEditor() {
                 </CardContent>
               </Card>
             </div>
-            {isCheckingContentCharacteristics && !contentCharacteristics && ( // Show loading only when actively checking and no data yet
+            {isCheckingContentCharacteristics && !contentCharacteristics && ( 
                 <div className="text-center p-4 text-muted-foreground">
                     <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing content characteristics...
                 </div>
@@ -1062,3 +1020,4 @@ export default function BlogPostEditor() {
     </div>
   );
 }
+

@@ -61,8 +61,8 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema},
-  config: { temperature: 0.65 }, // Slightly increased temperature for more creative humanization
-  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound more natural, engaging, and less like AI-generated text. Preserve the core meaning and information.
+  config: { temperature: 0.7 }, // Slightly higher temperature for more creative humanization
+  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to address the feedback provided and produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale). Preserve the core meaning and information.
 
 HTML Content to Humanize:
 <content_to_humanize>
@@ -77,28 +77,28 @@ Context (if provided):
 {{#if targetWordCount}}Target Word Count: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
-A previous AI content analysis provided the following feedback. Please focus on addressing these points:
+A previous AI content analysis provided the following feedback. Focus on addressing these points to make the text sound much more human:
 {{#if aiAnalysisFeedback.perplexityIndicator}}
-- Perplexity was assessed as '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low', strive to increase perplexity by varying sentence structures, using less predictable vocabulary, and incorporating more nuanced phrasing. Reason given for assessment: "{{aiAnalysisFeedback.perplexityJustification}}"
+- Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low', significantly increase perplexity by varying sentence structures, using less predictable vocabulary, and incorporating nuanced phrasing. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.burstinessIndicator}}
-- Burstiness was assessed as '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low', aim for higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity. Reason given for assessment: "{{aiAnalysisFeedback.burstinessJustification}}"
+- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity. Reason: "{{aiAnalysisFeedback.burstinessJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.patternAnalysis}}
-- The following general patterns were observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to mitigate these patterns.
+- General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to eliminate these.
 {{/if}}
 {{#if aiAnalysisFeedback.identifiedPatterns.length}}
-- Specific AI-like patterns included: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. Eliminate or rephrase these specific patterns.
+- Specific AI-like patterns included: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. Eradicate or thoroughly rephrase these.
 {{/if}}
 {{#if aiAnalysisFeedback.stylisticObservations}}
-- Other stylistic notes to consider: "{{aiAnalysisFeedback.stylisticObservations}}".
+- Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". Incorporate changes based on these.
 {{/if}}
-Your primary goal is to make the text sound more natural by directly addressing these identified AI-like characteristics.
+Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics. Aim for a result that would convincingly pass as human-written.
 {{else}}
-Humanize the text generally, focusing on natural flow, varied sentence structure, and engaging language.
+Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability. Aim for a result that would convincingly pass as human-written.
 {{/if}}
 
-Rewrite the HTML content to be more human-like. Vary sentence structure, use more common vocabulary where appropriate, and inject a natural flow. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
+Rewrite the HTML content to be as human-like as possible. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, and inject a truly natural flow. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
 Return only the humanized HTML content in the 'humanizedHtmlContent' field.
 `,
 });
@@ -135,3 +135,4 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
+
