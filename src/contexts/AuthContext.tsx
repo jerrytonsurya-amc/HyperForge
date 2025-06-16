@@ -36,78 +36,28 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [userRole, setUserRole] = useState<UserRole>(null);
   const pathname = usePathname();
   const router = useRouter();
-  const [isMounted, setIsMounted] = useState(false); // Ensure logic runs only client-side
+  const [isMounted, setIsMounted] = useState(false); 
 
   useEffect(() => {
-    setIsMounted(true); // Component has mounted on the client
+    setIsMounted(true); 
   }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        // TEMPORARY DEBUGGING: Force all authenticated users to have an 'admin' UI role.
-        // This will make all navigation items, including "Compliance", visible.
         // console.log(`AuthContext: User ${currentUser.uid} detected. FORCING ADMIN ROLE FOR UI DEBUGGING.`);
         setUserRole(ROLES.ADMIN);
-
-        /* Original Role Determination Logic (Commented Out for Debugging)
-        try {
-          const idTokenResult = await currentUser.getIdTokenResult();
-          let roleFromClaims = idTokenResult.claims.role as UserRole;
-
-          if (!roleFromClaims || !Object.values(ROLES).includes(roleFromClaims)) {
-            roleFromClaims = ROLES.WRITER; // Default to 'writer' if no/invalid role claim
-          }
-
-          if (roleFromClaims === ROLES.ADMIN) {
-            setUserRole(ROLES.ADMIN);
-          } else {
-            // Check if user owns any workspace
-            const ownerQuery = query(
-              collection(db, 'workspaces'),
-              where('ownerId', '==', currentUser.uid),
-              limit(1)
-            );
-            const ownerSnap = await getDocs(ownerQuery);
-            if (!ownerSnap.empty) {
-              // User owns at least one workspace, elevate to admin for UI purposes
-              setUserRole(ROLES.ADMIN);
-            } else {
-              // User does not own a workspace, use their claimed role
-              setUserRole(roleFromClaims);
-            }
-          }
-        } catch (error) {
-          console.error("Error fetching custom claims or checking workspace ownership:", error);
-           try {
-            const ownerQueryFallback = query(
-              collection(db, 'workspaces'),
-              where('ownerId', '==', currentUser.uid),
-              limit(1)
-            );
-            const ownerSnapFallback = await getDocs(ownerQueryFallback);
-            if (!ownerSnapFallback.empty) {
-              setUserRole(ROLES.ADMIN);
-            } else {
-              setUserRole(ROLES.WRITER); // Default to writer if all checks fail
-            }
-           } catch (ownershipError) {
-             console.error("Error checking workspace ownership during fallback:", ownershipError);
-             setUserRole(ROLES.WRITER); // Ultimate fallback
-           }
-        }
-        */
       } else {
-        setUserRole(null); // No user, no role
+        setUserRole(null); 
       }
       setLoading(false);
     });
     return () => unsubscribe();
-  }, []); // Empty dependency array, runs once on mount.
+  }, []); 
 
   useEffect(() => {
-    if (!loading && pathname && isMounted) { // Client-side navigation effects should wait for mount
+    if (!loading && pathname && isMounted) { 
       const isPublicPath = PUBLIC_PATHS.includes(pathname);
       const isRootPath = pathname === "/";
 
@@ -116,17 +66,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           router.replace(DEFAULT_AUTHENTICATED_REDIRECT);
         }
       } else { // User is not logged in
-        if (!isPublicPath && !isRootPath) { // Trying to access a protected route
-          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT);
+        if (isRootPath) {
+          router.replace('/signup'); // Redirect to signup if on root path and not logged in
+        } else if (!isPublicPath) { // If on a protected path (and not root)
+          router.replace(DEFAULT_UNAUTHENTICATED_REDIRECT); // Redirect to login
         }
+        // If on a public path (like /login or /signup already), do nothing
       }
     }
   }, [user, loading, pathname, router, isMounted]);
 
 
-  // Conditional rendering for the global loader:
-  // This should NOT depend on `isMounted` to ensure server and client render consistently
-  // when auth is initially loading for a protected route.
   if (loading && pathname && !PUBLIC_PATHS.includes(pathname) && pathname !== "/") {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
@@ -149,4 +99,3 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
-
