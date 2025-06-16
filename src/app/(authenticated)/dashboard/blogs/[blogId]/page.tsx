@@ -19,7 +19,7 @@ import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { saveAs } from 'file-saver';
-import HTMLtoDOCX from 'html-to-docx';
+// HTMLtoDOCX import will be removed as it's now server-side only
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -60,6 +60,7 @@ export default function EditBlogPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
 
   const [title, setTitle] = useState("");
@@ -329,17 +330,37 @@ export default function EditBlogPage() {
 
   const handleDownloadDocx = async () => {
     const htmlContent = contentEditableRef.current?.innerHTML || editorContentHtml;
+    const blogTitle = title || 'blog_post';
+
     if (!htmlContent.trim()) {
       toast({ title: "Nothing to Download", description: "Generate or write content first.", variant: "destructive" });
       return;
     }
+    setIsDownloadingDocx(true);
+    toast({ title: "Generating DOCX...", description: "Please wait while your document is being prepared." });
+
     try {
-      const fileBuffer = await HTMLtoDOCX(htmlContent);
-      saveAs(fileBuffer as Blob, `${title.replace(/\s+/g, '_') || 'blog_post'}.docx`);
-      toast({ title: "Downloaded", description: "Blog post downloaded as .docx file."});
+      const response = await fetch('/api/download-docx', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ htmlContent, fileName: blogTitle }),
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to parse error response from server.' }));
+        throw new Error(errorData.message || `Server error: ${response.statusText}`);
+      }
+
+      const blob = await response.blob();
+      saveAs(blob, `${blogTitle.replace(/\s+/g, '_')}.docx`);
+      toast({ title: "Downloaded", description: "Blog post downloaded as .docx file." });
     } catch (error: any) {
       console.error("Error generating .docx file:", error);
-      toast({ title: "Download Failed", description: "Could not generate .docx file. Check console for details.", variant: "destructive" });
+      toast({ title: "Download Failed", description: `Could not generate .docx file: ${error.message}`, variant: "destructive" });
+    } finally {
+      setIsDownloadingDocx(false);
     }
   };
 
@@ -550,7 +571,7 @@ export default function EditBlogPage() {
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
   const isStrictlyComplianceLocked = isComplianceView && currentComplianceStatus === 'compliant';
   
-  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
+  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus || isDownloadingDocx;
   const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isStrictlyComplianceLocked;
   const complianceToolsDisabled = contentEditingDisabled;
 
@@ -630,32 +651,39 @@ export default function EditBlogPage() {
               </>
             )}
              {isComplianceView && user && (
-              <>
-                <Button
-                  onClick={handleSetCompliant}
-                  disabled={allOperationsDisabled || currentComplianceStatus === 'compliant'}
-                  variant="default"
-                  size="sm"
-                  className="bg-green-600 hover:bg-green-700 text-white"
-                >
-                  {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeCheck className="mr-2 h-4 w-4" />}
-                  Set as Compliant
-                </Button>
-                <Button
-                  onClick={handleOpenRejectionDialog}
-                  disabled={allOperationsDisabled || currentComplianceStatus === 'nonCompliant'}
-                  variant="destructive"
-                  size="sm"
-                >
-                  {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeX className="mr-2 h-4 w-4" />}
-                  Set as Non-Compliant
-                </Button>
-              </>
+                <div className="flex flex-wrap gap-2">
+                    <Button
+                    onClick={handleSetCompliant}
+                    disabled={allOperationsDisabled || currentComplianceStatus === 'compliant'}
+                    variant="default"
+                    size="sm"
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                    >
+                    {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeCheck className="mr-2 h-4 w-4" />}
+                    Set as Compliant
+                    </Button>
+                    <Button
+                    onClick={handleOpenRejectionDialog}
+                    disabled={allOperationsDisabled || currentComplianceStatus === 'nonCompliant'}
+                    variant="destructive"
+                    size="sm"
+                    >
+                    {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeX className="mr-2 h-4 w-4" />}
+                    Set as Non-Compliant
+                    </Button>
+                    <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm">
+                        {isDownloadingDocx ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileArchive className="mr-2 h-4 w-4" />}
+                        Download (.docx)
+                    </Button>
+                </div>
             )}
              {(!isWorkspaceView && !isComplianceView) && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
-                <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm"><FileArchive className="mr-2 h-4 w-4" />Download (.docx)</Button>
+                <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm">
+                    {isDownloadingDocx ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileArchive className="mr-2 h-4 w-4" />}
+                    Download (.docx)
+                </Button>
                 {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm" className="ml-auto"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
               </div>
             )}
