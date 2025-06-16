@@ -42,8 +42,10 @@
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
     "dotenv": "^16.5.0",
+    "file-saver": "^2.0.5",
     "firebase": "^11.9.1",
     "genkit": "1.1.0",
+    "html-to-docx": "^1.8.0",
     "lucide-react": "^0.475.0",
     "next": "15.0.0",
     "next-themes": "^0.3.0",
@@ -59,6 +61,7 @@
   },
   "devDependencies": {
     "@opentelemetry/exporter-jaeger": "^1.25.1",
+    "@types/file-saver": "^2.0.7",
     "@types/node": "^20",
     "@types/react": "^18",
     "@types/react-dom": "^18",

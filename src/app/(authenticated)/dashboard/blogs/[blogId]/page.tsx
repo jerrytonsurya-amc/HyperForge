@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, FileArchive, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,6 +18,8 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
+import { saveAs } from 'file-saver';
+import HTMLtoDOCX from 'html-to-docx';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -82,7 +84,7 @@ export default function EditBlogPage() {
   const viewMode = searchParams.get('view');
   const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
   const isComplianceView = viewMode === 'compliance';
-  const currentWorkspaceIdFromParams = searchParams.get('workspaceId'); // This is mostly for linking back or context
+  const currentWorkspaceIdFromParams = searchParams.get('workspaceId'); 
 
   const [complianceDocContent, setComplianceDocContent] = useState<string | null>(null);
   const [complianceDocFileName, setComplianceDocFileName] = useState<string>("");
@@ -324,6 +326,23 @@ export default function EditBlogPage() {
     document.body.removeChild(link);
     toast({ title: "Downloaded", description: "Blog post downloaded as .txt file."});
   };
+
+  const handleDownloadDocx = async () => {
+    const htmlContent = contentEditableRef.current?.innerHTML || editorContentHtml;
+    if (!htmlContent.trim()) {
+      toast({ title: "Nothing to Download", description: "Generate or write content first.", variant: "destructive" });
+      return;
+    }
+    try {
+      const fileBuffer = await HTMLtoDOCX(htmlContent);
+      saveAs(fileBuffer as Blob, `${title.replace(/\s+/g, '_') || 'blog_post'}.docx`);
+      toast({ title: "Downloaded", description: "Blog post downloaded as .docx file."});
+    } catch (error: any) {
+      console.error("Error generating .docx file:", error);
+      toast({ title: "Download Failed", description: "Could not generate .docx file. Check console for details.", variant: "destructive" });
+    }
+  };
+
 
   const { mutate: changeReviewStatus, isPending: isChangingStatus } = useMutation({
     mutationFn: async (newStatus: 'approved' | 'rejected') => {
@@ -634,10 +653,11 @@ export default function EditBlogPage() {
               </>
             )}
              {(!isWorkspaceView && !isComplianceView) && (
-              <>
+              <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
-                {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
-              </>
+                <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm"><FileArchive className="mr-2 h-4 w-4" />Download (.docx)</Button>
+                {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm" className="ml-auto"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
+              </div>
             )}
           </div>
         </div>
