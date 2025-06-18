@@ -1,7 +1,7 @@
 
 'use server';
 /**
- * @fileOverview An AI text humanization agent that uses detailed feedback.
+ * @fileOverview An AI text humanization agent that uses detailed feedback and specific stylistic directives.
  *
  * - advancedHumanizeText - A function that handles the text humanization process.
  * - AdvancedHumanizeTextInput - The input type for the advancedHumanizeText function.
@@ -40,7 +40,7 @@ const AdvancedHumanizeTextInputSchema = z.object({
       'Empathetic',
     ])
     .optional()
-    .describe('The desired tone of the humanized text. If not provided, will try to match existing or use a general engaging tone.'),
+    .describe('The desired tone of the humanized text. If not provided, will try to match existing or use a general engaging tone. This will override some general humanization rules if they conflict (e.g. a "Formal" tone will override a general instruction for "conversational" style).'),
   targetWordCount: z.number().optional().describe('The approximate target word count for the humanized text. If not provided, will aim for similar length.'),
   aiAnalysisFeedback: AIAnalysisFeedbackSchema,
 });
@@ -61,7 +61,7 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema},
-  config: { temperature: 0.7 }, 
+  config: { temperature: 0.75 }, 
   prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale if it were re-evaluated). Preserve the core meaning and information.
 
 HTML Content to Humanize:
@@ -73,11 +73,11 @@ Context (if provided):
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 {{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (try to maintain its presence naturally){{/if}}
 {{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (try to maintain its presence naturally){{/if}}
-{{#if tone}}Desired Tone: {{{tone}}}{{/if}}
-{{#if targetWordCount}}Target Word Count: Approximately {{{targetWordCount}}} words{{/if}}
+{{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below, e.g., a 'Formal' tone overrides general 'conversational' advice.){{/if}}
+{{#if targetWordCount}}Target WordCount: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
-A previous AI content analysis provided the following feedback. Focus meticulously on addressing these points to make the text sound much more human:
+A previous AI content analysis provided the following feedback. Focus meticulously on addressing these points in addition to the general humanization directives below:
 {{#if aiAnalysisFeedback.perplexityIndicator}}
 - Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low' or 'medium', significantly increase perplexity by varying sentence structures dramatically, using less predictable vocabulary, incorporating nuanced phrasing, and avoiding overly simplistic or common word choices. Aim for high perplexity. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
 {{/if}}
@@ -93,12 +93,27 @@ A previous AI content analysis provided the following feedback. Focus meticulous
 {{#if aiAnalysisFeedback.stylisticObservations}}
 - Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". Incorporate changes based on these to improve naturalness, flow, and engagement.
 {{/if}}
-Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics. Aim for a result that would convincingly pass as human-written and likely achieve a very low AI-generated score (e.g., under 15%) upon re-evaluation.
+Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics and applying the specific humanization directives below.
 {{else}}
-Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability. Aim for a result that would convincingly pass as human-written and likely achieve a very low AI-generated score (e.g., under 15%) upon re-evaluation.
+Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
 {{/if}}
 
-Rewrite the HTML content to be as human-like as possible. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
+Specific Humanization Directives to Apply (Prioritize these unless they directly conflict with a user-specified 'tone' like 'Formal' or 'Academic'):
+1.  **First-Person Perspective**: Rewrite the content from a first-person perspective (using "I", "we", "my", "our") wherever it feels natural and appropriate to the content. This should be the dominant perspective to create a personal connection.
+2.  **Stronger, Direct Sentences**: Employ stronger, more direct verbs and phrasing. For example, prefer "will" or "must" over "can" or "may" to convey confidence where appropriate. Actively convert passive voice to active voice if it strengthens the statement and makes it more direct.
+3.  **Minimize "-ing" Words**: Reduce the use of words ending in "-ing" (gerunds and present participles). Opt for simpler verb forms or alternative phrasings if it maintains clarity and sounds natural. For example, instead of "Continuing to observe...", try "We continue to observe..." or "Observation continues...".
+4.  **Simple, Accessible English**: Prefer common, everyday English vocabulary. Avoid overly academic, esoteric, jargonistic, or unnecessarily complex words. The language should be clear, straightforward, and easily understood.
+5.  **Conversational Tone**: Adopt a conversational and engaging tone. Use contractions (e.g., "it's", "you're", "we'll") and directly address the reader ("you") where appropriate. This directive is overridden if a 'Formal' or 'Academic' tone is explicitly selected by the user.
+6.  **First Paragraph Hook**: The first paragraph of the blog post MUST start with one of the following:
+    *   A compelling and relevant statistic.
+    *   An emotionally resonant statement or question.
+    *   A clear problem statement immediately followed by a hook that hints at the solution or the blog's core value proposition.
+7.  **Infuse Emotion**: Subtly weave appropriate emotions (e.g., enthusiasm, curiosity, empathy, concern, excitement) into the text to make it more relatable and engaging. The emotion should align with the topic and the overall specified tone.
+8.  **Highly Inconsistent Sentence Lengths**: This is critical. Create significant variation in sentence length. Mix very short, punchy sentences (even 2-5 words) with medium-length sentences and longer, more descriptive or explanatory ones. Avoid any monotonous rhythm.
+9.  **Include Uncertainty or Nuance**: Where appropriate for the subject matter, introduce elements of uncertainty, acknowledge mixed opinions, or present different perspectives. Avoid making overly strong, unqualified, or absolute assertions if the topic is nuanced or open to interpretation. Use phrases like "it seems that," "one might consider," "it's possible that," "some argue," "however, others believe."
+10. **Avoid Robotic Perfection in Punctuation & Flow**: While maintaining grammatical correctness, aim for a natural, human-like flow in punctuation. This means avoiding overly rigid or formulaic punctuation. For example, sometimes an em-dash can be more conversational than a semicolon, or sentence fragments might be used *very sparingly* for effect in a conversational piece. The goal is to break patterns of perfect, AI-like punctuation, not to introduce errors. Ensure the text does NOT contain typos or grammatical mistakes.
+
+Rewrite the HTML content to be as human-like as possible according to ALL the above instructions. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
 Return only the humanized HTML content in the 'humanizedHtmlContent' field.
 `,
 });
@@ -135,5 +150,7 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
+
+    
 
     
