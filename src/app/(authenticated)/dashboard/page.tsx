@@ -93,7 +93,7 @@ const RichTextToolbarMock = ({
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
-  const { user: currentUser, userRole, loading: authLoading } = useAuth(); 
+  const { user: currentUser, userRole, loading: authLoading, simulatedRole } = useAuth(); 
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -514,10 +514,11 @@ export default function BlogPostEditor() {
     setIsHumanizing(true);
     toast({ title: 'Humanizing Content...', description: 'AI is analyzing and refining the text.', duration: 3000 });
     
+    // Get initial AI assessment feedback
     const initialAssessmentResult = await handleCheckContentCharacteristics(currentEditorContent);
-    if (!initialAssessmentResult) {
+    if (!initialAssessmentResult) { // handleCheckContentCharacteristics returns null on error or empty content
         setIsHumanizing(false);
-        toast({ title: 'Humanization Cancelled', description: 'Initial content assessment failed.', variant: 'destructive' });
+        toast({ title: 'Humanization Cancelled', description: 'Initial content assessment failed or content was empty.', variant: 'destructive' });
         return;
     }
     
@@ -529,15 +530,16 @@ export default function BlogPostEditor() {
             secondaryKeyword: currentFormValues.secondaryKeyword,
             tone: currentFormValues.tone,
             targetWordCount: Number(currentFormValues.targetWordCount),
-            aiAnalysisFeedback: initialAssessmentResult.detailedAnalysis as AIAnalysisFeedback,
+            aiAnalysisFeedback: initialAssessmentResult.detailedAnalysis as AIAnalysisFeedback, // Pass the analysis
         };
         const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
         const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
-        setGeneratedContent(newHumanizedContent); 
-        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent;
-        toast({ title: 'Humanization Complete!', description: 'Content refined based on AI characteristics. Re-assessing...', duration: 5000 });
+        setGeneratedContent(newHumanizedContent); // Update state which then updates editor via useEffect
+        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; // Directly set editor content as well
+        toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
+        // Re-run analyses on the newly humanized content
         await handleCheckContentCharacteristics(newHumanizedContent);
         await handleCheckPlagiarism(newHumanizedContent); 
         await runPostGenerationAnalyses(newHumanizedContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
@@ -621,7 +623,7 @@ export default function BlogPostEditor() {
     }
   };
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && !simulatedRole)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
