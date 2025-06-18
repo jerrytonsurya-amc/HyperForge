@@ -8,7 +8,7 @@
  * - AssessContentCharacteristicsOutput - The return type for the function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai}from '@/ai/genkit';
 import {z}from 'genkit';
 
 const AssessContentCharacteristicsInputSchema = z.object({
@@ -19,13 +19,13 @@ const AssessContentCharacteristicsInputSchema = z.object({
 export type AssessContentCharacteristicsInput = z.infer<typeof AssessContentCharacteristicsInputSchema>;
 
 const DetailedAnalysisSchema = z.object({
-  perplexityIndicator: z.enum(['low', 'medium', 'high']).describe("Assessment of text predictability. Critically, 'low' perplexity (highly predictable text, common in AI writing) is a VERY STRONG indicator of AI generation and should push the score significantly towards 100."),
-  perplexityJustification: z.string().describe("Reasoning for the perplexity assessment, noting if low perplexity heavily influenced the score."),
-  burstinessIndicator: z.enum(['low', 'medium', 'high']).describe("Assessment of sentence length and structure variation. Critically, 'low' burstiness (uniform sentence structures, common in AI writing) is a VERY STRONG indicator of AI generation and should push the score significantly towards 100."),
-  burstinessJustification: z.string().describe("Reasoning for the burstiness assessment, noting if low burstiness heavily influenced the score."),
-  patternAnalysis: z.string().describe("Notes on repetitive phrases, formality, structural tendencies, or other AI-like patterns observed. Be hyper-vigilant for common AI sentence starters, transitions, and lack of depth."),
-  identifiedPatterns: z.array(z.string()).optional().describe("Specific examples of repetitive or AI-like patterns found in the text, if any."),
-  stylisticObservations: z.string().describe("Other relevant stylistic observations regarding tone, vocabulary, flow, and lack of human nuance that contribute to the authenticity assessment."),
+  perplexityIndicator: z.enum(['low', 'medium', 'high']).describe("Assessment of text predictability. 'Low' perplexity (highly predictable text, common in AI writing) is a strong indicator of AI generation. 'High' perplexity suggests more human-like unpredictability."),
+  perplexityJustification: z.string().describe("Reasoning for the perplexity assessment, noting specific examples of predictability or variability."),
+  burstinessIndicator: z.enum(['low', 'medium', 'high']).describe("Assessment of sentence length and structure variation. 'Low' burstiness (uniform sentence structures, common in AI writing) is a strong indicator of AI generation. 'High' burstiness suggests more human-like sentence variety."),
+  burstinessJustification: z.string().describe("Reasoning for the burstiness assessment, noting specific examples of uniformity or diversity in sentence construction."),
+  patternAnalysis: z.string().describe("Notes on repetitive phrases, formality, structural tendencies, or other AI-like patterns observed. Be vigilant for common AI sentence starters, transitions, and lack of depth. Conversely, note unique human-like patterns."),
+  identifiedPatterns: z.array(z.string()).optional().describe("Specific examples of repetitive or AI-like patterns found in the text, if any. Also list any uniquely human patterns if observed."),
+  stylisticObservations: z.string().describe("Other relevant stylistic observations regarding tone, vocabulary, flow, and the presence or absence of human nuance that contribute to the authenticity assessment."),
 });
 
 const AssessContentCharacteristicsOutputSchema = z.object({
@@ -33,10 +33,10 @@ const AssessContentCharacteristicsOutputSchema = z.object({
     .number()
     .min(0)
     .max(100)
-    .describe('Estimated likelihood score (0-100) of the content being AI-generated. 0 suggests very human-like, 100 suggests very AI-like. BE EXTREMELY UNFORGIVING. Default to a high score if any significant AI patterns are detected. Content from LLMs like ChatGPT, without substantial human revision, should almost always score 85-100%.'),
-  overallAssessment: z.string().describe('A summary explaining the authenticity score, highlighting key findings based on the analysis of perplexity, burstiness, and observed patterns. Reflect an extremely critical assessment. If perplexity or burstiness is low, this MUST be a primary factor for a high AI score.'),
+    .describe('Estimated likelihood score (0-100) of the content being AI-generated. 0 suggests very human-like, 100 suggests very AI-like. Evaluate based on a balanced assessment of the factors below.'),
+  overallAssessment: z.string().describe('A summary explaining the authenticity score, highlighting key findings based on the analysis of perplexity, burstiness, and observed patterns. Explain why the score was given.'),
   detailedAnalysis: DetailedAnalysisSchema,
-  suggestionsForImprovement: z.array(z.string()).optional().describe('Actionable suggestions to make the text sound more human-like if it scores high on AI-generated indicators (e.g., > 50). Empty if content appears exceptionally human-like.'),
+  suggestionsForImprovement: z.array(z.string()).optional().describe('Actionable suggestions to make the text sound more human-like if it scores high on AI-generated indicators (e.g., > 60). Empty if content appears human-like or has mixed signals with no clear path for improvement.'),
 });
 export type AssessContentCharacteristicsOutput = z.infer<typeof AssessContentCharacteristicsOutputSchema>;
 
@@ -50,10 +50,10 @@ const assessContentPrompt = ai.definePrompt({
   name: 'assessContentCharacteristicsPrompt',
   input: {schema: AssessContentCharacteristicsInputSchema},
   output: {schema: AssessContentCharacteristicsOutputSchema},
-  config: { temperature: 0.2 }, // Extremely low temperature for maximum adherence and critical analysis
-  prompt: `You are an AI Detection Specialist, an *extremely unforgiving and hyper-critical* linguistic analyst. Your primary function is to identify *any trace* of AI-generated text with a strong bias towards classifying text as AI-generated unless proven otherwise by overwhelming evidence of human authorship. You must *never* give the benefit of the doubt. If elements *could* be AI-generated, they *must* contribute to a high AI-generated score.
+  config: { temperature: 0.4 }, // Slightly increased temperature for more nuanced scoring
+  prompt: `You are an AI Detection Specialist, a discerning linguistic analyst. Your primary function is to identify characteristics of AI-generated text versus human-written text. Provide a balanced assessment.
 
-Analyze the provided HTML Content based on the principles of perplexity, burstiness, pattern recognition, and statistical textual analysis with extreme rigor.
+Analyze the provided HTML Content based on the principles of perplexity, burstiness, pattern recognition, and statistical textual analysis.
 
 Contextual Information:
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
@@ -65,43 +65,36 @@ HTML Content to Analyze:
 </content>
 
 Analysis Instructions:
-1.  **Authenticity Score (0-100)**: Provide a score reflecting the likelihood of AI generation. *Err aggressively on the side of caution*. Even a few significant AI tells should result in a very high score. Content directly from LLMs like ChatGPT, without substantial human alteration, MUST score in the 85-100% range.
-    *   0-10: Flawlessly human. Exhibits profound linguistic variation, unique personal voice, deep original insights, and natural idiomatic language. *This score should be exceedingly rare and almost impossible for current AI.*
-    *   11-30: Strong human signals, almost zero AI-like predictability or patterns. High perplexity and high burstiness expected.
-    *   31-50: Mixed signals. Some AI-like patterns (e.g., some predictability, some uniformity in sentence structure) are becoming noticeable but not pervasive. *Be very critical if text falls here – is it truly mixed or just subtly AI?*
-    *   51-70: Strong AI indicators. Content feels formulaic, predictable, or uses common AI phrasing. *Low perplexity or low burstiness alone can push content into this range or higher.*
-    *   71-90: Very likely AI-generated. Shows *multiple, clear indicators* such as low perplexity/burstiness, common AI sentence structures, repetitive transitions, or generic statements.
-    *   91-100: Almost certainly AI-generated. Exhibits *strong and pervasive patterns* of predictability, uniformity, lack of nuanced expression, and textbook AI phrasing. **Default to this range for typical unedited LLM output.**
+1.  **Authenticity Score (0-100)**: Provide a score reflecting the likelihood of AI generation.
+    *   0-10: Appears almost certainly human-written. Exhibits profound linguistic variation, unique personal voice, deep original insights, natural idiomatic language, and high perplexity/burstiness.
+    *   11-30: Strong human signals. Likely human-written with high originality, good perplexity/burstiness, and few, if any, AI-like patterns.
+    *   31-50: Mixed signals or potentially well-edited AI. May show some human-like qualities but also some AI indicators (e.g., moderate predictability, some uniformity in sentence structure). Could also be human text that is very formal or structured.
+    *   51-70: Likely AI-assisted or AI-generated with some human editing. Several AI indicators such as moderate to low perplexity or burstiness, or noticeable AI phrasing patterns.
+    *   71-90: Very likely AI-generated. Shows multiple, clear indicators such as low perplexity, low burstiness, common AI sentence structures, repetitive transitions, generic statements, or lack of nuanced expression.
+    *   91-100: Overwhelmingly AI-generated characteristics. Exhibits strong and pervasive patterns of predictability, uniformity, lack of nuanced expression, and textbook AI phrasing. Unedited LLM output often falls here.
 
-2.  **Overall Assessment**: Summarize your reasoning for the authenticity score, directly linking it to your findings in the detailed analysis. Maintain an *extremely critical and decisive* tone. If perplexity is 'low' or burstiness is 'low', this *must* be cited as a primary reason for a high AI score.
+2.  **Overall Assessment**: Summarize your reasoning for the authenticity score, directly linking it to your findings in the detailed analysis. Maintain a balanced and analytical tone. Explain *why* the score was given, referencing specific findings.
 
-3.  **Detailed Analysis**: This section is CRUCIAL. Provide an exhaustive and hyper-critical analysis.
+3.  **Detailed Analysis**: This section is CRUCIAL. Provide an objective analysis.
     *   **Perplexity**:
-        *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. 'Low' perplexity (highly predictable text, common in AI) is a *VERY STRONG SIGNAL* of AI generation and *MUST* heavily influence the score towards 100. 'Medium' perplexity should also be viewed with high suspicion.
-        *   'perplexityJustification': Detail *why* the text's predictability points to AI origin, with specific examples of predictable phrases or word sequences.
+        *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. 'Low' perplexity (highly predictable text, common in AI) is a strong signal of AI generation. 'High' perplexity suggests more human-like unpredictability.
+        *   'perplexityJustification': Detail *why* the text's predictability (or lack thereof) contributes to the assessment, with specific examples.
     *   **Burstiness**:
-        *   'burstinessIndicator': Assess if text has 'low', 'medium', or 'high' burstiness. 'Low' burstiness (uniform sentence lengths and structures, common in AI) is a *VERY STRONG SIGNAL* of AI generation and *MUST* heavily influence the score towards 100. 'Medium' burstiness should also be viewed with high suspicion.
-        *   'burstinessJustification': Detail *why* the sentence structure variation (or lack thereof) points to AI origin, with specific examples of repetitive structures.
+        *   'burstinessIndicator': Assess if text has 'low', 'medium', or 'high' burstiness. 'Low' burstiness (uniform sentence lengths and structures, common in AI) is a strong signal of AI generation. 'High' burstiness suggests more human-like sentence variety.
+        *   'burstinessJustification': Detail *why* the sentence structure variation (or lack thereof) contributes to the assessment, with specific examples.
     *   **Pattern Recognition**:
-        *   'patternAnalysis': Be *hyper-vigilant* for and meticulously describe:
-            *   *Overuse of common transition words*: (e.g., 'Furthermore', 'Moreover', 'In addition', 'However', 'Therefore', 'Consequently', 'It is important to note', 'In conclusion', 'Looking ahead', 'Delving deeper', 'Navigating the complexities').
-            *   *Excessively formal, overly explanatory, or consistently neutral/objective tone* even when not editorially appropriate.
-            *   *Repetitive sentence starters or structures*: (e.g., "The fact that...", "One of the key aspects is...", "This is because...").
-            *   *Generic, vague, or clichéd statements* that lack specificity, depth, or originality. Content that rehashes information without unique angles.
-            *   *Listicle-like structure or overuse of numbered/bulleted lists* where a more narrative style would be natural.
-            *   *Perfect grammar and syntax used consistently* in a way that feels less natural than typical human writing.
-            *   *Predictable vocabulary choices*, avoidance of nuanced or highly specific terminology unless clearly demonstrated from context.
-            *   *Presence of "hallucinated" facts or slightly off information.*
-        *   'identifiedPatterns': List *multiple specific examples* of such patterns if found.
+        *   'patternAnalysis': Describe:
+            *   *Common AI patterns*: Overuse of certain transition words (e.g., 'Furthermore', 'Moreover', 'In addition', 'However', 'Therefore', 'It is important to note', 'In conclusion', 'Delving deeper'). Excessively formal or consistently neutral tone. Repetitive sentence starters. Generic, vague statements.
+            *   *Human-like patterns*: Unique phrasing, personal anecdotes (if appropriate for context), idiosyncratic style, rhetorical questions, natural-sounding contractions, or humor.
+        *   'identifiedPatterns': List specific examples of such patterns if found.
     *   **Stylistic Observations**: Focus on:
-        *   **Vocabulary & Phrasing**: Is it rich and precise yet natural, or does it lean on common AI-preferred terms, overly simplistic language, or slightly awkward/unidiomatic phrasing?
-        *   **Presence of Personal Pronouns ("I", "my")**: While these *can* indicate human writing, their mere presence *DOES NOT* negate AI-generation if other AI patterns (low perplexity/burstiness, generic phrasing) are dominant. The AI should remain critical.
+        *   **Vocabulary & Phrasing**: Is it rich and precise yet natural, or does it lean on common AI-preferred terms, overly simplistic language, or slightly awkward/unidiomatic phrasing? Does it show a unique voice?
         *   **Originality & Depth**: Does it present ideas freshly and with insight, or rehash common knowledge superficially?
-        *   **Short Text Handling**: For very short texts (e.g., under 75 words), acknowledge that full analysis is harder, but if strong AI patterns (e.g., extremely low perplexity for its length, common AI phrases) are present, a high AI score is still warranted.
+        *   **Short Text Handling**: For very short texts (e.g., under 75 words), acknowledge that analysis is less definitive, but still assess based on observable characteristics.
 
-4.  **Suggestions for Improvement**: If the content scores as potentially AI-generated (e.g., score > 50), provide 2-4 *highly specific, actionable, and impactful* suggestions to make it sound *indistinguishably human*, directly tied to your critical findings. If it appears exceptionally human-like (score <= 10), this can be empty or "Content appears exceptionally human-like; no significant AI patterns detected."
+4.  **Suggestions for Improvement**: If the content scores as significantly AI-generated (e.g., score > 60), provide 2-4 specific, actionable suggestions to make it sound more human-like. If it appears human-like or has mixed signals with no clear path for improvement (e.g., score <= 60), this can be empty or "Content exhibits a mix of characteristics; consider manual review for specific stylistic goals."
 
-Your goal is to be as stringent as possible. If there's doubt, assume AI involvement. Your primary role is to flag potential AI content effectively. Ensure your output strictly adheres to the JSON schema.
+Your goal is to provide an informed estimate based on the textual evidence. Ensure your output strictly adheres to the JSON schema.
 `,
 });
 
@@ -117,18 +110,18 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
       if (!response || !response.output || !response.output.detailedAnalysis) {
         console.error('assessContentCharacteristicsFlow: LLM did not return a valid output structure, or detailedAnalysis is missing.');
         const fallbackOutput: AssessContentCharacteristicsOutput = {
-            authenticityScore: 90, // Default to a very high score on critical failure
-            overallAssessment: 'AI model did not return a complete analysis. Detailed breakdown unavailable. Treat content as highly suspect of AI generation. Perplexity and burstiness could not be determined but assume AI-like characteristics.',
+            authenticityScore: 75, // Adjusted fallback: still cautious but not extreme
+            overallAssessment: 'AI model did not return a complete analysis. Detailed breakdown unavailable. Assess content carefully as AI characteristics could not be fully determined.',
             detailedAnalysis: {
-                perplexityIndicator: 'low',
-                perplexityJustification: 'Default due to missing data from LLM. Assume low perplexity (AI-like).',
-                burstinessIndicator: 'low',
-                burstinessJustification: 'Default due to missing data from LLM. Assume low burstiness (AI-like).',
-                patternAnalysis: 'Default due to missing data from LLM. Assume presence of AI patterns.',
+                perplexityIndicator: 'medium', // Neutral default
+                perplexityJustification: 'Default due to missing data from LLM. Assume medium perplexity.',
+                burstinessIndicator: 'medium', // Neutral default
+                burstinessJustification: 'Default due to missing data from LLM. Assume medium burstiness.',
+                patternAnalysis: 'Default due to missing data from LLM. Assume presence of some common patterns.',
                 identifiedPatterns: [],
-                stylisticObservations: 'Default due to missing data from LLM. Assume lack of human nuance.'
+                stylisticObservations: 'Default due to missing data from LLM. Assume a neutral style.'
             },
-            suggestionsForImprovement: ['Review content manually with extreme scrutiny as AI analysis was incomplete. Focus on drastically varying sentence structure, vocabulary, injecting unique insights, and removing common AI phrases.'],
+            suggestionsForImprovement: ['Review content manually with scrutiny as AI analysis was incomplete. Focus on diversifying sentence structure, vocabulary, and injecting unique insights if AI-like qualities are suspected.'],
         };
         return fallbackOutput;
       }
@@ -147,8 +140,8 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
         detailMessage = error;
       }
       const errorFallbackOutput: AssessContentCharacteristicsOutput = {
-            authenticityScore: 95, // Default to an extremely high score on error, indicating extreme caution
-            overallAssessment: `Failed to assess content due to an error: ${detailMessage}. Treat content as almost certainly AI-generated. Assume low perplexity and low burstiness.`,
+            authenticityScore: 80, // Adjusted fallback
+            overallAssessment: `Failed to assess content due to an error: ${detailMessage}. Treat content with caution, assuming a higher likelihood of AI generation. Assume AI-like characteristics for perplexity and burstiness.`,
             detailedAnalysis: {
                 perplexityIndicator: 'low',
                 perplexityJustification: 'Error during analysis. Assume low perplexity (AI-like).',
@@ -158,11 +151,13 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
                 identifiedPatterns: [],
                 stylisticObservations: 'Error during analysis. Assume lack of human nuance.'
             },
-            suggestionsForImprovement: ['Review content manually with extreme scrutiny due to an error in AI analysis. Aggressively rewrite sections that seem unnatural, predictable, or lack depth. Focus on making it sound uniquely human.'],
+            suggestionsForImprovement: ['Review content manually with extreme scrutiny due to an error in AI analysis. Aggressively rewrite sections that seem unnatural or predictable.'],
         };
         return errorFallbackOutput;
     }
   }
 );
+
+    
 
     
