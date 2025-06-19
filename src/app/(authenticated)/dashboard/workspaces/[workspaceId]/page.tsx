@@ -17,7 +17,7 @@ import {
   type WorkspaceMemberRole 
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
@@ -203,8 +203,8 @@ export default function WorkspaceDetailPage() {
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
     mutationFn: async (roleToAssign: WorkspaceMemberRole) => {
       if (!workspaceId || !user?.uid) throw new Error("Workspace or user ID is missing.");
-      if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member'].includes(roleToAssign)) {
-        throw new Error("A valid role (reviewer, compliance, editor, member) must be specified for the invite link.");
+      if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
+        throw new Error("A valid role (reviewer, compliance, editor, member, writer) must be specified for the invite link.");
       }
       console.log(`[Page] Generating token for workspace ${workspaceId}, owner ${user.uid}, role ${roleToAssign}`);
       if (!workspaceId || !user.uid || !roleToAssign) { // Stricter check
@@ -443,6 +443,10 @@ export default function WorkspaceDetailPage() {
                   <Card className="bg-muted/30">
                     <CardContent className="p-4 space-y-4">
                       <div className="flex flex-col sm:flex-row gap-2">
+                        <Button onClick={() => handleGenerateInviteLink('writer')} disabled={actualIsGenerating} className="flex-1">
+                          {actualIsGenerating && generatedLinkRole !== 'writer' ? <Share2 className="mr-2 h-4 w-4" /> : (actualIsGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PenSquare className="mr-2 h-4 w-4" />) }
+                          Generate Writer Invite
+                        </Button>
                         <Button onClick={() => handleGenerateInviteLink('reviewer')} disabled={actualIsGenerating} className="flex-1">
                           {actualIsGenerating && generatedLinkRole !== 'reviewer' ? <Share2 className="mr-2 h-4 w-4" /> : (actualIsGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserCheck className="mr-2 h-4 w-4" />) }
                           Generate Reviewer Invite
@@ -497,3 +501,4 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
+

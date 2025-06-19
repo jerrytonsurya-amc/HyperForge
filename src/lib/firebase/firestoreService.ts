@@ -37,7 +37,7 @@ export interface Workspace {
   updatedAt: Timestamp;
 }
 
-export type WorkspaceMemberRole = 'owner' | 'editor' | 'reviewer' | 'compliance' | 'member';
+export type WorkspaceMemberRole = 'owner' | 'editor' | 'reviewer' | 'compliance' | 'member' | 'writer';
 
 export interface WorkspaceMember {
   id: string;
@@ -608,8 +608,8 @@ export const processInviteAndAddMember = async (
 export const generateWorkspaceInvitationToken = async (workspaceId: string, ownerId: string, roleToAssign: WorkspaceMemberRole): Promise<string> => {
   if (!workspaceId) throw new Error("Workspace ID is required to generate an invite token.");
   if (!ownerId) throw new Error("Owner ID is required to generate an invite token.");
-  if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member'].includes(roleToAssign)) {
-    throw new Error("A valid role (reviewer, compliance, editor, member) must be specified for the invite link.");
+  if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
+    throw new Error("A valid role (reviewer, compliance, editor, member, writer) must be specified for the invite link.");
   }
 
   const token = `${workspaceId}_${ownerId}_${roleToAssign}_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
@@ -679,3 +679,4 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
+
