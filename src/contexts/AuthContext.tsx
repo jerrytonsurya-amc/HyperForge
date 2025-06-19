@@ -38,14 +38,14 @@ export type UserRole = typeof ROLES[keyof typeof ROLES] | null;
 
 // Helper function to determine effective role
 const determineEffectiveRole = (memberRoles: WorkspaceMember['role'][]): UserRole => {
-  if (memberRoles.includes('owner')) return ROLES.ADMIN; // Map 'owner' to ADMIN
-  if (memberRoles.includes('admin')) return ROLES.ADMIN; // If an explicit 'admin' role exists for workspaces
+  if (memberRoles.includes('owner')) return ROLES.ADMIN; // 'owner' in a workspace still maps to the app's ADMIN role.
+  if (memberRoles.includes('admin')) return ROLES.WRITER; // 'admin' in a workspace now maps to the app's WRITER role.
   if (memberRoles.includes('writer')) return ROLES.WRITER;
   if (memberRoles.includes('editor')) return ROLES.WRITER; // Map 'editor' to WRITER
   if (memberRoles.includes('compliance')) return ROLES.COMPLIANCE;
   if (memberRoles.includes('reviewer')) return ROLES.REVIEWER;
-  if (memberRoles.includes('member')) return ROLES.REVIEWER; // Map generic 'member' to REVIEWER for restricted view
-  return null; // Default if no specific role found or user has no workspace memberships
+  if (memberRoles.includes('member')) return ROLES.REVIEWER; // Map generic 'member' to REVIEWER
+  return null; 
 };
 
 
