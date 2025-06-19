@@ -17,7 +17,8 @@ import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput, type AIAnalysisFeedback } from '@/ai/flows/advanced-humanize-flow';
+import { type AdvancedHumanizeTextOutput, type AIAnalysisFeedback } from '@/ai/flows/advanced-humanize-flow'; // Removed AdvancedHumanizeTextInput as it's not used here
+import { externalHumanizeText, type ExternalHumanizeTextInput, type ExternalHumanizeTextOutput } from '@/ai/flows/external-humanize-text-flow';
 import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
@@ -93,7 +94,7 @@ const RichTextToolbarMock = ({
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
-  const { user: currentUser, userRole, loading: authLoading, simulatedRole } = useAuth(); 
+  const { user: currentUser, userRole, loading: authLoading } = useAuth(); 
   const queryClient = useQueryClient();
   const router = useRouter();
 
@@ -498,54 +499,42 @@ export default function BlogPostEditor() {
   const handleHumanize = async () => {
     const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
-      toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
-      return;
-    }
-
-    const currentFormValues = form.getValues();
-    const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'secondaryKeyword', 'tone', 'targetWordCount'];
-    const allFieldsValid = await form.trigger(requiredFields);
-
-    if (!allFieldsValid) {
-        toast({ title: 'Form Incomplete for Humanization', description: 'Humanization requires Blog Title, Keywords, Tone, and Word Count.', variant: 'destructive', duration: 7000 });
+        toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
         return;
     }
 
     setIsHumanizing(true);
-    toast({ title: 'Humanizing Content...', description: 'AI is analyzing and refining the text.', duration: 3000 });
-    
-    // Get initial AI assessment feedback
-    const initialAssessmentResult = await handleCheckContentCharacteristics(currentEditorContent);
-    if (!initialAssessmentResult) { // handleCheckContentCharacteristics returns null on error or empty content
-        setIsHumanizing(false);
-        toast({ title: 'Humanization Cancelled', description: 'Initial content assessment failed or content was empty.', variant: 'destructive' });
-        return;
-    }
-    
+    toast({ title: 'Humanizing Content...', description: 'AI is refining the text using the external service.', duration: 3000 });
+    const currentFormValues = form.getValues(); // Get current form values for context
+
     try {
-        const humanizeInput: AdvancedHumanizeTextInput = {
-            htmlContent: currentEditorContent, 
-            blogTitle: currentFormValues.blogTitle,
-            primaryKeyword: currentFormValues.primaryKeyword,
-            secondaryKeyword: currentFormValues.secondaryKeyword,
-            tone: currentFormValues.tone,
-            targetWordCount: Number(currentFormValues.targetWordCount),
-            aiAnalysisFeedback: initialAssessmentResult.detailedAnalysis as AIAnalysisFeedback, // Pass the analysis
+        const humanizeInput: ExternalHumanizeTextInput = {
+            htmlContent: currentEditorContent,
+            blogTitle: currentFormValues.blogTitle || undefined, // Provide context if available
+            tone: currentFormValues.tone, // Provide context if available
         };
-        const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
+        const humanizationResult: ExternalHumanizeTextOutput = await externalHumanizeText(humanizeInput);
         const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
         setGeneratedContent(newHumanizedContent); // Update state which then updates editor via useEffect
-        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; // Directly set editor content as well
+        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; // Directly set editor content
+        
         toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
         // Re-run analyses on the newly humanized content
         await handleCheckContentCharacteristics(newHumanizedContent);
         await handleCheckPlagiarism(newHumanizedContent); 
-        await runPostGenerationAnalyses(newHumanizedContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+        await runPostGenerationAnalyses(
+            newHumanizedContent, 
+            currentFormValues.blogTitle, 
+            currentFormValues.primaryKeyword, 
+            generatedMetaTitle, // Use existing meta title or regenerate if humanization should affect it
+            generatedMetaDescription, // Same for meta description
+            currentFormValues.targetWordCount // Use existing target word count
+        );
         
     } catch (error: any) {
-        toast({ title: 'Humanization Failed', description: error.message || 'Could not humanize content.', variant: 'destructive' });
+        toast({ title: 'Humanization Failed', description: error.message || 'Could not humanize content using the external service.', variant: 'destructive' });
     } finally {
         setIsHumanizing(false);
     }
@@ -623,7 +612,7 @@ export default function BlogPostEditor() {
     }
   };
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && !simulatedRole)) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -1086,6 +1075,3 @@ export default function BlogPostEditor() {
     </div>
   );
 }
-
-
-    
