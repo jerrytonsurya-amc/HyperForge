@@ -37,7 +37,7 @@ export interface Workspace {
   updatedAt: Timestamp;
 }
 
-export type WorkspaceMemberRole = 'owner' | 'editor' | 'reviewer' | 'compliance' | 'member' | 'writer';
+export type WorkspaceMemberRole = 'owner' | 'admin' | 'editor' | 'reviewer' | 'compliance' | 'member' | 'writer';
 
 export interface WorkspaceMember {
   id: string;
