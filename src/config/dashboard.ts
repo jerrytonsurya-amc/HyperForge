@@ -6,7 +6,7 @@ import {
   Users, 
   ShieldCheck,
 } from 'lucide-react';
-import { ROLES, type UserRole } from '@/contexts/AuthContext'; // Import ROLES
+import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
 export interface NavItem {
   title: string;
@@ -15,7 +15,7 @@ export interface NavItem {
   disabled?: boolean;
   external?: boolean;
   label?: string;
-  allowedRoles?: UserRole[]; // Define which roles can see this item
+  allowedRoles?: UserRole[]; 
 }
 
 export const navItems: NavItem[] = [
@@ -35,12 +35,16 @@ export const navItems: NavItem[] = [
     title: 'Workspaces',
     href: '/dashboard/workspaces',
     icon: Users,
-    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
+    // Reviewers and Compliance officers need to see workspaces they are part of.
+    // Admins and Writers can create/manage workspaces.
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE],
   },
   {
     title: 'Compliance',
     href: '/dashboard/compliance',
     icon: ShieldCheck,
-    allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN],
+    // Primarily for Compliance role and Admins. Reviewers might view status.
+    allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER],
   },
 ];
+

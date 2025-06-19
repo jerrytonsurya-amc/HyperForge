@@ -9,7 +9,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
-import type { ProcessInviteResult } from '@/lib/firebase/firestoreService';
+import type { ProcessInviteResult, WorkspaceMember } from '@/lib/firebase/firestoreService';
 import { processInviteAndAddMember } from '@/lib/firebase/firestoreService';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from "@/hooks/use-toast";
@@ -23,7 +23,7 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const PUBLIC_PATHS = ['/login']; // Removed '/signup'
+const PUBLIC_PATHS = ['/login']; 
 const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
 const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login'; 
 
@@ -35,6 +35,19 @@ export const ROLES = {
 } as const;
 
 export type UserRole = typeof ROLES[keyof typeof ROLES] | null;
+
+// Helper function to determine effective role
+const determineEffectiveRole = (memberRoles: WorkspaceMember['role'][]): UserRole => {
+  if (memberRoles.includes('owner')) return ROLES.ADMIN; // Map 'owner' to ADMIN
+  if (memberRoles.includes('admin')) return ROLES.ADMIN; // If an explicit 'admin' role exists for workspaces
+  if (memberRoles.includes('writer')) return ROLES.WRITER;
+  if (memberRoles.includes('editor')) return ROLES.WRITER; // Map 'editor' to WRITER
+  if (memberRoles.includes('compliance')) return ROLES.COMPLIANCE;
+  if (memberRoles.includes('reviewer')) return ROLES.REVIEWER;
+  if (memberRoles.includes('member')) return ROLES.REVIEWER; // Map generic 'member' to REVIEWER for restricted view
+  return null; // Default if no specific role found or user has no workspace memberships
+};
+
 
 function AuthProviderContent({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -52,10 +65,28 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        setUserRole(ROLES.ADMIN); // FOR UI DEBUGGING - REMOVE FOR PRODUCTION
+        // Fetch user roles from workspaceMembers
+        try {
+          const membersCollectionRef = collection(db, 'workspaceMembers');
+          const q = query(membersCollectionRef, where('userId', '==', currentUser.uid), where('status', '==', 'active'));
+          const memberDocsSnapshot = await getDocs(q);
+          
+          const rolesFromWorkspaces: WorkspaceMember['role'][] = [];
+          memberDocsSnapshot.forEach(doc => {
+            rolesFromWorkspaces.push(doc.data().role as WorkspaceMember['role']);
+          });
+          
+          const effectiveRole = determineEffectiveRole(rolesFromWorkspaces);
+          setUserRole(effectiveRole);
+          console.log(`User ${currentUser.uid} effective role set to: ${effectiveRole}`);
+
+        } catch (error) {
+          console.error("Error fetching user roles:", error);
+          setUserRole(null); // Fallback role
+        }
       } else {
         setUserRole(null); 
       }
@@ -65,7 +96,7 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   }, []); 
 
   useEffect(() => {
-    if (!loading && isMounted && user && searchParams && pathname) { // Ensure pathname is defined
+    if (!loading && isMounted && user && searchParams && pathname) { 
       const inviteToken = searchParams.get('inviteToken');
       if (inviteToken) {
         const processToken = async () => {
@@ -84,12 +115,26 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
               switch (result.status) {
                 case 'newly_joined':
                   toastMessage = `Successfully joined workspace: ${result.workspaceName} as ${result.assignedRole}.`;
+                  // Refetch roles after joining a new workspace
+                  const membersCollectionRef = collection(db, 'workspaceMembers');
+                  const q = query(membersCollectionRef, where('userId', '==', user.uid), where('status', '==', 'active'));
+                  const memberDocsSnapshot = await getDocs(q);
+                  const rolesFromWorkspaces: WorkspaceMember['role'][] = [];
+                  memberDocsSnapshot.forEach(doc => rolesFromWorkspaces.push(doc.data().role as WorkspaceMember['role']));
+                  setUserRole(determineEffectiveRole(rolesFromWorkspaces));
                   break;
                 case 'already_active_member':
                   toastMessage = `You are already an active member of ${result.workspaceName}. Your role is ${result.assignedRole}.`;
                   break;
                 case 'reactivated_member':
                   toastMessage = `Reactivated membership in ${result.workspaceName} as ${result.assignedRole}.`;
+                   // Refetch roles after reactivating
+                  const reactivatedMembersCollectionRef = collection(db, 'workspaceMembers');
+                  const rq = query(reactivatedMembersCollectionRef, where('userId', '==', user.uid), where('status', '==', 'active'));
+                  const reactivatedMemberDocsSnapshot = await getDocs(rq);
+                  const reactivatedRoles: WorkspaceMember['role'][] = [];
+                  reactivatedMemberDocsSnapshot.forEach(doc => reactivatedRoles.push(doc.data().role as WorkspaceMember['role']));
+                  setUserRole(determineEffectiveRole(reactivatedRoles));
                   break;
                 default:
                   toastMessage = `Processed invitation for ${result.workspaceName}.`;
@@ -127,11 +172,11 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
       const isRootPath = pathname === "/";
       const currentInviteToken = searchParams.get('inviteToken');
 
-      if (user) { // User is logged in
+      if (user) { 
         if (isPublicPath || isRootPath) {
            router.replace(DEFAULT_AUTHENTICATED_REDIRECT + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
         }
-      } else { // User is not logged in
+      } else { 
         if (currentInviteToken) { 
           router.replace(`${DEFAULT_UNAUTHENTICATED_REDIRECT}?inviteToken=${currentInviteToken}`);
         } else if (isRootPath) {
@@ -174,3 +219,4 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
+
