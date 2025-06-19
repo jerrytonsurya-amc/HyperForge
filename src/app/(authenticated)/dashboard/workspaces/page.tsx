@@ -25,9 +25,14 @@ export default function WorkspacesPage() {
   const { toast } = useToast();
 
   useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) { 
+    if (!authLoading && userRole &&
+        userRole !== ROLES.ADMIN &&
+        userRole !== ROLES.WRITER &&
+        userRole !== ROLES.REVIEWER &&
+        userRole !== ROLES.COMPLIANCE
+    ) {
       toast({ title: "Access Denied", description: "You do not have permission to access Workspaces.", variant: "destructive" });
-      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+      router.replace('/dashboard'); // Default redirect for unhandled roles or direct access attempts
     }
   }, [userRole, authLoading, router, toast]);
 
@@ -37,10 +42,15 @@ export default function WorkspacesPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading, // Made permissive
+    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE),
   });
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) { 
+  if (authLoading || (userRole &&
+      userRole !== ROLES.ADMIN &&
+      userRole !== ROLES.WRITER &&
+      userRole !== ROLES.REVIEWER &&
+      userRole !== ROLES.COMPLIANCE
+    )) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -48,7 +58,7 @@ export default function WorkspacesPage() {
     );
   }
 
-  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER)) { // Retain role check for this visual loader
+  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -69,6 +79,9 @@ export default function WorkspacesPage() {
     );
   }
 
+  // Determine if the "Create Workspace" button should be visible
+  const canCreateWorkspace = userRole === ROLES.ADMIN || userRole === ROLES.WRITER;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -78,20 +91,24 @@ export default function WorkspacesPage() {
           </h1>
           <p className="text-muted-foreground">Collaborate with your team by creating or joining workspaces.</p>
         </div>
-        <Button asChild>
-          <Link href="/dashboard/workspaces/create">
-            <PlusCircle className="mr-2 h-4 w-4" /> Create Workspace
-          </Link>
-        </Button>
+        {canCreateWorkspace && (
+          <Button asChild>
+            <Link href="/dashboard/workspaces/create">
+              <PlusCircle className="mr-2 h-4 w-4" /> Create Workspace
+            </Link>
+          </Button>
+        )}
       </div>
 
       {!workspaces || workspaces.length === 0 ? (
         <Card>
           <CardContent className="p-6 text-center">
             <p className="text-muted-foreground">You are not part of any workspaces yet.</p>
-            <Button variant="default" asChild className="mt-4">
-              <Link href="/dashboard/workspaces/create">Create your first workspace!</Link>
-            </Button>
+            {canCreateWorkspace && (
+              <Button variant="default" asChild className="mt-4">
+                <Link href="/dashboard/workspaces/create">Create your first workspace!</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
