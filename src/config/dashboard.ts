@@ -35,15 +35,16 @@ export const navItems: NavItem[] = [
     title: 'Workspaces',
     href: '/dashboard/workspaces',
     icon: Users,
-    allowedRoles: [ROLES.WRITER, ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE],
+    // Writers, Admins, and Reviewers can see the general Workspaces link.
+    // Compliance officers access compliance features via the Compliance link,
+    // which has its own workspace selector.
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN, ROLES.REVIEWER], 
   },
   {
     title: 'Compliance',
     href: '/dashboard/compliance',
     icon: ShieldCheck,
-    // Admins, Compliance officers, Reviewers, and Writers can access the Compliance page link.
-    // Visibility for Compliance and Reviewer roles (showing *only* Workspaces and Compliance)
-    // is handled by other items NOT including their roles.
+    // Admins, Writers, Reviewers, and Compliance officers can access the Compliance page link.
     allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER],
   },
 ];
