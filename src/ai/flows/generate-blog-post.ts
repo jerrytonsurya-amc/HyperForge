@@ -72,7 +72,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
             return await fetchUrlContentTool({ url });
         } catch (e: any) {
             console.error(`[generateBlogPost] Fetch tool execution failed for ${url}:`, e);
-            return { url, error: `Tool execution failed: ${e.message}` };
+            return { url, error: `Tool execution failed: ${e.message || String(e)}` };
         }
     });
     const results = await Promise.all(fetchPromises);
@@ -81,12 +81,12 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
       referenceFetchResults.push(result);
       if (result.htmlContent && !result.error) {
         let textContent = result.htmlContent;
-        // Basic text extraction - consider a more robust HTML-to-text library if complex structures are common
+        // Basic text extraction
         textContent = textContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
         textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
         textContent = textContent.replace(/<[^>]*>/g, ' ');
         textContent = textContent.replace(/\s\s+/g, ' ').trim();
-        if (textContent.length > 10000) { // Truncate very long content
+        if (textContent.length > 10000) { 
             textContent = textContent.substring(0, 10000) + "... (content truncated)";
         }
         accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
@@ -101,7 +101,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
   
   const promptInput: InternalGenerateBlogPostPromptInput = {
     ...input,
-    referenceUrl1: input.referenceUrl1 || undefined, // Ensure empty strings become undefined
+    referenceUrl1: input.referenceUrl1 || undefined,
     referenceUrl2: input.referenceUrl2 || undefined,
     referenceUrl3: input.referenceUrl3 || undefined,
     scrapedReferenceStructures: finalScrapedContentsForPrompt,
@@ -177,27 +177,25 @@ const generateBlogPostFlow = ai.defineFlow(
     try {
       const response = await generateBlogPostPrompt(promptInput); 
       if (!response || !response.output) {
-        console.error('generateBlogPostFlow: LLM did not return a valid output structure for blog post.');
-        throw new Error('AI model did not return the expected output for blog post generation.');
+        console.error('[generateBlogPostFlow] LLM did not return a valid output structure for blog post.');
+        throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
       return response.output;
     } catch (error: any) {
-      console.error('Error in generateBlogPostFlow:', error);
-      let detailMessage = 'No specific detail available.';
+      console.error('[generateBlogPostFlow] Error during blog post generation:', error);
+      // Log the detailed error server-side
+      let detailMessage = 'An unexpected error occurred.';
       if (error instanceof Error) {
         detailMessage = error.message;
-        if ((error as any).cause) {
-          detailMessage += ` | Cause: ${String((error as any).cause)}`;
-        }
-        if ((error as any).details) {
-             detailMessage += ` | Details: ${String((error as any).details)}`;
-        } else if (error.cause && typeof error.cause === 'object' && error.cause !== null && 'message' in error.cause) {
-             detailMessage += ` | Cause Message: ${String((error.cause as any).message)}`;
-        }
+        if ((error as any).cause) detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        if ((error as any).details) detailMessage += ` | Details: ${String((error as any).details)}`;
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      throw new Error(`[generateBlogPostFlow] Failed to generate blog post. Detail: ${detailMessage}`);
+      console.error(`[generateBlogPostFlow] Full error detail: ${detailMessage}`);
+      // Throw a simpler, client-safe error
+      throw new Error('Failed to generate blog post due to a server-side issue. Check server logs for details or try again.');
     }
   }
 );
+

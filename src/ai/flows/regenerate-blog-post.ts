@@ -66,7 +66,7 @@ export async function regenerateBlogPost(
             return await fetchUrlContentTool({ url });
         } catch (e: any) {
             console.error(`[regenerateBlogPost] Fetch tool execution failed for ${url}:`, e);
-            return { url, error: `Tool execution failed: ${e.message}` };
+            return { url, error: `Tool execution failed: ${e.message || String(e)}` };
         }
     });
     const results = await Promise.all(fetchPromises);
@@ -173,25 +173,25 @@ const regenerateBlogPostFlow = ai.defineFlow(
     try {
       const response = await regeneratePrompt(promptInput);
       if (!response || !response.output) {
-        console.error('regenerateBlogPostFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for blog post regeneration.');
+        console.error('[regenerateBlogPostFlow] LLM did not return a valid output structure.');
+        throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
       return response.output;
     } catch (error: any) {
-      console.error('Error in regenerateBlogPostFlow:', error);
-      let detailMessage = 'No specific detail available.';
+      console.error('[regenerateBlogPostFlow] Error during blog post regeneration:', error);
+      // Log the detailed error server-side
+      let detailMessage = 'An unexpected error occurred.';
       if (error instanceof Error) {
         detailMessage = error.message;
-         if ((error as any).cause) {
-          detailMessage += ` | Cause: ${String((error as any).cause)}`;
-        }
-        if ((error as any).details) {
-             detailMessage += ` | Details: ${String((error as any).details)}`;
-        }
+        if ((error as any).cause) detailMessage += ` | Cause: ${String((error as any).cause)}`;
+        if ((error as any).details) detailMessage += ` | Details: ${String((error as any).details)}`;
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      throw new Error(`[regenerateBlogPostFlow] Failed to regenerate blog post. Detail: ${detailMessage}`);
+      console.error(`[regenerateBlogPostFlow] Full error detail: ${detailMessage}`);
+      // Throw a simpler, client-safe error
+      throw new Error('Failed to regenerate blog post due to a server-side issue. Check server logs for details or try again.');
     }
   }
 );
+
