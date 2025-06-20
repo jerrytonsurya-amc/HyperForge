@@ -19,7 +19,7 @@ if (!apiKey || !apiEndpoint) {
   // The flow itself will handle the error during execution if config is missing.
 }
 
-export const ExternalHumanizeTextInputSchema = z.object({
+const ExternalHumanizeTextInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to humanize.'),
   blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
   tone: z
@@ -39,7 +39,7 @@ export const ExternalHumanizeTextInputSchema = z.object({
 });
 export type ExternalHumanizeTextInput = z.infer<typeof ExternalHumanizeTextInputSchema>;
 
-export const ExternalHumanizeTextOutputSchema = z.object({
+const ExternalHumanizeTextOutputSchema = z.object({
   humanizedHtmlContent: z.string().describe('The humanized HTML content from the external API.'),
   error: z.string().optional().describe('Error message if the humanization failed.'),
 });
