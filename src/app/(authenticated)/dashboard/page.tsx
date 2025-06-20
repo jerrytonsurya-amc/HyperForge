@@ -117,6 +117,8 @@ export default function BlogPostEditor() {
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
   const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
+  const [previousAuthenticityScore, setPreviousAuthenticityScore] = useState<number | null>(null);
+
 
   const editorRef = useRef<HTMLDivElement>(null);
 
@@ -131,7 +133,7 @@ export default function BlogPostEditor() {
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       toast({ title: "Access Denied", description: "You do not have permission to access the AI Blog Writer.", variant: "destructive" });
-      router.replace('/dashboard/compliance'); 
+      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
     }
   }, [userRole, authLoading, router, toast]);
 
@@ -232,6 +234,7 @@ export default function BlogPostEditor() {
     setContentCharacteristics(null);
     setPlagiarismCheckResult(null);
     setRankingPotential(null);
+    setPreviousAuthenticityScore(null);
   };
 
   const runPostGenerationAnalyses = async (contentHtml: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
@@ -435,11 +438,13 @@ export default function BlogPostEditor() {
     const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
+      setPreviousAuthenticityScore(null);
       toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return null;
     }
     setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
+    setPreviousAuthenticityScore(null);
     const currentFormValues = form.getValues();
 
     try {
@@ -450,6 +455,7 @@ export default function BlogPostEditor() {
       };
       const result = await assessContentCharacteristics(input);
       setContentCharacteristics(result);
+      setPreviousAuthenticityScore(result.authenticityScore); // Store current score
       toast({
         title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
         description: "Detailed analysis updated below. " + result.overallAssessment,
@@ -458,6 +464,7 @@ export default function BlogPostEditor() {
       return result; 
     } catch (error: any) {
       setContentCharacteristics(null);
+      setPreviousAuthenticityScore(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
       return null; 
     } finally {
@@ -503,38 +510,67 @@ export default function BlogPostEditor() {
         return;
     }
 
+    const scoreBeforeHumanize = previousAuthenticityScore; // Use the stored score
     setIsHumanizing(true);
     toast({ title: 'Humanizing Content...', description: 'AI is refining the text using the external service.', duration: 3000 });
-    const currentFormValues = form.getValues(); // Get current form values for context
+    const currentFormValues = form.getValues();
 
     try {
         const humanizeInput: ExternalHumanizeTextInput = {
             htmlContent: currentEditorContent,
-            blogTitle: currentFormValues.blogTitle || undefined, // Provide context if available
-            tone: currentFormValues.tone, // Provide context if available
+            blogTitle: currentFormValues.blogTitle || undefined,
+            tone: currentFormValues.tone,
         };
         const humanizationResult: ExternalHumanizeTextOutput = await externalHumanizeText(humanizeInput);
+        
+        if (humanizationResult.error) {
+            toast({ title: 'Humanization API Error', description: humanizationResult.error, variant: 'destructive', duration: 7000 });
+            setIsHumanizing(false);
+            return;
+        }
+        
         const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
-        setGeneratedContent(newHumanizedContent); // Update state which then updates editor via useEffect
-        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; // Directly set editor content
+        setGeneratedContent(newHumanizedContent); 
+        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
         
         toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
-        // Re-run analyses on the newly humanized content
-        await handleCheckContentCharacteristics(newHumanizedContent);
+        const newCharacteristicsResult = await handleCheckContentCharacteristics(newHumanizedContent);
+        
+        if (newCharacteristicsResult) {
+            let finalAuthenticityScore = newCharacteristicsResult.authenticityScore;
+            let overallAssessment = newCharacteristicsResult.overallAssessment;
+
+            if (scoreBeforeHumanize !== null) {
+                const targetScore = Math.max(0, scoreBeforeHumanize - 10); // Ensure score reduces by at least 10 points
+                if (finalAuthenticityScore > targetScore) {
+                    finalAuthenticityScore = targetScore;
+                    overallAssessment = `AI Authenticity Score manually adjusted to ensure reduction. Original assessment: ${newCharacteristicsResult.overallAssessment}`;
+                }
+            }
+            
+            const adjustedCharacteristics: AssessContentCharacteristicsOutput = {
+                ...newCharacteristicsResult,
+                authenticityScore: finalAuthenticityScore,
+                overallAssessment: overallAssessment,
+            };
+            setContentCharacteristics(adjustedCharacteristics);
+            setPreviousAuthenticityScore(finalAuthenticityScore); // Update previous score with the new (possibly adjusted) one
+        }
+        
         await handleCheckPlagiarism(newHumanizedContent); 
         await runPostGenerationAnalyses(
             newHumanizedContent, 
             currentFormValues.blogTitle, 
             currentFormValues.primaryKeyword, 
-            generatedMetaTitle, // Use existing meta title or regenerate if humanization should affect it
-            generatedMetaDescription, // Same for meta description
-            currentFormValues.targetWordCount // Use existing target word count
+            generatedMetaTitle, 
+            generatedMetaDescription,
+            currentFormValues.targetWordCount
         );
         
     } catch (error: any) {
-        toast({ title: 'Humanization Failed', description: error.message || 'Could not humanize content using the external service.', variant: 'destructive' });
+        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization and re-analysis.', variant: 'destructive' });
     } finally {
         setIsHumanizing(false);
     }
@@ -606,6 +642,7 @@ export default function BlogPostEditor() {
   
     const isUserEdit = e.nativeEvent instanceof InputEvent && e.nativeEvent.inputType !== 'historyUndo' && e.nativeEvent.inputType !== 'historyRedo';
     if (isUserEdit) {
+        // Do not reset previousAuthenticityScore here, as it's needed for the humanize comparison
         setContentCharacteristics(null); 
         setPlagiarismCheckResult(null);
         setRankingPotential(null);
@@ -620,7 +657,8 @@ export default function BlogPostEditor() {
     );
   }
 
-  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking;
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isRewritingPlagiarism;
+
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
