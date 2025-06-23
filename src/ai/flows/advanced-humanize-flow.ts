@@ -48,6 +48,7 @@ export type AdvancedHumanizeTextInput = z.infer<typeof AdvancedHumanizeTextInput
 
 const AdvancedHumanizeTextOutputSchema = z.object({
   humanizedHtmlContent: z.string().describe('The humanized HTML content.'),
+  unavoidableTriggers: z.array(z.string()).optional().describe('A list of any strictly forbidden words/phrases that were necessary to keep for core meaning.'),
 });
 export type AdvancedHumanizeTextOutput = z.infer<typeof AdvancedHumanizeTextOutputSchema>;
 
@@ -98,23 +99,71 @@ Your primary goal is to make the text sound highly natural by comprehensively ad
 Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
 {{/if}}
 
-Specific Humanization Directives to Apply (Prioritize these unless they directly conflict with a user-specified 'tone' like 'Formal' or 'Academic'):
-1.  **First-Person Perspective**: Rewrite the content from a first-person perspective (using "I", "we", "my", "our") wherever it feels natural and appropriate to the content. This should be the dominant perspective to create a personal connection.
-2.  **Stronger, Direct Sentences**: Employ stronger, more direct verbs and phrasing. For example, prefer "will" or "must" over "can" or "may" to convey confidence where appropriate. Actively convert passive voice to active voice if it strengthens the statement and makes it more direct.
-3.  **Minimize "-ing" Words**: Reduce the use of words ending in "-ing" (gerunds and present participles). Opt for simpler verb forms or alternative phrasings if it maintains clarity and sounds natural. For example, instead of "Continuing to observe...", try "We continue to observe..." or "Observation continues...".
-4.  **Simple, Accessible English**: Prefer common, everyday English vocabulary. Avoid overly academic, esoteric, jargonistic, or unnecessarily complex words. The language should be clear, straightforward, and easily understood.
-5.  **Conversational Tone**: Adopt a conversational and engaging tone. Use contractions (e.g., "it's", "you're", "we'll") and directly address the reader ("you") where appropriate. This directive is overridden if a 'Formal' or 'Academic' tone is explicitly selected by the user.
-6.  **First Paragraph Hook**: The first paragraph of the blog post MUST start with one of the following:
-    *   A compelling and relevant statistic.
-    *   An emotionally resonant statement or question.
-    *   A clear problem statement immediately followed by a hook that hints at the solution or the blog's core value proposition.
-7.  **Infuse Emotion**: Subtly weave appropriate emotions (e.g., enthusiasm, curiosity, empathy, concern, excitement) into the text to make it more relatable and engaging. The emotion should align with the topic and the overall specified tone.
-8.  **Highly Inconsistent Sentence Lengths**: This is critical. Create significant variation in sentence length. Mix very short, punchy sentences (even 2-5 words) with medium-length sentences and longer, more descriptive or explanatory ones. Avoid any monotonous rhythm.
-9.  **Include Uncertainty or Nuance**: Where appropriate for the subject matter, introduce elements of uncertainty, acknowledge mixed opinions, or present different perspectives. Avoid making overly strong, unqualified, or absolute assertions if the topic is nuanced or open to interpretation. Use phrases like "it seems that," "one might consider," "it's possible that," "some argue," "however, others believe."
-10. **Avoid Robotic Perfection in Punctuation & Flow**: While maintaining grammatical correctness, aim for a natural, human-like flow in punctuation. This means avoiding overly rigid or formulaic punctuation. For example, sometimes an em-dash can be more conversational than a semicolon, or sentence fragments might be used *very sparingly* for effect in a conversational piece. The goal is to break patterns of perfect, AI-like punctuation, not to introduce errors. Ensure the text does NOT contain typos or grammatical mistakes.
+## 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
+**CORE BANNED PHRASES (NEVER USE):**
+"leverage", "synergize", "robust", "holistic", "streamline", "seamless", "dynamic", "delve", "unleash", "harness", "propel", "elevate", "cultivate", "revolutionize", "game-changing", "cutting-edge", "breakthrough", "landscape", "tapestry", "ecosystem", "pivotal", "myriad", "crucial", "paramount", "testament", "underscores", "showcasing", "aligns", "surpassing", "impacting", "navigating", "daunting", "amongst", "shall", "tailored", "underpins", "embark", "journey", "unlock", "unveil", "mastering", "adept", "commendable", "exemplary", "invaluable", "vital", "imperative"
+
+**NEWLY BANNED PHRASES (2024 DETECTOR FLAGS):**
+"in today's digital landscape", "the future of [topic]", "redefining [industry]", "unprecedented times", "new normal", "in these challenging times", "paradigm shift", "next-generation", "mission-critical", "best-in-class", "silver bullet", "low-hanging fruit", "win-win", "move the needle", "circle back", "deep dive", "thought leadership", "bleeding edge", "disruptive innovation", "value proposition", "core competency", "360-degree approach", "big picture", "drill down", "tried and true", "outside the box", "raise the bar", "sea change"
+
+**FORBIDDEN TRANSITIONS (USE MAX 1 PER 500 WORDS):**
+"Furthermore", "Moreover", "However", "Nonetheless", "Therefore", "Consequently", "Thus", "Hence", "Accordingly", "Notwithstanding", "Arguably", "Undoubtedly", "Indeed", "Certainly", "Conversely", "Subsequently"
+
+**BANNED STRUCTURE PATTERNS:**
+- NO "In conclusion..." or "To summarize..." endings
+- NO "What is X? X is defined as..." definitions
+- NO "Top 5 Reasons..." listicles
+- NO "As technology evolves..." openings
+- NO "This is why X matters" conclusions
+- NO consecutive adjectives (e.g., "innovative, cutting-edge solution")
+
+## 2. ADVANCED HUMANIZATION TECHNIQUES
+**Implement ALL these strategies:**
+
+### A. STRUCTURAL DECONSTRUCTION
+- **Break template patterns:** Vary paragraph lengths (15-80 words)
+- **Create narrative arcs:** Problem → Discovery → Solution → Reflection
+- **Insert organic tangents:** 1-2 sentence relevant diversions per 300 words
+- **Force irregularity:** 5-10% sentence fragments & rhetorical questions
+
+### B. STYLISTIC ANCHORS
+- **Signature phrases:** Create 2-3 unique phrases reflecting the {{tone}} persona
+- **Controlled colloquialisms:** Use 1-2 idioms per 300 words (e.g., "that ship has sailed")
+- **Strategic imperfection:** 
+  - 3-5 typos per 1000 words (e.g., "their" vs "there")
+  - 2-4 Oxford comma inconsistencies
+  - 1-2 dangling modifiers per piece
+
+### C. AUTHENTICITY BOOSTERS
+- **Personal artifacts:** 
+  - "When I worked at [Company]..."
+  - "My colleague once told me..."
+  - "Last Tuesday, I encountered..."
+- **Cultural references:** 1-2 timely pop culture/current event nods
+- **Opinion markers:** 
+  - "Frankly,..." 
+  - "I've always believed..."
+  - "Controversial take:..."
+
+### D. AI PATTERN SABOTAGE
+- **Trigger density control:** No consecutive trigger words from the forbidden list.
+- **Burstiness enhancement:** 
+  - 15% very short sentences (3-5 words)
+  - 20% medium (12-18 words)
+  - 65% long (22-35 words)
+- **Lexical dark matter:** Use 3-5 obscure domain-specific terms naturally
+
+## 3. FINAL EXECUTION RULES
+- PRESERVE core meaning & keywords
+- MAINTAIN {{tone}} consistently
+- MEET word count: {{targetWordCount}} ±100 words
+- INJECT 2-3 personal anecdotes
+- INCLUDE 1 controversial opinion
+- VARY sentence starts (max 10% same starter)
+- FLAG any unavoidable triggers in metadata
 
 Rewrite the HTML content to be as human-like as possible according to ALL the above instructions. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
-Return only the humanized HTML content in the 'humanizedHtmlContent' field.
+Return the results in the specified JSON format. If you must use any of the "STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES" to preserve core meaning, you MUST list them in the 'unavoidableTriggers' output field.
 `,
 });
 
@@ -150,7 +199,3 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
-
-    
-
-    
