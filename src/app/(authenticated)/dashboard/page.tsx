@@ -133,7 +133,7 @@ export default function BlogPostEditor() {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
     }
-  }, [userRole, authLoading, router, toast]);
+  }, [userRole, authLoading, router]);
 
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
@@ -646,7 +646,37 @@ export default function BlogPostEditor() {
     }
   };
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
+  if (authLoading) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  // Handle case where user is logged in but has no role (not in a workspace)
+  if (!userRole) {
+    // The dialog from AuthContext will show the main message. This provides a clean background.
+    return (
+      <Card className="max-w-lg mx-auto mt-10">
+          <CardHeader>
+              <CardTitle>Workspace Access Required</CardTitle>
+              <CardDescription>
+                You must be a member of a workspace to use the blog generator.
+              </CardDescription>
+          </CardHeader>
+          <CardContent>
+              <p className="text-sm text-muted-foreground">
+                  Please use an invitation link to join a workspace. If you don't have one, please contact your administrator.
+              </p>
+          </CardContent>
+      </Card>
+    );
+  }
+
+  // Handle case where user has a role, but not one allowed on this page
+  if (userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+    // This shows a loader while the useEffect above redirects the user.
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
