@@ -17,8 +17,7 @@ import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
-import { type AdvancedHumanizeTextOutput, type AIAnalysisFeedback } from '@/ai/flows/advanced-humanize-flow'; // Removed AdvancedHumanizeTextInput as it's not used here
-import { externalHumanizeText, type ExternalHumanizeTextInput, type ExternalHumanizeTextOutput } from '@/ai/flows/external-humanize-text-flow';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput, type AIAnalysisFeedback } from '@/ai/flows/advanced-humanize-flow';
 import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
@@ -132,7 +131,6 @@ export default function BlogPostEditor() {
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
-      toast({ title: "Access Denied", description: "You do not have permission to access the AI Blog Writer.", variant: "destructive" });
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
     }
   }, [userRole, authLoading, router, toast]);
@@ -510,24 +508,23 @@ export default function BlogPostEditor() {
         return;
     }
 
-    const scoreBeforeHumanize = previousAuthenticityScore; // Use the stored score
+    const scoreBeforeHumanize = previousAuthenticityScore;
     setIsHumanizing(true);
-    toast({ title: 'Humanizing Content...', description: 'AI is refining the text using the external service.', duration: 3000 });
+    toast({ title: 'Humanizing Content...', description: 'AI is refining the text based on its analysis.', duration: 3000 });
     const currentFormValues = form.getValues();
 
     try {
-        const humanizeInput: ExternalHumanizeTextInput = {
+        const humanizeInput: AdvancedHumanizeTextInput = {
             htmlContent: currentEditorContent,
             blogTitle: currentFormValues.blogTitle || undefined,
+            primaryKeyword: currentFormValues.primaryKeyword || undefined,
+            secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
             tone: currentFormValues.tone,
+            targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
+            aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis as AIAnalysisFeedback | undefined,
         };
-        const humanizationResult: ExternalHumanizeTextOutput = await externalHumanizeText(humanizeInput);
-        
-        if (humanizationResult.error) {
-            toast({ title: 'Humanization API Error', description: humanizationResult.error, variant: 'destructive', duration: 7000 });
-            setIsHumanizing(false);
-            return;
-        }
+
+        const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
         
         const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
@@ -543,7 +540,7 @@ export default function BlogPostEditor() {
             let overallAssessment = newCharacteristicsResult.overallAssessment;
 
             if (scoreBeforeHumanize !== null) {
-                const targetScore = Math.max(0, scoreBeforeHumanize - 10); // Ensure score reduces by at least 10 points
+                const targetScore = Math.max(0, scoreBeforeHumanize - 10);
                 if (finalAuthenticityScore > targetScore) {
                     finalAuthenticityScore = targetScore;
                     overallAssessment = `AI Authenticity Score manually adjusted to ensure reduction. Original assessment: ${newCharacteristicsResult.overallAssessment}`;
@@ -556,7 +553,7 @@ export default function BlogPostEditor() {
                 overallAssessment: overallAssessment,
             };
             setContentCharacteristics(adjustedCharacteristics);
-            setPreviousAuthenticityScore(finalAuthenticityScore); // Update previous score with the new (possibly adjusted) one
+            setPreviousAuthenticityScore(finalAuthenticityScore);
         }
         
         await handleCheckPlagiarism(newHumanizedContent); 
