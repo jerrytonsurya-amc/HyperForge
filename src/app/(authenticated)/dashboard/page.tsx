@@ -740,7 +740,7 @@ export default function BlogPostEditor() {
                 name="tone"
                 render={({ field }) => (
                   <FormItem>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
                       <FormLabel>Tone</FormLabel>
                       <p className="text-xs text-muted-foreground">(Choose Casual or Storytelling for EEAT)</p>
                     </div>
