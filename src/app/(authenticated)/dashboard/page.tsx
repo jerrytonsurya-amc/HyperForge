@@ -1,4 +1,3 @@
-
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -741,7 +740,10 @@ export default function BlogPostEditor() {
                 name="tone"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Tone</FormLabel>
+                    <div className="flex items-center justify-between">
+                      <FormLabel>Tone</FormLabel>
+                      <p className="text-xs text-muted-foreground">(Choose Casual or Storytelling for EEAT)</p>
+                    </div>
                     <Select onValueChange={field.onChange} defaultValue={field.value}>
                       <FormControl>
                         <SelectTrigger>
@@ -970,7 +972,7 @@ export default function BlogPostEditor() {
                   <TooltipTrigger asChild>
                     <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                       {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                      Humanize it
+                      Humanize
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
