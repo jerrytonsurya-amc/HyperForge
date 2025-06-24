@@ -56,7 +56,7 @@ export interface WorkspaceInvitation {
   createdBy: string; // ownerId of the workspace
   roleToAssign: WorkspaceMemberRole; // The role to assign upon accepting the invite
   createdAt: Timestamp;
-  status: 'pending' | 'accepted' | 'expired' | 'failed_processing';
+  status: 'pending' | 'accepted' | 'expired' | 'failed_processing' | 'active_permanent';
   acceptedByUserId?: string;
   acceptedAt?: Timestamp;
 }
@@ -473,57 +473,22 @@ export const processInviteAndAddMember = async (
   newUserEmail: string,
   token: string
 ): Promise<ProcessInviteResult | null> => {
-  console.log(`[processInviteAndAddMember] Start: Processing token ${token} for user ${newUserId} (${newUserEmail})`);
+  console.log(`[processInviteAndAddMember] Start: Processing permanent token ${token} for user ${newUserId} (${newUserEmail})`);
   const invitationsRef = collection(db, 'workspaceInvitations');
-  const q = query(invitationsRef, where('token', '==', token), where('status', '==', 'pending'));
+  // Look for an active, permanent token
+  const q = query(invitationsRef, where('token', '==', token), where('status', '==', 'active_permanent'));
   const inviteSnapshots = await getDocs(q);
 
   if (inviteSnapshots.empty) {
-    console.warn(`[processInviteAndAddMember] No PENDING invitation found for token: ${token}.`);
-    // Check if it was already accepted by this user OR if the token is simply invalid/expired
-    const anyStatusQuery = query(invitationsRef, where('token', '==', token));
-    const anyStatusSnap = await getDocs(anyStatusQuery);
-    if (!anyStatusSnap.empty) {
-        const existingInviteData = anyStatusSnap.docs[0].data() as WorkspaceInvitation;
-        if (existingInviteData.status === 'accepted' && existingInviteData.acceptedByUserId === newUserId) {
-            console.warn(`[processInviteAndAddMember] Token ${token} was ALREADY ACCEPTED by user ${newUserId} for workspace ${existingInviteData.workspaceId}.`);
-            const workspaceDoc = await getDoc(doc(db, 'workspaces', existingInviteData.workspaceId));
-            if (workspaceDoc.exists()) {
-                const workspaceData = workspaceDoc.data() as Workspace;
-                // Fetch existing member to confirm their role
-                const membersCollection = collection(db, 'workspaceMembers');
-                const existingMemberQuery = query(
-                    membersCollection,
-                    where('workspaceId', '==', existingInviteData.workspaceId),
-                    where('userId', '==', newUserId),
-                    where('status', '==', 'active')
-                );
-                const existingMemberSnap = await getDocs(existingMemberQuery);
-                let currentRole: WorkspaceMemberRole = existingInviteData.roleToAssign || 'member'; // Fallback to invite role
-                if (!existingMemberSnap.empty) {
-                    currentRole = existingMemberSnap.docs[0].data().role as WorkspaceMemberRole;
-                }
-                return { 
-                    workspaceId: existingInviteData.workspaceId, 
-                    workspaceName: workspaceData.name || 'Unnamed Workspace', 
-                    assignedRole: currentRole,
-                    status: 'already_active_member'
-                };
-            }
-        } else {
-            console.warn(`[processInviteAndAddMember] Token ${token} found but status is '${existingInviteData.status}'.`);
-        }
-    } else {
-        console.warn(`[processInviteAndAddMember] Token ${token} does not exist in invitations collection or is malformed.`);
-    }
+    console.warn(`[processInviteAndAddMember] No active permanent invitation found for token: ${token}. This link may be invalid or has been revoked.`);
     return null;
   }
 
   const inviteDoc = inviteSnapshots.docs[0]; 
   const invitation = { id: inviteDoc.id, ...inviteDoc.data() } as WorkspaceInvitation;
   const workspaceId = invitation.workspaceId;
-  const roleToAssign = invitation.roleToAssign || 'member'; // Use role from invite, fallback to 'member'
-  console.log(`[processInviteAndAddMember] Found PENDING invitation ${invitation.id} for workspace ${workspaceId} to assign role: ${roleToAssign}`);
+  const roleToAssign = invitation.roleToAssign || 'member';
+  console.log(`[processInviteAndAddMember] Found permanent invitation ${invitation.id} for workspace ${workspaceId} to assign role: ${roleToAssign}`);
 
   const membersCollection = collection(db, 'workspaceMembers');
   const existingMemberQuery = query(
@@ -535,18 +500,20 @@ export const processInviteAndAddMember = async (
 
   const batch = writeBatch(db);
   let joinStatus: ProcessInviteResult['status'] = 'newly_joined';
+  let memberRoleToUse = roleToAssign;
 
   if (!existingMemberSnap.empty) {
     const existingMemberDocRef = existingMemberSnap.docs[0].ref;
     const existingMemberData = existingMemberSnap.docs[0].data() as WorkspaceMember;
+    
     if (existingMemberData.status === 'active') {
-        console.warn(`[processInviteAndAddMember] User ${newUserId} is ALREADY AN ACTIVE member of workspace ${workspaceId}. Role remains ${existingMemberData.role}. Invite role was ${roleToAssign}.`);
+        console.warn(`[processInviteAndAddMember] User ${newUserId} is ALREADY AN ACTIVE member of workspace ${workspaceId}. Role remains ${existingMemberData.role}.`);
         joinStatus = 'already_active_member';
-        // Do not change their role if they are already an active member.
+        memberRoleToUse = existingMemberData.role;
     } else {
       console.log(`[processInviteAndAddMember] User ${newUserId} has an INACTIVE record in workspace ${workspaceId}. Reactivating with role ${roleToAssign}.`);
       batch.update(existingMemberDocRef, {
-        email: newUserEmail, // Update email in case it changed
+        email: newUserEmail,
         role: roleToAssign,
         status: 'active',
         joinedAt: serverTimestamp() as Timestamp,
@@ -565,18 +532,12 @@ export const processInviteAndAddMember = async (
       joinedAt: serverTimestamp() as Timestamp,
     });
   }
-
-  console.log(`[processInviteAndAddMember] Updating invitation ${invitation.id} status to 'accepted'.`);
-  batch.update(doc(db, 'workspaceInvitations', invitation.id), {
-    status: 'accepted',
-    acceptedByUserId: newUserId,
-    acceptedAt: serverTimestamp() as Timestamp,
-  });
-
+  
   try {
-    console.log(`[processInviteAndAddMember] Committing batch for token ${token}, user ${newUserId}.`);
+    console.log(`[processInviteAndAddMember] Committing batch for permanent token ${token}, user ${newUserId}.`);
     await batch.commit();
-    console.log(`[processInviteAndAddMember] Batch committed successfully for token ${token}.`);
+    console.log(`[processInviteAndAddMember] Batch committed successfully for permanent token ${token}.`);
+    
     const workspaceDocSnap = await getDoc(doc(db, 'workspaces', workspaceId));
     if (workspaceDocSnap.exists()) {
       const workspaceData = workspaceDocSnap.data() as Workspace;
@@ -584,21 +545,15 @@ export const processInviteAndAddMember = async (
       return { 
         workspaceId, 
         workspaceName: workspaceData.name || 'Unnamed Workspace',
-        assignedRole: joinStatus === 'already_active_member' && !existingMemberSnap.empty ? (existingMemberSnap.docs[0].data().role as WorkspaceMemberRole) : roleToAssign,
+        assignedRole: memberRoleToUse,
         status: joinStatus
       };
     } else {
       console.error(`[processInviteAndAddMember] CRITICAL: Workspace ${workspaceId} NOT FOUND after processing invite ${invitation.id}.`);
-      await updateDoc(doc(db, 'workspaceInvitations', invitation.id), { status: 'failed_processing' });
-      return null;
+      throw new Error(`Workspace with ID ${workspaceId} not found.`);
     }
   } catch (error) {
-    console.error(`[processInviteAndAddMember] Error committing batch for token ${token}, user ${newUserId}:`, error);
-    try {
-        await updateDoc(doc(db, 'workspaceInvitations', invitation.id), { status: 'failed_processing' });
-    } catch (updateError) {
-        console.error(`[processInviteAndAddMember] Failed to mark invitation ${invitation.id} as 'failed_processing' after batch error:`, updateError);
-    }
+    console.error(`[processInviteAndAddMember] Error committing batch for permanent token ${token}, user ${newUserId}:`, error);
     throw new Error(`Failed to commit database changes for invitation processing. Original error: ${error}`);
   }
 };
@@ -606,41 +561,40 @@ export const processInviteAndAddMember = async (
 
 
 export const generateWorkspaceInvitationToken = async (workspaceId: string, ownerId: string, roleToAssign: WorkspaceMemberRole): Promise<string> => {
-  if (!workspaceId) throw new Error("Workspace ID is required to generate an invite token.");
-  if (!ownerId) throw new Error("Owner ID is required to generate an invite token.");
-  if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
+  if (!workspaceId || !ownerId) {
+    throw new Error("Workspace and Owner ID are required to generate an invite token.");
+  }
+   if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
     throw new Error("A valid role (reviewer, compliance, editor, member, writer) must be specified for the invite link.");
   }
 
-  const token = `${workspaceId}_${ownerId}_${roleToAssign}_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-  
-  // Consider expiring only old tokens *for the same role* if that's desired, or all pending for the workspace.
-  // For now, expiring all pending for the workspace for simplicity.
-  const existingTokenQuery = query(
-    collection(db, 'workspaceInvitations'), 
+  const invitationsRef = collection(db, 'workspaceInvitations');
+  const q = query(
+    invitationsRef,
     where('workspaceId', '==', workspaceId),
-    // where('roleToAssign', '==', roleToAssign), // Optional: only expire tokens for the same role
-    where('status', '==', 'pending')
+    where('roleToAssign', '==', roleToAssign),
+    where('status', '==', 'active_permanent')
   );
-  const existingPendingInvites = await getDocs(existingTokenQuery);
+  const existingInvites = await getDocs(q);
 
-  const batch = writeBatch(db);
-  existingPendingInvites.forEach(docSnap => {
-    console.log(`[generateWorkspaceInvitationToken] Expiring old pending invite ${docSnap.id} (role: ${docSnap.data().roleToAssign}) for workspace ${workspaceId}`);
-    batch.update(docSnap.ref, { status: 'expired' });
-  });
+  if (!existingInvites.empty) {
+    const existingToken = existingInvites.docs[0].data().token;
+    console.log(`[generateWorkspaceInvitationToken] Found existing permanent invite for role ${roleToAssign} in workspace ${workspaceId}`);
+    return existingToken;
+  }
 
-  const newInviteRef = doc(collection(db, 'workspaceInvitations'));
-  batch.set(newInviteRef, {
+  console.log(`[generateWorkspaceInvitationToken] Creating new permanent invite for role ${roleToAssign} in workspace ${workspaceId}`);
+  const token = `${workspaceId}_${roleToAssign}_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+  
+  await addDoc(collection(db, 'workspaceInvitations'), {
     workspaceId,
     token,
     createdBy: ownerId,
-    roleToAssign: roleToAssign, 
+    roleToAssign,
     createdAt: serverTimestamp() as Timestamp,
-    status: 'pending',
+    status: 'active_permanent',
   });
-  console.log(`[generateWorkspaceInvitationToken] Creating new pending invite ${newInviteRef.id} with token ${token} for role ${roleToAssign} in workspace ${workspaceId}`);
-  await batch.commit();
+
   return token;
 };
 
@@ -679,4 +633,3 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
-
