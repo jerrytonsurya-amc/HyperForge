@@ -9,8 +9,8 @@
  */
 
 import {ai}from '@/ai/genkit';
-import {z}from 'genkit';
-import { fetchUrlContentTool, type FetchUrlContentOutput } from '@/ai/tools/fetch-url-content-tool';
+import {z}from 'zod';
+import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 
 const GenerateBlogPostInputSchema = z.object({
   blogTitle: z.string().describe('The title of the blog post.'),
@@ -60,55 +60,61 @@ export type GenerateBlogPostOutput = z.infer<typeof GenerateBlogPostOutputSchema
 
 
 export async function generateBlogPost(input: GenerateBlogPostInput): Promise<GenerateBlogPostOutput> {
-  const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
-  let accumulatedScrapedHtml: string = "";
+  try {
+    const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
+    let accumulatedScrapedHtml: string = "";
 
-  const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
+    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
 
 
-  if (urlsToFetch.length > 0) {
-    const fetchPromises = urlsToFetch.map(async (url) => {
-        try {
-            return await fetchUrlContentTool({ url });
-        } catch (e: any) {
-            console.error(`[generateBlogPost] Fetch tool execution failed for ${url}:`, e);
-            return { url, error: `Tool execution failed: ${e.message || String(e)}` };
+    if (urlsToFetch.length > 0) {
+      const fetchPromises = urlsToFetch.map(async (url) => {
+          try {
+              const scrapeResult = await fetchUrlContent({ url });
+              return { url, ...scrapeResult };
+          } catch (e: any) {
+              console.error(`[generateBlogPost] Fetch execution failed for ${url}:`, e);
+              return { url, error: `Tool execution failed: ${e.message || String(e)}` };
+          }
+      });
+      const results = await Promise.all(fetchPromises);
+      
+      results.forEach(result => {
+        referenceFetchResults.push(result);
+        if (result.htmlContent && !result.error) {
+          let textContent = result.htmlContent;
+          // Basic text extraction
+          textContent = textContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+          textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
+          textContent = textContent.replace(/<[^>]*>/g, ' ');
+          textContent = textContent.replace(/\s\s+/g, ' ').trim();
+          if (textContent.length > 4000) { 
+              textContent = textContent.substring(0, 4000) + "... (content truncated)";
+          }
+          accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
         }
-    });
-    const results = await Promise.all(fetchPromises);
+      });
+    }
+
+    let finalScrapedContentsForPrompt: string | undefined = undefined;
+    if (accumulatedScrapedHtml.trim() !== "") {
+      finalScrapedContentsForPrompt = accumulatedScrapedHtml;
+    }
     
-    results.forEach(result => {
-      referenceFetchResults.push(result);
-      if (result.htmlContent && !result.error) {
-        let textContent = result.htmlContent;
-        // Basic text extraction
-        textContent = textContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-        textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-        textContent = textContent.replace(/<[^>]*>/g, ' ');
-        textContent = textContent.replace(/\s\s+/g, ' ').trim();
-        if (textContent.length > 10000) { 
-            textContent = textContent.substring(0, 10000) + "... (content truncated)";
-        }
-        accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
-      }
-    });
-  }
+    const promptInput: InternalGenerateBlogPostPromptInput = {
+      ...input,
+      referenceUrl1: input.referenceUrl1 || undefined,
+      referenceUrl2: input.referenceUrl2 || undefined,
+      referenceUrl3: input.referenceUrl3 || undefined,
+      scrapedReferenceStructures: finalScrapedContentsForPrompt,
+    };
 
-  let finalScrapedContentsForPrompt: string | undefined = undefined;
-  if (accumulatedScrapedHtml.trim() !== "") {
-    finalScrapedContentsForPrompt = accumulatedScrapedHtml;
+    const flowResult = await generateBlogPostFlow(promptInput);
+    return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
+  } catch (error: any) {
+      console.error('[generateBlogPost] Top-level error during blog post generation:', error);
+      throw new Error(`Failed to generate blog post: ${error.message || 'An unexpected server error occurred.'}`);
   }
-  
-  const promptInput: InternalGenerateBlogPostPromptInput = {
-    ...input,
-    referenceUrl1: input.referenceUrl1 || undefined,
-    referenceUrl2: input.referenceUrl2 || undefined,
-    referenceUrl3: input.referenceUrl3 || undefined,
-    scrapedReferenceStructures: finalScrapedContentsForPrompt,
-  };
-
-  const flowResult = await generateBlogPostFlow(promptInput);
-  return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
 }
 
 
@@ -119,7 +125,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   config: { 
     temperature: 0.7,
   },
-  prompt: `You are an expert blog writer. Your task is to generate a blog post based on the provided inputs.
+  prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs.
 
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
@@ -145,23 +151,29 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{/if}}
   {{/if}}
 
-  Instructions for Content Generation:
-  - Write the blog post in a '{{{tone}}}' tone. This is a crucial instruction.
-  - The blog post content MUST be in HTML format.
-  - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
-  - Use H2, H3, and H4 tags for section and sub-section headings. All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
-  - Use <ul> or <ol> for lists, with <li> tags for each list item.
-  - Generate an SEO-friendly meta title (50-60 characters).
-  - Generate a compelling meta description (150-160 characters).
-  - Integrate keywords naturally.
-  - Ensure content is high-quality and relevant to the title and keywords.
-  - Aim for approximately {{{targetWordCount}}} words.
+  ## Core Instructions for Content Generation:
+  1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
+  2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
+  3.  **Signal Expertise & Trust (E-E-A-T):**
+      - **First-Hand Experience:** Include specific details, tips, or warnings that suggest actual experience (e.g., "From my testing, I found that...").
+      - **Data/Evidence:** Cite sources or expert opinions where relevant to build trust.
+      - **Clear Formatting:** Use bullet points, numbered steps, tables, and bold text for key takeaways to make the content scannable and easy to digest.
+      - **FAQs Section:** If appropriate, dedicate a section to answering the most common, specific questions concisely.
+  4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text. Don't force keywords; cover concepts thoroughly.
+  5.  **Technical Requirements:**
+      - The blog post content MUST be in HTML format.
+      - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
+      - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
+      - Use <ul> or <ol> for lists, with <li> tags for each list item.
+  6.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
+  7.  **Tone & Word Count:** Write in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
+
   {{#if knowledgeBaseFileContent}}
-  Prioritize instructions from User-Provided Knowledge Base:
+  **PRIORITY INSTRUCTIONS from User-Provided Knowledge Base:**
   {{{knowledgeBaseFileContent}}}
   {{/if}}
   {{#if brandGuidelinesFileContent}}
-  Prioritize instructions from User-Provided Brand Guidelines:
+  **PRIORITY INSTRUCTIONS from User-Provided Brand Guidelines:**
   {{{brandGuidelinesFileContent}}}
   {{/if}}
   `,
@@ -198,4 +210,3 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
-

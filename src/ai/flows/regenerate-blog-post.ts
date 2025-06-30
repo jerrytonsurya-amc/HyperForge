@@ -10,14 +10,8 @@
  */
 
 import {ai}from '@/ai/genkit';
-import {z}from 'genkit';
-import { fetchUrlContentTool, type FetchUrlContentOutput } from '@/ai/tools/fetch-url-content-tool';
-
-const FetchUrlContentOutputSchema = z.object({
-  url: z.string().url().describe('The URL from which content was fetched.'),
-  htmlContent: z.string().optional().describe('The fetched HTML content of the page. Empty if fetching failed or if content type was not HTML.'),
-  error: z.string().optional().describe('An error message if fetching failed.'),
-});
+import {z}from 'zod';
+import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 
 const RegenerateBlogPostInputSchema = z.object({
   blogTitle: z.string().describe('The title of the blog post.'),
@@ -41,7 +35,11 @@ const RegenerateBlogPostOutputSchema = z.object({
   metaTitle: z.string().describe('A concise and SEO-friendly meta title (50-60 chars).'),
   metaDescription: z.string().describe('A compelling meta description (150-160 chars).'),
   blogPost: z.string().describe('The regenerated blog post content in HTML format.'),
-  referenceFetchResults: z.array(FetchUrlContentOutputSchema).optional().describe('Results of fetching reference URLs.'),
+  referenceFetchResults: z.array(z.object({
+    url: z.string().url(),
+    htmlContent: z.string().optional(),
+    error: z.string().optional()
+  })).optional().describe('Results of fetching reference URLs.'),
 });
 export type RegenerateBlogPostOutput = z.infer<typeof RegenerateBlogPostOutputSchema>;
 
@@ -55,54 +53,60 @@ type InternalRegeneratePromptInput = z.infer<typeof InternalRegeneratePromptInpu
 export async function regenerateBlogPost(
   input: RegenerateBlogPostInput & { existingHtmlContent?: string }
 ): Promise<RegenerateBlogPostOutput> {
-  const referenceFetchResults: FetchUrlContentOutput[] = [];
-  let accumulatedScrapedHtml: string = "";
+  try {
+    const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
+    let accumulatedScrapedHtml: string = "";
 
-  const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
+    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
 
-  if (urlsToFetch.length > 0) {
-    const fetchPromises = urlsToFetch.map(async (url) => {
-        try {
-            return await fetchUrlContentTool({ url });
-        } catch (e: any) {
-            console.error(`[regenerateBlogPost] Fetch tool execution failed for ${url}:`, e);
-            return { url, error: `Tool execution failed: ${e.message || String(e)}` };
+    if (urlsToFetch.length > 0) {
+      const fetchPromises = urlsToFetch.map(async (url) => {
+          try {
+              const scrapeResult = await fetchUrlContent({ url });
+              return { url, ...scrapeResult };
+          } catch (e: any) {
+              console.error(`[regenerateBlogPost] Fetch execution failed for ${url}:`, e);
+              return { url, error: `Tool execution failed: ${e.message || String(e)}` };
+          }
+      });
+      const results = await Promise.all(fetchPromises);
+      
+      results.forEach(result => {
+        referenceFetchResults.push(result);
+        if (result.htmlContent && !result.error) {
+          let textContent = result.htmlContent;
+          textContent = textContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+          textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
+          textContent = textContent.replace(/<[^>]*>/g, ' ');
+          textContent = textContent.replace(/\s\s+/g, ' ').trim();
+          if (textContent.length > 4000) { 
+              textContent = textContent.substring(0, 4000) + "... (content truncated)";
+          }
+          accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
         }
-    });
-    const results = await Promise.all(fetchPromises);
+      });
+    }
     
-    results.forEach(result => {
-      referenceFetchResults.push(result);
-      if (result.htmlContent && !result.error) {
-        let textContent = result.htmlContent;
-        textContent = textContent.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
-        textContent = textContent.replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, '');
-        textContent = textContent.replace(/<[^>]*>/g, ' ');
-        textContent = textContent.replace(/\s\s+/g, ' ').trim();
-        if (textContent.length > 10000) { 
-            textContent = textContent.substring(0, 10000) + "... (content truncated)";
-        }
-        accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
-      }
-    });
-  }
-  
-  let finalScrapedContentsForPrompt: string | undefined = undefined;
-  if (accumulatedScrapedHtml.trim() !== "") {
-    finalScrapedContentsForPrompt = accumulatedScrapedHtml;
-  }
+    let finalScrapedContentsForPrompt: string | undefined = undefined;
+    if (accumulatedScrapedHtml.trim() !== "") {
+      finalScrapedContentsForPrompt = accumulatedScrapedHtml;
+    }
 
-  const promptInput: InternalRegeneratePromptInput = {
-    ...input,
-    referenceUrl1: input.referenceUrl1 || undefined,
-    referenceUrl2: input.referenceUrl2 || undefined,
-    referenceUrl3: input.referenceUrl3 || undefined,
-    scrapedReferenceStructures: finalScrapedContentsForPrompt,
-    existingHtmlContent: input.existingHtmlContent,
-  };
-  
-  const flowResult = await regenerateBlogPostFlow(promptInput);
-  return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
+    const promptInput: InternalRegeneratePromptInput = {
+      ...input,
+      referenceUrl1: input.referenceUrl1 || undefined,
+      referenceUrl2: input.referenceUrl2 || undefined,
+      referenceUrl3: input.referenceUrl3 || undefined,
+      scrapedReferenceStructures: finalScrapedContentsForPrompt,
+      existingHtmlContent: input.existingHtmlContent,
+    };
+    
+    const flowResult = await regenerateBlogPostFlow(promptInput);
+    return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
+  } catch (error: any) {
+      console.error('[regenerateBlogPost] Top-level error during blog post regeneration:', error);
+      throw new Error(`Failed to regenerate blog post: ${error.message || 'An unexpected server error occurred.'}`);
+  }
 }
 
 const regeneratePrompt = ai.definePrompt({
@@ -110,7 +114,7 @@ const regeneratePrompt = ai.definePrompt({
   input: {schema: InternalRegeneratePromptInputSchema},
   output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
   config: { temperature: 0.75 },
-  prompt: `You are an expert blog writer. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any).
+  prompt: `You are an expert blog writer and SEO specialist. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any).
 
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
@@ -143,20 +147,29 @@ Scraped Text Content from Reference URLs (for structural inspiration - DO NOT CO
 {{{scrapedReferenceStructures}}}
 {{/if}}
 
-Output Instructions:
-- Regenerate or refine the content to be in a '{{{tone}}}' tone. This is a crucial instruction.
-- The blog post content MUST be in HTML format.
-- The main blog title (H1) MUST be: <h1>{{{blogTitle}}}</h1>.
-- Use H2, H3, H4 for headings. Paragraphs in <p> tags. Lists in <ul> or <ol>.
-- Generate an SEO-friendly meta title (50-60 characters).
-- Generate a compelling meta description (150-160 characters).
-- Ensure the content is high-quality, integrates keywords naturally, and aims for approximately {{{targetWordCount}}} words.
+## Core Instructions for Content Regeneration:
+1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
+2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
+3.  **Signal Expertise & Trust (E-E-A-T):**
+    - **First-Hand Experience:** Include specific details, tips, or warnings that suggest actual experience (e.g., "From my testing, I found that...").
+    - **Data/Evidence:** Cite sources or expert opinions where relevant to build trust.
+    - **Clear Formatting:** Use bullet points, numbered steps, tables, and bold text for key takeaways to make the content scannable and easy to digest.
+    - **FAQs Section:** If appropriate, dedicate a section to answering the most common, specific questions concisely.
+4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text. Don't force keywords; cover concepts thoroughly.
+5.  **Technical Requirements:**
+    - The blog post content MUST be in HTML format.
+    - The main blog title (H1) MUST be: <h1>{{{blogTitle}}}</h1>.
+    - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
+    - Use <ul> or <ol> for lists, with <li> tags for each list item.
+6.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
+7.  **Tone & Word Count:** Regenerate or refine the content to be in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
+
 {{#if knowledgeBaseFileContent}}
-Prioritize instructions from Knowledge Base:
+**PRIORITY INSTRUCTIONS from Knowledge Base:**
 {{{knowledgeBaseFileContent}}}
 {{/if}}
 {{#if brandGuidelinesFileContent}}
-Prioritize instructions from Brand Guidelines:
+**PRIORITY INSTRUCTIONS from Brand Guidelines:**
 {{{brandGuidelinesFileContent}}}
 {{/if}}
 `,
@@ -176,7 +189,7 @@ const regenerateBlogPostFlow = ai.defineFlow(
         console.error('[regenerateBlogPostFlow] LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
-      return response.output;
+      return { blogPost: response.output.blogPost, metaTitle: response.output.metaTitle, metaDescription: response.output.metaDescription };
     } catch (error: any) {
       console.error('[regenerateBlogPostFlow] Error during blog post regeneration:', error);
       // Log the detailed error server-side
@@ -194,4 +207,3 @@ const regenerateBlogPostFlow = ai.defineFlow(
     }
   }
 );
-
