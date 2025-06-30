@@ -13,12 +13,12 @@ import { z } from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 import {
   assessContentCharacteristics,
-  AssessContentCharacteristicsOutputSchema,
+  type AssessContentCharacteristicsOutput,
   type AssessContentCharacteristicsInput,
 } from './assess-content-characteristics-flow';
 import {
   estimateRankingPotential,
-  EstimateRankingPotentialOutputSchema,
+  type EstimateRankingPotentialOutput,
   type EstimateRankingPotentialInput,
 } from './estimate-ranking-potential-flow';
 
@@ -27,13 +27,22 @@ const AnalyzeCompetitorUrlInputSchema = z.object({
 });
 export type AnalyzeCompetitorUrlInput = z.infer<typeof AnalyzeCompetitorUrlInputSchema>;
 
+// Use z.any() to break the module-load-time dependency that was causing errors.
 const AnalyzeCompetitorUrlOutputSchema = z.object({
-  aiAnalysis: AssessContentCharacteristicsOutputSchema.optional(),
-  seoAnalysis: EstimateRankingPotentialOutputSchema.optional(),
+  aiAnalysis: z.any().optional(),
+  seoAnalysis: z.any().optional(),
   error: z.string().optional(),
   url: z.string().url(),
 });
-export type AnalyzeCompetitorUrlOutput = z.infer<typeof AnalyzeCompetitorUrlOutputSchema>;
+
+// Define the TypeScript type separately to maintain type safety in our code.
+export type AnalyzeCompetitorUrlOutput = {
+  aiAnalysis?: AssessContentCharacteristicsOutput;
+  seoAnalysis?: EstimateRankingPotentialOutput;
+  error?: string;
+  url: string;
+};
+
 
 // Helper function to extract metadata from HTML string
 const extractMetadata = (html: string) => {
@@ -66,7 +75,7 @@ const analyzeCompetitorUrlFlow = ai.defineFlow(
     inputSchema: AnalyzeCompetitorUrlInputSchema,
     outputSchema: AnalyzeCompetitorUrlOutputSchema,
   },
-  async ({ url }) => {
+  async ({ url }): Promise<AnalyzeCompetitorUrlOutput> => {
     try {
       // 1. Scrape the URL
       const scrapeResult = await fetchUrlContent({ url });
