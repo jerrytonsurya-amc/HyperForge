@@ -28,7 +28,7 @@ const DetailedAnalysisSchema = z.object({
   stylisticObservations: z.string().describe("Other relevant stylistic observations regarding tone, vocabulary, flow, and the presence or absence of human nuance that contribute to the authenticity assessment."),
 });
 
-const AssessContentCharacteristicsOutputSchema = z.object({
+export const AssessContentCharacteristicsOutputSchema = z.object({
   authenticityScore: z
     .number()
     .min(0)

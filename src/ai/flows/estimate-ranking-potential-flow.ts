@@ -10,7 +10,7 @@
  * - EstimateRankingPotentialOutput - The return type for the estimateRankingPotential function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai}from '@/ai/genkit';
 import {z}from 'genkit';
 
 const EstimateRankingPotentialInputSchema = z.object({
@@ -24,7 +24,7 @@ export type EstimateRankingPotentialInput = z.infer<
   typeof EstimateRankingPotentialInputSchema
 >;
 
-const EstimateRankingPotentialOutputSchema = z.object({
+export const EstimateRankingPotentialOutputSchema = z.object({
   score: z.number().describe('The estimated SEO score (0-100).'),
   justification: z.string().describe('The justification for the score.'),
   positivePoints: z.array(z.string()).describe('Positive aspects of the blog.'),
