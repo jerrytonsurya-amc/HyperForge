@@ -23,7 +23,7 @@ const researchSchema = z.object({
 
 type ResearchFormValues = z.infer<typeof researchSchema>;
 
-export default function CompetitorResearchPage() {
+export default function ContentResearchPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalyzeCompetitorUrlOutput | null>(null);
@@ -57,7 +57,7 @@ export default function CompetitorResearchPage() {
     <div className="space-y-8">
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle className="text-2xl flex items-center gap-2"><FileSearch className="h-6 w-6 text-primary" /> Competitor Research</CardTitle>
+          <CardTitle className="text-2xl flex items-center gap-2"><FileSearch className="h-6 w-6 text-primary" /> Content Research</CardTitle>
           <CardDescription>Enter a URL to analyze its on-page SEO and estimate its AI content percentage.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -68,7 +68,7 @@ export default function CompetitorResearchPage() {
                 name="url"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Competitor URL</FormLabel>
+                    <FormLabel>URL</FormLabel>
                     <FormControl>
                       <Input placeholder="https://example.com/blog-post" {...field} />
                     </FormControl>

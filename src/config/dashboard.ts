@@ -49,7 +49,7 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER],
   },
   {
-    title: 'Competitor Research',
+    title: 'Content Research',
     href: '/dashboard/competitor-research',
     icon: FileSearch,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
