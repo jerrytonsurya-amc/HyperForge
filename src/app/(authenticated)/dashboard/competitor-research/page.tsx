@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, FileSearch } from 'lucide-react';
+import { Loader2, FileSearch, FileText } from 'lucide-react';
 import { analyzeCompetitorUrl, type AnalyzeCompetitorUrlOutput } from '@/ai/flows/analyze-competitor-url-flow';
 import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -27,6 +27,7 @@ export default function ContentResearchPage() {
   const { toast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<AnalyzeCompetitorUrlOutput | null>(null);
+  const [scrapedMetadata, setScrapedMetadata] = useState<{ title: string; metaDescription: string; wordCount: number } | null>(null);
 
   const form = useForm<ResearchFormValues>({
     resolver: zodResolver(researchSchema),
@@ -38,9 +39,15 @@ export default function ContentResearchPage() {
   const handleAnalyzeUrl = async (values: ResearchFormValues) => {
     setIsLoading(true);
     setAnalysisResult(null);
+    setScrapedMetadata(null);
     try {
       const result = await analyzeCompetitorUrl({ url: values.url });
       setAnalysisResult(result);
+
+      if (result.scrapedData) {
+        setScrapedMetadata(result.scrapedData);
+      }
+
       if (result.error) {
         toast({ title: 'Analysis Error', description: result.error, variant: 'destructive' });
       } else {
@@ -94,7 +101,35 @@ export default function ContentResearchPage() {
 
       {analysisResult && !analysisResult.error && (
         <div className="space-y-6">
-          <h2 className="text-xl font-headline font-semibold text-center">Analysis Results for: <a href={analysisResult.url} target="_blank" rel="noopener noreferrer" className="text-primary underline">{analysisResult.url}</a></h2>
+          <h2 className="text-xl font-headline font-semibold text-center">Analysis for: <a href={analysisResult.url} target="_blank" rel="noopener noreferrer" className="text-primary underline break-all">{analysisResult.url}</a></h2>
+          
+          {scrapedMetadata && (
+              <Card>
+                  <CardHeader>
+                      <CardTitle className="text-lg flex items-center gap-2">
+                          <FileText className="h-5 w-5 text-primary" /> Scraped Page Information
+                      </CardTitle>
+                      <CardDescription>
+                          This is the information extracted from the URL and used for analysis.
+                      </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm">
+                      <div>
+                          <p className="font-semibold">Title:</p>
+                          <p className="text-muted-foreground">{scrapedMetadata.title}</p>
+                      </div>
+                      <div>
+                          <p className="font-semibold">Meta Description:</p>
+                          <p className="text-muted-foreground">{scrapedMetadata.metaDescription}</p>
+                      </div>
+                      <div>
+                          <p className="font-semibold">Estimated Word Count:</p>
+                          <p className="text-muted-foreground">{scrapedMetadata.wordCount}</p>
+                      </div>
+                  </CardContent>
+              </Card>
+          )}
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {analysisResult.aiAnalysis ? (
                <Card>

@@ -27,40 +27,68 @@ const AnalyzeCompetitorUrlInputSchema = z.object({
 });
 export type AnalyzeCompetitorUrlInput = z.infer<typeof AnalyzeCompetitorUrlInputSchema>;
 
-// Use z.any() to break the module-load-time dependency that was causing errors.
 const AnalyzeCompetitorUrlOutputSchema = z.object({
   aiAnalysis: z.any().optional(),
   seoAnalysis: z.any().optional(),
+  scrapedData: z.object({
+      title: z.string(),
+      metaDescription: z.string(),
+      wordCount: z.number(),
+  }).optional(),
   error: z.string().optional(),
   url: z.string().url(),
 });
 
-// Define the TypeScript type separately to maintain type safety in our code.
 export type AnalyzeCompetitorUrlOutput = {
   aiAnalysis?: AssessContentCharacteristicsOutput;
   seoAnalysis?: EstimateRankingPotentialOutput;
+  scrapedData?: {
+    title: string;
+    metaDescription: string;
+    wordCount: number;
+  };
   error?: string;
   url: string;
 };
 
 
-// Helper function to extract metadata from HTML string
-const extractMetadata = (html: string) => {
-    const titleMatch = html.match(/<title>(.*?)<\/title>/i);
-    const metaDescMatch = html.match(/<meta\s+name=["']description["']\s+content=["'](.*?)["']/i);
-    const bodyText = html.replace(/<style[^>]*>.*<\/style>/gs, ' ')
-                           .replace(/<script[^>]*>.*<\/script>/gs, ' ')
-                           .replace(/<[^>]+>/g, ' ')
-                           .replace(/\s\s+/g, ' ')
-                           .trim();
+// Helper function to extract metadata and clean text from an HTML string
+const extractPageData = (html: string) => {
+  // Extract title
+  let title = html.match(/<title>(.*?)<\/title>/i)?.[1] || 'No Title Found';
 
-    const wordCount = bodyText.split(/\s+/).filter(Boolean).length;
+  // If title is generic or too long, try to find the first H1
+  if (title === 'No Title Found' || title.length > 100) {
+      const h1Match = html.match(/<h1[^>]*>(.*?)<\/h1>/i);
+      if (h1Match?.[1]) {
+          title = h1Match[1].replace(/<[^>]+>/g, '').trim();
+      }
+  }
 
-    return {
-        title: titleMatch ? titleMatch[1] : 'No Title Found',
-        metaDescription: metaDescMatch ? metaDescMatch[1] : 'No Meta Description Found',
-        wordCount: wordCount > 0 ? wordCount : 500, // provide a sensible default
-    };
+  // Extract meta description
+  let metaDescription = html.match(/<meta\s+name=["']description["']\s+content=["'](.*?)["']/i)?.[1] || 'No Meta Description Found';
+
+  // Basic HTML-to-text conversion for word count and fallback description
+  const bodyText = html
+      .replace(/<head[^>]*>[\s\S]*?<\/head>/i, " ") // remove head
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, ' ') // strip all other tags
+      .replace(/\s+/g, ' ') // collapse whitespace
+      .trim();
+
+  // If meta description is missing, use the first ~160 chars of body text
+  if (metaDescription === 'No Meta Description Found' && bodyText.length > 0) {
+      metaDescription = bodyText.substring(0, 160) + '...';
+  }
+
+  const wordCount = bodyText.split(/\s+/).filter(Boolean).length;
+
+  return {
+    title,
+    metaDescription,
+    wordCount: wordCount > 0 ? wordCount : 500, // Sensible default
+  };
 };
 
 export async function analyzeCompetitorUrl(
@@ -87,7 +115,8 @@ const analyzeCompetitorUrlFlow = ai.defineFlow(
       const htmlContent = scrapeResult.htmlContent;
 
       // 2. Extract metadata for analysis
-      const { title, metaDescription, wordCount } = extractMetadata(htmlContent);
+      const { title, metaDescription, wordCount } = extractPageData(htmlContent);
+      const scrapedData = { title, metaDescription, wordCount };
 
       // 3. Prepare inputs for parallel analysis
       const aiAnalysisInput: AssessContentCharacteristicsInput = {
@@ -123,6 +152,7 @@ const analyzeCompetitorUrlFlow = ai.defineFlow(
         url,
         aiAnalysis,
         seoAnalysis,
+        scrapedData,
         error: !aiAnalysis && !seoAnalysis ? 'Both AI and SEO analysis failed.' : undefined,
       };
     } catch (error: any) {
