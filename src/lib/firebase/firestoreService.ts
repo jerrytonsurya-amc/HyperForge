@@ -68,17 +68,6 @@ export interface ProcessInviteResult {
   status: 'newly_joined' | 'already_active_member' | 'reactivated_member';
 }
 
-export interface ScrapedContentData {
-  userId: string;
-  url: string;
-  htmlContent: string;
-  scrapedAt: Timestamp;
-}
-
-export interface ScrapedContentDocument extends ScrapedContentData {
-  id: string;
-}
-
 
 // Function to save a new blog post (personal initially)
 export const saveBlogPost = async (
@@ -642,25 +631,5 @@ export const updateBlogComplianceStatus = async (
   } catch (error) {
     console.error(`Error updating compliance status for blog ${blogId}: `, error);
     throw new Error('Could not update blog compliance status.');
-  }
-};
-
-// --- Scraped Content Functions ---
-export const saveScrapedContent = async (
-  userId: string,
-  url: string,
-  htmlContent: string
-): Promise<string> => {
-  try {
-    const docRef = await addDoc(collection(db, 'scrapedContent'), {
-      userId,
-      url,
-      htmlContent,
-      scrapedAt: serverTimestamp() as Timestamp,
-    });
-    return docRef.id;
-  } catch (error) {
-    console.error('Error saving scraped content: ', error);
-    throw new Error('Could not save the scraped content to the database.');
   }
 };

@@ -48,10 +48,4 @@ export const navItems: NavItem[] = [
     // Admins, Writers, Reviewers, and Compliance officers can access the Compliance page link.
     allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER],
   },
-  {
-    title: 'Content Research',
-    href: '/dashboard/competitor-research',
-    icon: FileSearch,
-    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
-  },
 ];
