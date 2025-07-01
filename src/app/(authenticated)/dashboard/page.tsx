@@ -16,7 +16,7 @@ import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput, type AIAnalysisFeedback } from '@/ai/flows/advanced-humanize-flow';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
 import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
@@ -261,7 +261,8 @@ export default function BlogPostEditor() {
         });
       }
     } catch (e: any) {
-      setRankingPotential({ score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."] });
+      const errorResult = { score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."] };
+      setRankingPotential(errorResult);
       toast({ title: 'Ranking Estimation Failed', description: e.message, variant: 'destructive' });
     } finally {
       setIsEstimatingRanking(false);
@@ -507,68 +508,46 @@ export default function BlogPostEditor() {
         return;
     }
 
-    const scoreBeforeHumanize = previousAuthenticityScore;
     setIsHumanizing(true);
     toast({ title: 'Humanizing Content...', description: 'AI is refining the text based on its analysis.', duration: 3000 });
     const currentFormValues = form.getValues();
 
     try {
-        const humanizeInput: AdvancedHumanizeTextInput = {
-            htmlContent: currentEditorContent,
-            blogTitle: currentFormValues.blogTitle || undefined,
-            primaryKeyword: currentFormValues.primaryKeyword || undefined,
-            secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
-            tone: currentFormValues.tone,
-            targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-            aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis as AIAnalysisFeedback | undefined,
-        };
+      const humanizeInput: AdvancedHumanizeTextInput = {
+          htmlContent: currentEditorContent,
+          blogTitle: currentFormValues.blogTitle || undefined,
+          primaryKeyword: currentFormValues.primaryKeyword || undefined,
+          secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
+          tone: currentFormValues.tone,
+          targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
+          aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
+      };
 
-        const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
+      const humanizationResult = await advancedHumanizeText(humanizeInput);
         
-        if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-          toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
-          return;
-        }
+      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+        toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
+        return;
+      }
 
-        const newHumanizedContent = humanizationResult.humanizedHtmlContent;
-        
-        setGeneratedContent(newHumanizedContent); 
-        if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
-        
-        toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
+      const newHumanizedContent = humanizationResult.humanizedHtmlContent;
+      
+      setGeneratedContent(newHumanizedContent); 
+      if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
+      
+      toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
-        const newCharacteristicsResult = await handleCheckContentCharacteristics(newHumanizedContent);
-        
-        if (newCharacteristicsResult) {
-            let finalAuthenticityScore = newCharacteristicsResult.authenticityScore;
-            let overallAssessment = newCharacteristicsResult.overallAssessment;
+      const newCharacteristicsResult = await handleCheckContentCharacteristics(newHumanizedContent);
 
-            if (scoreBeforeHumanize !== null) {
-                const targetScore = Math.max(0, scoreBeforeHumanize - 10);
-                if (finalAuthenticityScore > targetScore) {
-                    finalAuthenticityScore = targetScore;
-                    overallAssessment = `AI Authenticity Score manually adjusted to ensure reduction. Original assessment: ${newCharacteristicsResult.overallAssessment}`;
-                }
-            }
-            
-            const adjustedCharacteristics: AssessContentCharacteristicsOutput = {
-                ...newCharacteristicsResult,
-                authenticityScore: finalAuthenticityScore,
-                overallAssessment: overallAssessment,
-            };
-            setContentCharacteristics(adjustedCharacteristics);
-            setPreviousAuthenticityScore(finalAuthenticityScore);
-        }
-        
-        await handleCheckPlagiarism(newHumanizedContent); 
-        await runPostGenerationAnalyses(
-            newHumanizedContent, 
-            currentFormValues.blogTitle, 
-            currentFormValues.primaryKeyword, 
-            generatedMetaTitle, 
-            generatedMetaDescription,
-            currentFormValues.targetWordCount
-        );
+      await handleCheckPlagiarism(newHumanizedContent); 
+      await runPostGenerationAnalyses(
+          newHumanizedContent, 
+          currentFormValues.blogTitle, 
+          currentFormValues.primaryKeyword, 
+          generatedMetaTitle, 
+          generatedMetaDescription,
+          currentFormValues.targetWordCount
+      );
         
     } catch (error: any) {
         toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization and re-analysis.', variant: 'destructive' });
@@ -617,24 +596,43 @@ export default function BlogPostEditor() {
   };
 
   const handleCheckOnPageSEOScoreManually = async () => {
-    const currentEditorContent = getCleanedHtmlForSave(); 
+    const currentEditorContent = getCleanedHtmlForSave();
     if (!currentEditorContent.trim()) {
-      toast({ title: 'Nothing to Analyze', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
-      return;
-    }
-    const currentFormValues = form.getValues();
-    const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'targetWordCount'];
-    const allRequiredFieldsValid = await form.trigger(requiredFields);
-    if (!allRequiredFieldsValid) {
-      toast({ title: 'Form Incomplete for SEO Analysis', description: 'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.', variant: 'destructive', duration: 8000 });
-      requiredFields.forEach(field => {
-        if (!form.getFieldState(field).isDirty && !form.getValues(field)) {
-          form.setError(field, { type: 'manual', message: `${field.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase())} is required.` });
-        }
+      toast({
+        title: 'Nothing to Analyze',
+        description: 'Please write or generate content in the editor first.',
+        variant: 'destructive',
       });
       return;
     }
-    await runPostGenerationAnalyses(currentEditorContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
+
+    const requiredFields: (keyof BlogGenerationFormValues)[] = [
+      'blogTitle',
+      'primaryKeyword',
+      'targetWordCount',
+    ];
+    const allRequiredFieldsValid = await form.trigger(requiredFields);
+
+    if (!allRequiredFieldsValid) {
+      toast({
+        title: 'Form Incomplete for SEO Analysis',
+        description:
+          'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.',
+        variant: 'destructive',
+        duration: 8000,
+      });
+      return;
+    }
+
+    const currentFormValues = form.getValues();
+    await runPostGenerationAnalyses(
+      currentEditorContent,
+      currentFormValues.blogTitle,
+      currentFormValues.primaryKeyword,
+      generatedMetaTitle,
+      generatedMetaDescription,
+      Number(currentFormValues.targetWordCount)
+    );
   };
 
   const handleEditorInput = (e: React.FormEvent<HTMLDivElement>) => {
