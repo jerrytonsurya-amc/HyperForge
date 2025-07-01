@@ -64,12 +64,17 @@ const estimateRankingPotentialFlow = ai.defineFlow(
     inputSchema: EstimateRankingPotentialInputSchema,
     outputSchema: EstimateRankingPotentialOutputSchema,
   },
-  async input => {
+  async (input): Promise<EstimateRankingPotentialOutput> => {
     try {
       const response = await estimateRankingPotentialPromptObj(input);
       if (!response || !response.output) {
         console.error('estimateRankingPotentialFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for ranking potential estimation.');
+        return {
+          score: 0,
+          justification: 'AI model did not return the expected output for ranking potential estimation.',
+          positivePoints: [],
+          areasForImprovement: ['The AI failed to generate a response. Please try again.'],
+        };
       }
       return response.output;
     } catch (error: any) {
@@ -94,7 +99,12 @@ const estimateRankingPotentialFlow = ai.defineFlow(
           detailMessage = 'Failed to stringify error object during error handling.';
         }
       }
-      throw new Error(`[estimateRankingPotentialFlow] Failed to estimate ranking potential. Detail: ${detailMessage}`);
+      return {
+        score: 0,
+        justification: `Failed to estimate ranking potential due to a server error.`,
+        positivePoints: [],
+        areasForImprovement: [`Internal error: ${detailMessage}`],
+      };
     }
   }
 );

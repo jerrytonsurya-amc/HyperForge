@@ -8,7 +8,7 @@
  * - CheckPlagiarismOutput - The return type for the function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai}from '@/ai/genkit';
 import {z}from 'genkit';
 
 // Schemas are not exported as per 'use server' constraints
@@ -69,12 +69,17 @@ const checkPlagiarismFlow = ai.defineFlow(
     inputSchema: CheckPlagiarismInputSchema,
     outputSchema: CheckPlagiarismOutputSchema,
   },
-  async (input) => {
+  async (input): Promise<CheckPlagiarismOutput> => {
     try {
       const response = await checkPlagiarismPrompt(input);
       if (!response || !response.output) {
         console.error('checkPlagiarismFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for plagiarism check.');
+        return {
+          plagiarismScore: 50,
+          assessmentSummary: 'AI model did not return a valid response during the plagiarism check.',
+          flaggedSegments: [],
+          suggestionsForOriginality: ['Could not perform check due to an AI model error. Please try again.'],
+        };
       }
       return {
         ...response.output,
@@ -91,7 +96,13 @@ const checkPlagiarismFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      throw new Error(`[checkPlagiarismFlow] Failed to check plagiarism. Detail: ${detailMessage}`);
+      
+      return {
+        plagiarismScore: 50, // Default to a neutral score on error
+        assessmentSummary: `Failed to check plagiarism due to a server error: ${detailMessage}`,
+        flaggedSegments: [],
+        suggestionsForOriginality: ['The plagiarism check could not be completed due to an internal error.'],
+      };
     }
   }
 );
