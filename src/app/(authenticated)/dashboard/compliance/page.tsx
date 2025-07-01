@@ -168,7 +168,7 @@ export default function CompliancePage() {
   
   const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && blogsLoading && !pipelineBlogs && !blogsFetchError);
 
-  if (isLoading && [ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.WRITER, ROLES.REVIEWER].includes(userRole || '')) { // Retain role check for this visual loader
+  if (isLoading && userRole && [ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.WRITER, ROLES.REVIEWER].includes(userRole)) { // Retain role check for this visual loader
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
