@@ -107,29 +107,22 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
   async (input): Promise<AssessContentCharacteristicsOutput> => {
     try {
       const response = await assessContentPrompt(input);
-      if (!response || !response.output || !response.output.detailedAnalysis) {
-        console.error('assessContentCharacteristicsFlow: LLM did not return a valid output structure, or detailedAnalysis is missing.');
-        const fallbackOutput: AssessContentCharacteristicsOutput = {
-            authenticityScore: 75, // Adjusted fallback: still cautious but not extreme
-            overallAssessment: 'AI model did not return a complete analysis. Detailed breakdown unavailable. Assess content carefully as AI characteristics could not be fully determined.',
-            detailedAnalysis: {
-                perplexityIndicator: 'medium', // Neutral default
-                perplexityJustification: 'Default due to missing data from LLM. Assume medium perplexity.',
-                burstinessIndicator: 'medium', // Neutral default
-                burstinessJustification: 'Default due to missing data from LLM. Assume medium burstiness.',
-                patternAnalysis: 'Default due to missing data from LLM. Assume presence of some common patterns.',
-                identifiedPatterns: [],
-                stylisticObservations: 'Default due to missing data from LLM. Assume a neutral style.'
-            },
-            suggestionsForImprovement: ['Review content manually with scrutiny as AI analysis was incomplete. Focus on diversifying sentence structure, vocabulary, and injecting unique insights if AI-like qualities are suspected.'],
-        };
-        return fallbackOutput;
+
+      // Zod parsing of the output is handled by `ai.definePrompt`. 
+      // If the output is invalid or missing required fields like `detailedAnalysis`, it will throw.
+      // Thus, we only need to check if the output object itself exists.
+      if (!response || !response.output) {
+        throw new Error('AI model did not return any output.');
       }
+
+      // If we reach here, the output is valid according to the schema.
       return {
         ...response.output,
-        suggestionsForImprovement: response.output.suggestionsForImprovement || [],
+        suggestionsForImprovement: response.output.suggestionsForImprovement || [], // Ensure array exists
       };
+
     } catch (error: any) {
+      // This single catch block now handles all errors, including Zod parsing failures.
       console.error('Error in assessContentCharacteristicsFlow:', error);
       let detailMessage = 'No specific detail available.';
       if (error instanceof Error) {
@@ -139,9 +132,11 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
+
+      // Return a single, consistent error fallback object to the client.
       const errorFallbackOutput: AssessContentCharacteristicsOutput = {
-            authenticityScore: 80, // Adjusted fallback
-            overallAssessment: `Failed to assess content due to an error: ${detailMessage}. Treat content with caution, assuming a higher likelihood of AI generation. Assume AI-like characteristics for perplexity and burstiness.`,
+            authenticityScore: 80, // High score to indicate a problem
+            overallAssessment: `Failed to assess content due to an error: ${detailMessage}. Treat content with caution, assuming a higher likelihood of AI generation.`,
             detailedAnalysis: {
                 perplexityIndicator: 'low',
                 perplexityJustification: 'Error during analysis. Assume low perplexity (AI-like).',
@@ -153,11 +148,7 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
             },
             suggestionsForImprovement: ['Review content manually with extreme scrutiny due to an error in AI analysis. Aggressively rewrite sections that seem unnatural or predictable.'],
         };
-        return errorFallbackOutput;
+      return errorFallbackOutput;
     }
   }
 );
-
-    
-
-    
