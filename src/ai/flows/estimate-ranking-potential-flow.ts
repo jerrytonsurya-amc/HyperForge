@@ -24,7 +24,7 @@ export type EstimateRankingPotentialInput = z.infer<
   typeof EstimateRankingPotentialInputSchema
 >;
 
-export const EstimateRankingPotentialOutputSchema = z.object({
+const EstimateRankingPotentialOutputSchema = z.object({
   score: z.number().describe('The estimated SEO score (0-100).'),
   justification: z.string().describe('The justification for the score.'),
   positivePoints: z.array(z.string()).describe('Positive aspects of the blog.'),
