@@ -525,6 +525,11 @@ export default function BlogPostEditor() {
 
         const humanizationResult: AdvancedHumanizeTextOutput = await advancedHumanizeText(humanizeInput);
         
+        if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+          toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
+          return;
+        }
+
         const newHumanizedContent = humanizationResult.humanizedHtmlContent;
         
         setGeneratedContent(newHumanizedContent); 

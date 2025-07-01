@@ -47,8 +47,9 @@ const AdvancedHumanizeTextInputSchema = z.object({
 export type AdvancedHumanizeTextInput = z.infer<typeof AdvancedHumanizeTextInputSchema>;
 
 const AdvancedHumanizeTextOutputSchema = z.object({
-  humanizedHtmlContent: z.string().describe('The humanized HTML content.'),
+  humanizedHtmlContent: z.string().optional().describe('The humanized HTML content.'),
   unavoidableTriggers: z.array(z.string()).optional().describe('A list of any strictly forbidden words/phrases that were necessary to keep for core meaning.'),
+  error: z.string().optional().describe('An error message if the humanization process failed.'),
 });
 export type AdvancedHumanizeTextOutput = z.infer<typeof AdvancedHumanizeTextOutputSchema>;
 
@@ -61,7 +62,7 @@ export async function advancedHumanizeText(
 const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
-  output: {schema: AdvancedHumanizeTextOutputSchema},
+  output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) }, 
   config: { temperature: 0.75 }, 
   prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale if it were re-evaluated). Preserve the core meaning and information.
 
@@ -173,12 +174,12 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     inputSchema: AdvancedHumanizeTextInputSchema,
     outputSchema: AdvancedHumanizeTextOutputSchema,
   },
-  async (input: AdvancedHumanizeTextInput) => {
+  async (input: AdvancedHumanizeTextInput): Promise<AdvancedHumanizeTextOutput> => {
     try {
       const response = await advancedHumanizeTextPrompt(input);
-      if (!response || !response.output) {
+      if (!response || !response.output || !response.output.humanizedHtmlContent) {
         console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');
-        throw new Error('AI model did not return the expected output for text humanization.');
+        return { error: 'AI model did not return the expected output for text humanization.' };
       }
       return response.output;
     } catch (error: any) {
@@ -195,7 +196,7 @@ const advancedHumanizeTextFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      throw new Error(`[advancedHumanizeTextFlow] Failed to humanize text. Detail: ${detailMessage}`);
+      return { error: `[advancedHumanizeTextFlow] Failed to humanize text. Detail: ${detailMessage}` };
     }
   }
 );
