@@ -44,6 +44,7 @@ const blogGenerationSchema = z.object({
   tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
+  blogStructure: z.string().optional(),
 });
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
@@ -159,6 +160,7 @@ export default function BlogPostEditor() {
       tone: 'Informative',
       targetWordCount: 500,
       referenceUrls: '',
+      blogStructure: '',
     },
   });
 
@@ -280,6 +282,7 @@ export default function BlogPostEditor() {
         ...values,
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
         brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
+        blogStructure: values.blogStructure ?? undefined,
       };
       const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
       setGeneratedContent(result.blogPostContent);
@@ -330,6 +333,7 @@ export default function BlogPostEditor() {
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined, 
         brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
         existingHtmlContent: editorRef.current?.innerHTML || undefined,
+        blogStructure: currentValues.blogStructure ?? undefined,
       };
       const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
       setGeneratedContent(result.blogPost);
@@ -522,6 +526,7 @@ export default function BlogPostEditor() {
         
       if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
         toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
+        setIsHumanizing(false);
         return;
       }
 
@@ -600,7 +605,7 @@ export default function BlogPostEditor() {
       });
       return;
     }
-
+    
     const requiredFields: (keyof BlogGenerationFormValues)[] = [
       'blogTitle',
       'primaryKeyword',
@@ -611,14 +616,13 @@ export default function BlogPostEditor() {
     if (!allRequiredFieldsValid) {
       toast({
         title: 'Form Incomplete for SEO Analysis',
-        description:
-          'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.',
+        description: 'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.',
         variant: 'destructive',
         duration: 8000,
       });
       return;
     }
-
+    
     const currentFormValues = form.getValues();
     await runPostGenerationAnalyses(
       currentEditorContent,
@@ -804,6 +808,29 @@ export default function BlogPostEditor() {
                                 {...field}
                             />
                         </FormControl>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                />
+              </div>
+
+              <div className="space-y-4">
+                <FormField
+                    control={form.control}
+                    name="blogStructure"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel>Optional: Blog Structure</FormLabel>
+                        <FormControl>
+                            <Textarea
+                                placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
+                                rows={5}
+                                {...field}
+                            />
+                        </FormControl>
+                        <FormDescription>
+                           Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
+                        </FormDescription>
                         <FormMessage />
                         </FormItem>
                     )}
@@ -1142,3 +1169,5 @@ export default function BlogPostEditor() {
     </div>
   );
 }
+
+    

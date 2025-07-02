@@ -33,6 +33,7 @@ const GenerateBlogPostInputSchema = z.object({
   referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
   knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file, providing SEO instructions or content guidelines.'),
   brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file, providing compliance rules, do\'s & don\'ts, or brand voice information.'),
+  blogStructure: z.string().optional().describe('An optional outline of the blog post with H1, H2, H3, H4 headings. The AI will follow this structure.'),
 });
 
 export type GenerateBlogPostInput = z.infer<typeof GenerateBlogPostInputSchema>;
@@ -156,6 +157,13 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{/if}}
   {{/if}}
 
+  {{#if blogStructure}}
+  MANDATORY STRUCTURE: You MUST follow this exact blog structure. Generate content under each heading provided below. Do not deviate from this outline.
+  <blog_structure>
+  {{{blogStructure}}}
+  </blog_structure>
+  {{/if}}
+
   ## I. Advanced Humanization Directives (Apply these during generation)
 
   ### 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
@@ -252,3 +260,5 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
+
+    

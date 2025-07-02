@@ -26,6 +26,7 @@ const RegenerateBlogPostInputSchema = z.object({
   knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file.'),
   brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file.'),
   referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
+  blogStructure: z.string().optional().describe('An optional outline of the blog post with H1, H2, H3, H4 headings. The AI will follow this structure.'),
 });
 export type RegenerateBlogPostInput = z.infer<typeof RegenerateBlogPostInputSchema>;
 
@@ -153,6 +154,13 @@ PRIORITY KNOWLEDGE BASE: You MUST use the following scraped text content from re
 </scraped_content>
 {{/if}}
 
+{{#if blogStructure}}
+MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating the content. Generate content under each heading provided below. Do not deviate from this outline.
+<blog_structure>
+{{{blogStructure}}}
+</blog_structure>
+{{/if}}
+
 ## I. Advanced Humanization Directives (Apply these during generation)
 
 ### 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
@@ -251,3 +259,5 @@ const regenerateBlogPostFlow = ai.defineFlow(
     }
   }
 );
+
+    
