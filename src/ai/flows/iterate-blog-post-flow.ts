@@ -11,14 +11,14 @@
 import {ai} from '@/ai/genkit';
 import {z} from 'zod';
 
-export const IterateBlogPostInputSchema = z.object({
+const IterateBlogPostInputSchema = z.object({
   htmlContent: z.string().describe('The current HTML content of the blog post to iterate on.'),
   iterationPrompt: z.string().describe('The user\'s instruction for how to change the content (e.g., "Make it more formal", "Add a section about pricing").'),
   blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
 });
 export type IterateBlogPostInput = z.infer<typeof IterateBlogPostInputSchema>;
 
-export const IterateBlogPostOutputSchema = z.object({
+const IterateBlogPostOutputSchema = z.object({
   iteratedHtmlContent: z.string().describe('The new, iterated HTML content.'),
 });
 export type IterateBlogPostOutput = z.infer<typeof IterateBlogPostOutputSchema>;
