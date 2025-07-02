@@ -9,9 +9,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, FileArchive, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, FileArchive, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus } from '@/lib/firebase/firestoreService';
+import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
@@ -19,7 +19,7 @@ import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { saveAs } from 'file-saver';
-// HTMLtoDOCX import will be removed as it's now server-side only
+import { Timestamp } from 'firebase/firestore';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -33,6 +33,13 @@ const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) =
     });
 };
 
+const formatDate = (timestamp: Timestamp | undefined): string => {
+    if (!timestamp) return "just now";
+    const date = timestamp.toDate();
+    return date.toLocaleString();
+};
+
+
 interface EditableBlogData {
   title: string;
   contentHtml: string;
@@ -40,6 +47,7 @@ interface EditableBlogData {
   metaDescription: string;
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
+  comments?: Comment[];
   complianceStatus?: BlogDocument['complianceStatus'];
   complianceNotes?: BlogDocument['complianceNotes'];
   complianceOfficerName?: BlogDocument['complianceOfficerName'];
@@ -69,6 +77,7 @@ export default function EditBlogPage() {
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
 
+  const [comments, setComments] = useState<Comment[]>([]);
   const [currentReviewStatus, setCurrentReviewStatus] = useState<BlogDocument['reviewStatus']>(null);
   const [currentReviewerName, setCurrentReviewerName] = useState<BlogDocument['reviewerName']>(null);
   const [currentComplianceStatus, setCurrentComplianceStatus] = useState<BlogDocument['complianceStatus']>(null);
@@ -96,6 +105,10 @@ export default function EditBlogPage() {
 
   const [isRejectionDialogVisible, setIsRejectionDialogVisible] = useState(false);
   const [rejectionReasonText, setRejectionReasonText] = useState("");
+
+  const [selectedText, setSelectedText] = useState<string>('');
+  const [isCommentDialogOpen, setIsCommentDialogOpen] = useState(false);
+  const [newCommentText, setNewCommentText] = useState('');
 
 
   const updateWordCount = useCallback((htmlContent: string) => {
@@ -128,6 +141,7 @@ export default function EditBlogPage() {
             const currentContent = blogData.contentHtml || "";
             setEditorContentHtml(currentContent);
             updateWordCount(currentContent);
+            setComments(blogData.comments || []);
             setCurrentReviewStatus(blogData.reviewStatus);
             setCurrentReviewerName(blogData.reviewerName);
             setCurrentComplianceStatus(blogData.complianceStatus);
@@ -146,6 +160,7 @@ export default function EditBlogPage() {
               metaDescription: blogData.metaDescription || "",
               reviewStatus: blogData.reviewStatus,
               reviewerName: blogData.reviewerName,
+              comments: blogData.comments || [],
               complianceStatus: blogData.complianceStatus,
               complianceNotes: blogData.complianceNotes,
               complianceOfficerName: blogData.complianceOfficerName,
@@ -244,6 +259,7 @@ export default function EditBlogPage() {
             metaDescription,
             reviewStatus: currentReviewStatus,
             reviewerName: currentReviewerName,
+            comments,
             complianceStatus: currentComplianceStatus,
             complianceNotes: currentComplianceNotes,
             complianceOfficerName: currentComplianceOfficerName,
@@ -262,7 +278,7 @@ export default function EditBlogPage() {
             }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, comments, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId]);
 
 
   const handleEditorInput = () => {
@@ -282,7 +298,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, comments, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
     if (isComplianceView && currentComplianceStatus === 'compliant') {
       toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
       return;
@@ -559,6 +575,72 @@ export default function EditBlogPage() {
     }
   };
 
+  // Commenting Logic
+  useEffect(() => {
+    const handleSelectionChange = () => {
+      const selection = window.getSelection();
+      if (contentEditableRef.current && selection && contentEditableRef.current.contains(selection.anchorNode)) {
+        setSelectedText(selection.toString().trim());
+      } else {
+        setSelectedText('');
+      }
+    };
+    if (isWorkspaceView) {
+        document.addEventListener('selectionchange', handleSelectionChange);
+    }
+    return () => {
+        if (isWorkspaceView) {
+            document.removeEventListener('selectionchange', handleSelectionChange);
+        }
+    };
+  }, [isWorkspaceView]);
+
+  const { mutate: addComment, isPending: isAddingComment } = useMutation({
+    mutationFn: (commentText: string) => {
+      if (!blogId || !user?.uid || !selectedText) throw new Error("Missing data to add comment.");
+      return addBlogComment(blogId, user.uid, user.displayName || user.email!, selectedText, commentText);
+    },
+    onSuccess: (newComment) => {
+      setComments(prev => [...prev, newComment].sort((a,b) => b.createdAt.seconds - a.createdAt.seconds));
+      toast({ title: "Comment Added" });
+      setIsCommentDialogOpen(false);
+      setNewCommentText('');
+      queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Failed to Add Comment", description: error.message, variant: 'destructive' });
+    }
+  });
+
+  const { mutate: removeComment, isPending: isDeletingComment } = useMutation({
+      mutationFn: (comment: Comment) => {
+          if (!blogId) throw new Error("Missing blog ID.");
+          return deleteBlogComment(blogId, comment);
+      },
+      onSuccess: (_, deletedComment) => {
+          setComments(prev => prev.filter(c => c.id !== deletedComment.id));
+          toast({ title: "Comment Deleted" });
+          queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
+      },
+      onError: (error: Error) => {
+          toast({ title: "Failed to Delete Comment", description: error.message, variant: 'destructive' });
+      }
+  });
+
+  const handleAddCommentSubmit = () => {
+    if (!newCommentText.trim()) {
+      toast({ title: "Comment cannot be empty", variant: "destructive" });
+      return;
+    }
+    addComment(newCommentText);
+  };
+
+  const handleDeleteComment = (comment: Comment) => {
+      if (window.confirm("Are you sure you want to delete this comment?")) {
+          removeComment(comment);
+      }
+  };
+
 
   if (isLoading) {
     return (
@@ -580,7 +662,7 @@ export default function EditBlogPage() {
   let pageDescriptionText = "Modify your saved blog content below. Changes are saved automatically.";
   if (isWorkspaceView) {
     pageTitleText = "Review Blog Post (Workspace)";
-    pageDescriptionText = "Review the content and approve or reject.";
+    pageDescriptionText = "Review the content and approve or reject. Select text to add comments.";
   } else if (isComplianceView) {
     pageTitleText = "Compliance Review";
     pageDescriptionText = "Review this approved blog for compliance. Upload guidelines, run AI checks, and set final status.";
@@ -719,6 +801,11 @@ export default function EditBlogPage() {
                 <Button variant="ghost" size="icon" onClick={() => execCommand('formatBlock', 'p')} title="Paragraph" disabled={contentEditingDisabled}><Pilcrow size={18}/></Button>
                 <Button variant="ghost" size="icon" onClick={() => execCommand('undo')} title="Undo" disabled={contentEditingDisabled}><Undo size={18}/></Button>
                 <Button variant="ghost" size="icon" onClick={() => execCommand('redo')} title="Redo" disabled={contentEditingDisabled}><Redo size={18}/></Button>
+                {isWorkspaceView && (
+                    <Button variant="ghost" size="icon" onClick={() => setIsCommentDialogOpen(true)} title="Add Comment" disabled={!selectedText || contentEditingDisabled}>
+                        <MessageSquarePlus size={18} />
+                    </Button>
+                )}
             </div>
             <ScrollArea className="h-[400px]">
               <div
@@ -827,6 +914,76 @@ export default function EditBlogPage() {
         </div>
       </CardFooter>
     </Card>
+
+    {isWorkspaceView && (
+      <Card className="mt-6 shadow-lg">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MessagesSquare className="h-5 w-5 text-primary" />
+            Review Comments
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {comments.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No comments yet. Select text in the editor to add a comment.</p>
+          ) : (
+            <div className="space-y-4">
+              {comments.map(comment => (
+                <div key={comment.id} className="p-3 border rounded-lg bg-muted/30">
+                  <blockquote className="border-l-2 pl-3 italic text-muted-foreground text-sm mb-2">
+                    "{comment.quote}"
+                  </blockquote>
+                  <p className="text-sm">{comment.text}</p>
+                  <div className="text-xs text-muted-foreground mt-2 flex justify-between items-center">
+                    <span>
+                      <strong>{comment.authorName}</strong> - {formatDate(comment.createdAt)}
+                    </span>
+                    {user?.uid === comment.authorId && (
+                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleDeleteComment(comment)} disabled={isDeletingComment}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    )}
+
+    {isWorkspaceView && (
+        <Dialog open={isCommentDialogOpen} onOpenChange={setIsCommentDialogOpen}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Add a comment</DialogTitle>
+                    <DialogDescription>Add a comment for the selected text. This will be visible to everyone in the workspace.</DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-2">
+                    <div>
+                        <Label>Commenting on:</Label>
+                        <blockquote className="mt-1 border-l-2 pl-3 text-sm italic text-muted-foreground bg-muted/50 p-2 rounded-md">
+                            {selectedText}
+                        </blockquote>
+                    </div>
+                    <Textarea 
+                        placeholder="Your comment..."
+                        value={newCommentText}
+                        onChange={(e) => setNewCommentText(e.target.value)}
+                        rows={4}
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={() => setIsCommentDialogOpen(false)}>Cancel</Button>
+                    <Button onClick={handleAddCommentSubmit} disabled={isAddingComment || !newCommentText.trim()}>
+                        {isAddingComment && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                        Add Comment
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )}
+
 
     {isComplianceView && (
         <Dialog open={isRejectionDialogVisible} onOpenChange={setIsRejectionDialogVisible}>

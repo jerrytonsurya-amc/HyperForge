@@ -1,6 +1,15 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue, arrayUnion, arrayRemove } from 'firebase/firestore';
+
+export interface Comment {
+  id: string;
+  quote: string;
+  text: string;
+  authorId: string;
+  authorName: string;
+  createdAt: Timestamp;
+}
 
 export interface BlogData {
   userId: string;
@@ -9,12 +18,12 @@ export interface BlogData {
   metaTitle: string;
   metaDescription: string;
   writerName: string;
-  tone?: string; // Added tone
+  tone?: string;
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
   reviewerName?: string | null;
-  reviewComments?: string | null;
+  comments?: Comment[];
   complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null;
   complianceCheckedBy?: string | null;
   complianceOfficerName?: string | null;
@@ -87,12 +96,12 @@ export const saveBlogPost = async (
       metaTitle,
       metaDescription,
       writerName,
-      tone: tone || null, // Store tone, default to null if not provided
+      tone: tone || null,
       workspaceId: null,
       reviewStatus: 'draft',
       reviewerId: null,
       reviewerName: null,
-      reviewComments: null,
+      comments: [],
       complianceStatus: 'pending',
       complianceCheckedBy: null,
       complianceOfficerName: null,
@@ -317,6 +326,42 @@ export const deleteBlogPost = async (blogId: string): Promise<void> => {
     throw new Error('Could not delete blog post.');
   }
 };
+
+// --- Blog Comment Functions ---
+export const addBlogComment = async (blogId: string, userId: string, userName: string, quote: string, text: string): Promise<Comment> => {
+  const blogRef = doc(db, 'blogs', blogId);
+  const newComment: Comment = {
+    id: doc(collection(db, 'temp')).id, // Generate a unique ID on the client/server
+    authorId: userId,
+    authorName: userName,
+    quote,
+    text,
+    createdAt: Timestamp.now(),
+  };
+
+  try {
+    await updateDoc(blogRef, {
+      comments: arrayUnion(newComment)
+    });
+    return newComment;
+  } catch (error) {
+    console.error('Error adding comment: ', error);
+    throw new Error('Could not add comment.');
+  }
+};
+
+export const deleteBlogComment = async (blogId: string, commentToDelete: Comment): Promise<void> => {
+  const blogRef = doc(db, 'blogs', blogId);
+  try {
+    await updateDoc(blogRef, {
+      comments: arrayRemove(commentToDelete)
+    });
+  } catch (error) {
+    console.error('Error deleting comment: ', error);
+    throw new Error('Could not delete comment.');
+  }
+};
+
 
 // --- Workspace Functions ---
 
