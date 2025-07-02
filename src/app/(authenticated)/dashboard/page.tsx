@@ -1,3 +1,4 @@
+
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -42,9 +43,7 @@ const blogGenerationSchema = z.object({
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
   tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
-  referenceUrl1: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
-  referenceUrl2: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
-  referenceUrl3: z.string().url({ message: 'Please enter a valid URL.' }).optional().or(z.literal('')),
+  referenceUrls: z.string().optional(),
 });
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
@@ -159,9 +158,7 @@ export default function BlogPostEditor() {
       secondaryKeyword: '',
       tone: 'Informative',
       targetWordCount: 500,
-      referenceUrl1: '',
-      referenceUrl2: '',
-      referenceUrl3: '',
+      referenceUrls: '',
     },
   });
 
@@ -329,9 +326,7 @@ export default function BlogPostEditor() {
         secondaryKeyword: currentValues.secondaryKeyword,
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
-        referenceUrl1: currentValues.referenceUrl1 || undefined, 
-        referenceUrl2: currentValues.referenceUrl2 || undefined,
-        referenceUrl3: currentValues.referenceUrl3 || undefined,
+        referenceUrls: currentValues.referenceUrls,
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined, 
         brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
         existingHtmlContent: editorRef.current?.innerHTML || undefined,
@@ -780,37 +775,39 @@ export default function BlogPostEditor() {
               />
 
               <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-lg font-medium">Reference Blogs (Optional)</h3>
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                         <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
-                           <Info className="h-4 w-4 text-muted-foreground" />
-                         </Button>
-                      </TooltipTrigger>
-                      <TooltipContent className="max-w-xs">
-                        <p>Provide URLs of up to 3 top-ranking blogs for your primary keyword or topic. The AI will analyze their structure (headings, flow) for inspiration. Content will NOT be copied. Fetching might fail for sites with anti-bot measures or heavy JavaScript.</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                 <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-medium">Reference URLs for Research</h3>
+                     <TooltipProvider>
+                        <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
+                                <Info className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                            <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
+                        </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
                 </div>
-                {[1, 2, 3].map((num) => (
-                  <FormField
-                    key={num}
+                <FormField
                     control={form.control}
-                    name={`referenceUrl${num}` as keyof BlogGenerationFormValues}
+                    name="referenceUrls"
                     render={({ field }) => (
-                      <FormItem>
-                        <FormLabel htmlFor={`referenceUrl${num}`}>Reference URL {num}</FormLabel>
+                        <FormItem>
+                        <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
                         <FormControl>
-                          <Input id={`referenceUrl${num}`} placeholder={`https://example.com/blog-post-${num}`} {...field} />
+                            <Textarea
+                                id="referenceUrls"
+                                placeholder="Paste up to 10 URLs, one per line..."
+                                rows={5}
+                                {...field}
+                            />
                         </FormControl>
                         <FormMessage />
-                      </FormItem>
+                        </FormItem>
                     )}
-                  />
-                ))}
+                />
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

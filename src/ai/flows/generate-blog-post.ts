@@ -30,9 +30,7 @@ const GenerateBlogPostInputSchema = z.object({
     ])
     .describe('The tone of the blog post.'),
   targetWordCount: z.number().describe('The target word count for the blog post.'),
-  referenceUrl1: z.string().url().optional().or(z.literal('')).describe('Optional URL for the first reference blog post for structural inspiration.'),
-  referenceUrl2: z.string().url().optional().or(z.literal('')).describe('Optional URL for the second reference blog post for structural inspiration.'),
-  referenceUrl3: z.string().url().optional().or(z.literal('')).describe('Optional URL for the third reference blog post for structural inspiration.'),
+  referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
   knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file, providing SEO instructions or content guidelines.'),
   brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file, providing compliance rules, do\'s & don\'ts, or brand voice information.'),
 });
@@ -64,8 +62,19 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
     let accumulatedScrapedHtml: string = "";
 
-    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
-
+    let urlsToFetch: string[] = [];
+    if (input.referenceUrls) {
+        const allUrls = input.referenceUrls.split('\n').map(url => url.trim()).filter(Boolean);
+        urlsToFetch = allUrls.filter(url => {
+            try {
+                new URL(url);
+                return true;
+            } catch (e) {
+                console.warn(`[generateBlogPost] Invalid URL skipped: ${url}`);
+                return false;
+            }
+        }).slice(0, 10); // Limit to top 10
+    }
 
     if (urlsToFetch.length > 0) {
       const fetchPromises = urlsToFetch.map(async (url) => {
@@ -103,9 +112,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     
     const promptInput: InternalGenerateBlogPostPromptInput = {
       ...input,
-      referenceUrl1: input.referenceUrl1 || undefined,
-      referenceUrl2: input.referenceUrl2 || undefined,
-      referenceUrl3: input.referenceUrl3 || undefined,
+      referenceUrls: input.referenceUrls,
       scrapedReferenceStructures: finalScrapedContentsForPrompt,
     };
 
@@ -133,22 +140,19 @@ const generateBlogPostPrompt = ai.definePrompt({
   Target Word Count: Approximately {{{targetWordCount}}} words.
   Tone: {{{tone}}}
 
-  {{#if referenceUrl1}}
-  Reference Blog URL 1 (for context, may have been skipped if fetching failed): {{{referenceUrl1}}}
-  {{/if}}
-  {{#if referenceUrl2}}
-  Reference Blog URL 2 (for context, may have been skipped if fetching failed): {{{referenceUrl2}}}
-  {{/if}}
-  {{#if referenceUrl3}}
-  Reference Blog URL 3 (for context, may have been skipped if fetching failed): {{{referenceUrl3}}}
+  {{#if referenceUrls}}
+  Reference Blog URLs (for context, some may have been skipped if fetching failed):
+  {{{referenceUrls}}}
   {{/if}}
 
   {{#if scrapedReferenceStructures}}
-  Scraped Text Content from Reference URLs (use this to understand their structure, headings, and content flow for inspiration. Do NOT copy directly, but emulate the organizational style if appropriate for the new topic):
+  PRIORITY KNOWLEDGE BASE: You MUST use the following scraped text content from reference URLs as a primary knowledge base for in-depth research. Your goal is to write a superior, more comprehensive article covering the same topics. Do NOT copy directly, but use this as your main source of information and for understanding structure, headings, and content flow.
+  <scraped_content>
   {{{scrapedReferenceStructures}}}
+  </scraped_content>
   {{else}}
-  {{#if referenceUrl1}}
-  (No content could be scraped from the provided reference URLs, or they were not parseable. Proceeding without structural reference from them.)
+  {{#if referenceUrls}}
+  (No content could be scraped from the provided reference URLs, or they were not parseable. Proceed by generating content based on the keywords and your general knowledge.)
   {{/if}}
   {{/if}}
 

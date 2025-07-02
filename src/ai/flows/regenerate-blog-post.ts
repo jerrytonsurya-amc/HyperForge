@@ -25,9 +25,7 @@ const RegenerateBlogPostInputSchema = z.object({
     .describe('The target word count for the blog post.'),
   knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file.'),
   brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file.'),
-  referenceUrl1: z.string().url().optional().or(z.literal('')).describe('Optional URL for the first reference blog post.'),
-  referenceUrl2: z.string().url().optional().or(z.literal('')).describe('Optional URL for the second reference blog post.'),
-  referenceUrl3: z.string().url().optional().or(z.literal('')).describe('Optional URL for the third reference blog post.'),
+  referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
 });
 export type RegenerateBlogPostInput = z.infer<typeof RegenerateBlogPostInputSchema>;
 
@@ -57,7 +55,19 @@ export async function regenerateBlogPost(
     const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
     let accumulatedScrapedHtml: string = "";
 
-    const urlsToFetch = [input.referenceUrl1, input.referenceUrl2, input.referenceUrl3].filter(Boolean).filter(url => url && url.trim() !== '') as string[];
+    let urlsToFetch: string[] = [];
+    if (input.referenceUrls) {
+        const allUrls = input.referenceUrls.split('\n').map(url => url.trim()).filter(Boolean);
+        urlsToFetch = allUrls.filter(url => {
+            try {
+                new URL(url);
+                return true;
+            } catch (e) {
+                console.warn(`[regenerateBlogPost] Invalid URL skipped: ${url}`);
+                return false;
+            }
+        }).slice(0, 10); // Limit to top 10
+    }
 
     if (urlsToFetch.length > 0) {
       const fetchPromises = urlsToFetch.map(async (url) => {
@@ -94,9 +104,7 @@ export async function regenerateBlogPost(
 
     const promptInput: InternalRegeneratePromptInput = {
       ...input,
-      referenceUrl1: input.referenceUrl1 || undefined,
-      referenceUrl2: input.referenceUrl2 || undefined,
-      referenceUrl3: input.referenceUrl3 || undefined,
+      referenceUrls: input.referenceUrls,
       scrapedReferenceStructures: finalScrapedContentsForPrompt,
       existingHtmlContent: input.existingHtmlContent,
     };
@@ -133,19 +141,16 @@ Your task is to rewrite this existing content based on the other parameters. If 
 No existing content provided. Generate a new blog post based on the title and keywords.
 {{/if}}
 
-{{#if referenceUrl1}}
-Reference Blog URL 1: {{{referenceUrl1}}}
-{{/if}}
-{{#if referenceUrl2}}
-Reference Blog URL 2: {{{referenceUrl2}}}
-{{/if}}
-{{#if referenceUrl3}}
-Reference Blog URL 3: {{{referenceUrl3}}}
+{{#if referenceUrls}}
+Reference Blog URLs (for context):
+{{{referenceUrls}}}
 {{/if}}
 
 {{#if scrapedReferenceStructures}}
-Scraped Text Content from Reference URLs (for structural inspiration - DO NOT COPY TEXT):
+PRIORITY KNOWLEDGE BASE: You MUST use the following scraped text content from reference URLs as a primary knowledge base for in-depth research. Your goal is to write a superior, more comprehensive article covering the same topics. Do NOT copy directly, but use this as your main source of information and for understanding structure, headings, and content flow.
+<scraped_content>
 {{{scrapedReferenceStructures}}}
+</scraped_content>
 {{/if}}
 
 ## I. Advanced Humanization Directives (Apply these during generation)
