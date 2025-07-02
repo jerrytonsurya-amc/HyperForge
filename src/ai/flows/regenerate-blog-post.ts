@@ -147,6 +147,11 @@ Scraped Text Content from Reference URLs (for structural inspiration - DO NOT CO
 {{{scrapedReferenceStructures}}}
 {{/if}}
 
+## Advanced Humanization Directives (Apply during regeneration):
+- **Enhance Perplexity:** Avoid common, predictable phrasing. Instead of "however," consider "that said" or "nevertheless." Instead of "important," use "pivotal" or "paramount." Vary your vocabulary to be less predictable.
+- **Enhance Burstiness:** Do not write sentences of uniform length. Mix short, impactful sentences with longer, more descriptive ones. Occasionally, rephrase a statement as a rhetorical question to engage the reader, for example, "Why is this the case? It comes down to...".
+- **Authentic Flow:** Write in a natural, slightly informal voice (unless the '{{{tone}}}' is Formal or Academic). Use contractions like "it's" or "you're" where appropriate for the specified tone.
+
 ## Core Instructions for Content Regeneration:
 1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
 2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
