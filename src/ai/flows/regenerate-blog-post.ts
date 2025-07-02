@@ -114,12 +114,13 @@ const regeneratePrompt = ai.definePrompt({
   input: {schema: InternalRegeneratePromptInputSchema},
   output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
   config: { temperature: 0.75 },
-  prompt: `You are an expert blog writer and SEO specialist. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any).
+  prompt: `You are an expert blog writer and SEO specialist. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any), applying advanced humanization techniques throughout the writing process.
 
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
 Secondary Keyword: "{{{secondaryKeyword}}}"
 Target Word Count: Approximately {{{targetWordCount}}} words.
+Tone: {{{tone}}}
 
 {{#if existingHtmlContent}}
 Existing HTML Content to Regenerate/Refine:
@@ -147,19 +148,52 @@ Scraped Text Content from Reference URLs (for structural inspiration - DO NOT CO
 {{{scrapedReferenceStructures}}}
 {{/if}}
 
-## Advanced Humanization Directives (Apply during regeneration):
-- **Enhance Perplexity:** Avoid common, predictable phrasing. Instead of "however," consider "that said" or "nevertheless." Instead of "important," use "pivotal" or "paramount." Vary your vocabulary to be less predictable.
-- **Enhance Burstiness:** Do not write sentences of uniform length. Mix short, impactful sentences with longer, more descriptive ones. Occasionally, rephrase a statement as a rhetorical question to engage the reader, for example, "Why is this the case? It comes down to...".
-- **Authentic Flow:** Write in a natural, slightly informal voice (unless the '{{{tone}}}' is Formal or Academic). Use contractions like "it's" or "you're" where appropriate for the specified tone.
+## I. Advanced Humanization Directives (Apply these during generation)
 
-## Core Instructions for Content Regeneration:
+### 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
+**CORE BANNED PHRASES (NEVER USE):**
+"leverage", "synergize", "robust", "holistic", "streamline", "seamless", "dynamic", "delve", "unleash", "harness", "propel", "elevate", "cultivate", "revolutionize", "game-changing", "cutting-edge", "breakthrough", "landscape", "tapestry", "ecosystem", "pivotal", "myriad", "crucial", "paramount", "testament", "underscores", "showcasing", "aligns", "surpassing", "impacting", "navigating", "daunting", "amongst", "shall", "tailored", "underpins", "embark", "journey", "unlock", "unveil", "mastering", "adept", "commendable", "exemplary", "invaluable", "vital", "imperative"
+
+**NEWLY BANNED PHRASES (2024 DETECTOR FLAGS):**
+"in today's digital landscape", "the future of [topic]", "redefining [industry]", "unprecedented times", "new normal", "in these challenging times", "paradigm shift", "next-generation", "mission-critical", "best-in-class", "silver bullet", "low-hanging fruit", "win-win", "move the needle", "circle back", "deep dive", "thought leadership", "bleeding edge", "disruptive innovation", "value proposition", "core competency", "360-degree approach", "big picture", "drill down", "tried and true", "outside the box", "raise the bar", "sea change"
+
+**FORBIDDEN TRANSITIONS (USE MAX 1 PER 500 WORDS):**
+"Furthermore", "Moreover", "However", "Nonetheless", "Therefore", "Consequently", "Thus", "Hence", "Accordingly", "Notwithstanding", "Arguably", "Undoubtedly", "Indeed", "Certainly", "Conversely", "Subsequently"
+
+**BANNED STRUCTURE PATTERNS:**
+- NO "In conclusion..." or "To summarize..." endings
+- NO "What is X? X is defined as..." definitions
+- NO "As technology evolves..." openings
+- NO consecutive adjectives (e.g., "innovative, cutting-edge solution")
+
+### 2. ADVANCED HUMANIZATION TECHNIQUES (Implement ALL)
+
+#### A. STRUCTURAL DECONSTRUCTION
+- **Break template patterns:** Vary paragraph lengths (15-80 words).
+- **Create narrative arcs:** Problem → Discovery → Solution → Reflection.
+- **Insert organic tangents:** Add 1-2 sentence relevant diversions per 300 words.
+- **Force irregularity:** Use 5-10% sentence fragments & rhetorical questions.
+
+#### B. STYLISTIC ANCHORS
+- **Signature phrases:** Create 2-3 unique phrases reflecting the '{{{tone}}}' persona.
+- **Controlled colloquialisms:** Use 1-2 idioms per 300 words (e.g., "that ship has sailed").
+- **Strategic imperfection:** Include 2-4 Oxford comma inconsistencies.
+
+#### C. AUTHENTICITY BOOSTERS
+- **Personal artifacts (invent them):** Include phrases like "From my testing, I found that...", "A little-known fact is...", "Controversial take:...".
+- **Cultural references:** Weave in 1-2 timely pop culture/current event nods if appropriate for the tone.
+- **Opinion markers:** Use phrases like "Frankly,...", "I've always believed...".
+
+#### D. AI PATTERN SABOTAGE
+- **Trigger density control:** No consecutive trigger words from the forbidden lists.
+- **Burstiness enhancement:** Aim for a mix: 15% very short sentences (3-5 words), 20% medium (12-18 words), 65% long (22-35 words).
+- **Lexical dark matter:** Use 3-5 obscure domain-specific terms naturally if the topic allows.
+
+
+## II. Core Instructions for Content Regeneration
 1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
 2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
-3.  **Signal Expertise & Trust (E-E-A-T):**
-    - **First-Hand Experience:** Include specific details, tips, or warnings that suggest actual experience (e.g., "From my testing, I found that...").
-    - **Data/Evidence:** Cite sources or expert opinions where relevant to build trust.
-    - **Clear Formatting:** Use bullet points, numbered steps, tables, and bold text for key takeaways to make the content scannable and easy to digest.
-    - **FAQs Section:** If appropriate, dedicate a section to answering the most common, specific questions concisely.
+3.  **Signal Expertise & Trust (E-E-A-T):** Use the authenticity boosters from the humanization section to demonstrate experience. Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
 4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text. Don't force keywords; cover concepts thoroughly.
 5.  **Technical Requirements:**
     - The blog post content MUST be in HTML format.
