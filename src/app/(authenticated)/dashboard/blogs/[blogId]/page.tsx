@@ -107,6 +107,7 @@ export default function EditBlogPage() {
   const [rejectionReasonText, setRejectionReasonText] = useState("");
 
   const [selectedText, setSelectedText] = useState<string>('');
+  const [textToCommentOn, setTextToCommentOn] = useState<string>('');
   const [isCommentDialogOpen, setIsCommentDialogOpen] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
 
@@ -579,7 +580,7 @@ export default function EditBlogPage() {
   useEffect(() => {
     const handleSelectionChange = () => {
       const selection = window.getSelection();
-      if (contentEditableRef.current && selection && contentEditableRef.current.contains(selection.anchorNode)) {
+      if (contentEditableRef.current && selection && selection.anchorNode && contentEditableRef.current.contains(selection.anchorNode)) {
         setSelectedText(selection.toString().trim());
       } else {
         setSelectedText('');
@@ -595,16 +596,26 @@ export default function EditBlogPage() {
     };
   }, [isWorkspaceView]);
 
+  const handleOpenCommentDialog = () => {
+    if (selectedText) {
+      setTextToCommentOn(selectedText);
+      setIsCommentDialogOpen(true);
+    } else {
+      toast({ title: "No text selected", description: "Please select text in the editor to comment on.", variant: "destructive"});
+    }
+  };
+
   const { mutate: addComment, isPending: isAddingComment } = useMutation({
     mutationFn: (commentText: string) => {
-      if (!blogId || !user?.uid || !selectedText) throw new Error("Missing data to add comment.");
-      return addBlogComment(blogId, user.uid, user.displayName || user.email!, selectedText, commentText);
+      if (!blogId || !user?.uid || !textToCommentOn) throw new Error("Missing data to add comment.");
+      return addBlogComment(blogId, user.uid, user.displayName || user.email!, textToCommentOn, commentText);
     },
     onSuccess: (newComment) => {
       setComments(prev => [...prev, newComment].sort((a,b) => b.createdAt.seconds - a.createdAt.seconds));
       toast({ title: "Comment Added" });
       setIsCommentDialogOpen(false);
       setNewCommentText('');
+      setTextToCommentOn('');
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
     },
     onError: (error: Error) => {
@@ -802,7 +813,7 @@ export default function EditBlogPage() {
                 <Button variant="ghost" size="icon" onClick={() => execCommand('undo')} title="Undo" disabled={contentEditingDisabled}><Undo size={18}/></Button>
                 <Button variant="ghost" size="icon" onClick={() => execCommand('redo')} title="Redo" disabled={contentEditingDisabled}><Redo size={18}/></Button>
                 {isWorkspaceView && (
-                    <Button variant="ghost" size="icon" onClick={() => setIsCommentDialogOpen(true)} title="Add Comment" disabled={!selectedText || contentEditingDisabled}>
+                    <Button variant="ghost" size="icon" onClick={handleOpenCommentDialog} title="Add Comment" disabled={!selectedText || contentEditingDisabled}>
                         <MessageSquarePlus size={18} />
                     </Button>
                 )}
@@ -953,7 +964,12 @@ export default function EditBlogPage() {
     )}
 
     {isWorkspaceView && (
-        <Dialog open={isCommentDialogOpen} onOpenChange={setIsCommentDialogOpen}>
+        <Dialog open={isCommentDialogOpen} onOpenChange={(open) => {
+          setIsCommentDialogOpen(open);
+          if (!open) {
+            setTextToCommentOn('');
+          }
+        }}>
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Add a comment</DialogTitle>
@@ -963,7 +979,7 @@ export default function EditBlogPage() {
                     <div>
                         <Label>Commenting on:</Label>
                         <blockquote className="mt-1 border-l-2 pl-3 text-sm italic text-muted-foreground bg-muted/50 p-2 rounded-md">
-                            {selectedText}
+                            {textToCommentOn}
                         </blockquote>
                     </div>
                     <Textarea 
