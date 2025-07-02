@@ -22,6 +22,7 @@ import { assessContentCharacteristics, type AssessContentCharacteristicsInput, t
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
 import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
 import { checkPlagiarism, type CheckPlagiarismInput, type CheckPlagiarismOutput } from '@/ai/flows/check-plagiarism-flow';
+import { iterateBlogPost, type IterateBlogPostInput } from '@/ai/flows/iterate-blog-post-flow';
 import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
 import React, { useState, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -111,6 +112,8 @@ export default function BlogPostEditor() {
   const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
   const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
   const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
+  const [isIterating, setIsIterating] = useState(false);
+  const [iterationPrompt, setIterationPrompt] = useState('');
 
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
@@ -634,6 +637,54 @@ export default function BlogPostEditor() {
     );
   };
 
+  const handleIterate = async () => {
+    const currentEditorContent = editorRef.current?.innerHTML;
+    if (!currentEditorContent || !currentEditorContent.trim()) {
+      toast({ title: 'Nothing to Iterate On', description: 'Please generate content first.', variant: 'destructive' });
+      return;
+    }
+    if (!iterationPrompt.trim()) {
+      toast({ title: 'Prompt Required', description: 'Please enter an instruction for the iteration.', variant: 'destructive' });
+      return;
+    }
+
+    setIsIterating(true);
+    resetScoresAndAnalysis();
+
+    try {
+      const currentFormValues = form.getValues();
+      const input: IterateBlogPostInput = {
+        htmlContent: currentEditorContent,
+        iterationPrompt,
+        blogTitle: currentFormValues.blogTitle,
+      };
+
+      const result = await iterateBlogPost(input);
+      const newContent = result.iteratedHtmlContent;
+
+      setGeneratedContent(newContent);
+      if (editorRef.current) editorRef.current.innerHTML = newContent;
+      toast({ title: 'Iteration Complete!', description: 'Content has been updated based on your prompt.' });
+
+      // Re-run analyses
+      await handleCheckContentCharacteristics(newContent);
+      await handleCheckPlagiarism(newContent);
+      await runPostGenerationAnalyses(
+        newContent,
+        currentFormValues.blogTitle,
+        currentFormValues.primaryKeyword,
+        generatedMetaTitle,
+        generatedMetaDescription,
+        currentFormValues.targetWordCount
+      );
+
+    } catch (error: any) {
+      toast({ title: 'Iteration Failed', description: error.message, variant: 'destructive' });
+    } finally {
+      setIsIterating(false);
+    }
+  };
+
   const handleEditorInput = (e: React.FormEvent<HTMLDivElement>) => {
     const currentText = e.currentTarget.innerText;
     setEditorWordCount(countWords(currentText));
@@ -685,7 +736,7 @@ export default function BlogPostEditor() {
     );
   }
 
-  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isRewritingPlagiarism;
+  const allOperationsDisabled = isGenerating || isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isRewritingPlagiarism || isIterating;
 
 
   return (
@@ -991,6 +1042,26 @@ export default function BlogPostEditor() {
           <p className="text-xs text-muted-foreground text-right mt-1">
             {editorWordCount} words
           </p>
+
+          <Separator className="my-4" />
+
+          <div className="space-y-2">
+            <Label htmlFor="iterationPrompt" className="text-base font-semibold">Iterate on Content</Label>
+            <Textarea
+              id="iterationPrompt"
+              placeholder="e.g., Make the tone more professional, add a paragraph about future trends, shorten the conclusion..."
+              value={iterationPrompt}
+              onChange={(e) => setIterationPrompt(e.target.value)}
+              rows={3}
+              disabled={allOperationsDisabled}
+            />
+            <Button onClick={handleIterate} className="w-full" disabled={allOperationsDisabled || !iterationPrompt.trim()}>
+              {isIterating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              Apply Iteration
+            </Button>
+          </div>
+          
+          <Separator className="my-6" />
 
           <div className="mt-6 space-y-6"> 
             <div className="space-y-2">
