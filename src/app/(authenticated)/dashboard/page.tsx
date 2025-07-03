@@ -549,7 +549,7 @@ export default function BlogPostEditor() {
           currentFormValues.primaryKeyword, 
           generatedMetaTitle, 
           generatedMetaDescription,
-          currentFormValues.targetWordCount
+          Number(currentFormValues.targetWordCount)
       );
         
     } catch (error: any) {
@@ -675,7 +675,7 @@ export default function BlogPostEditor() {
         currentFormValues.primaryKeyword,
         generatedMetaTitle,
         generatedMetaDescription,
-        currentFormValues.targetWordCount
+        Number(currentFormValues.targetWordCount)
       );
 
     } catch (error: any) {
