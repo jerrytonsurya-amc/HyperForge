@@ -304,6 +304,27 @@ export default function BlogPostEditor() {
       if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
       
+      if (currentUser && currentUser.uid) {
+        try {
+          const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
+          await saveBlogPost(
+            currentUser.uid,
+            values.blogTitle,
+            result.blogPostContent,
+            result.metaTitle,
+            result.metaDescription,
+            writerName,
+            values.tone
+          );
+          toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
+          queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
+        } catch (saveError: any) {
+          toast({ title: 'Auto-Save Failed', description: saveError.message || 'Could not automatically save the generated blog.', variant: 'destructive' });
+        }
+      } else {
+        toast({ title: 'Auto-Save Skipped', description: 'You must be logged in to save content.', variant: 'destructive' });
+      }
+
       await runPostGenerationAnalyses(result.blogPostContent, values.blogTitle, values.primaryKeyword, result.metaTitle, result.metaDescription, values.targetWordCount);
     } catch (error: any) {
       toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
@@ -345,6 +366,25 @@ export default function BlogPostEditor() {
       setReferenceFetchResults(result.referenceFetchResults || []);
       if (editorRef.current) editorRef.current.innerHTML = result.blogPost;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
+
+      if (currentUser && currentUser.uid) {
+        try {
+          const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
+          await saveBlogPost(
+            currentUser.uid,
+            inputForAI.blogTitle,
+            result.blogPost,
+            result.metaTitle,
+            result.metaDescription,
+            writerName,
+            inputForAI.tone
+          );
+          toast({ title: 'Blog Saved!', description: 'The regenerated blog has been automatically saved as a new entry in "My Blogs".' });
+          queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
+        } catch (saveError: any) {
+          toast({ title: 'Auto-Save Failed', description: saveError.message || 'Could not automatically save the regenerated blog.', variant: 'destructive' });
+        }
+      }
 
       result.referenceFetchResults?.forEach(fetchAttempt => {
         if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
