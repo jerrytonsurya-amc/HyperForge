@@ -2,44 +2,16 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Blogs Collection Rules
     match /blogs/{blogId} {
-      // Any authenticated user can create a blog.
-      // The `userId` field in the new blog document must match the UID of the user creating it.
+      // Allow create if the user is authenticated and the userId matches their own.
       allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-
-      // A user can read, update, or delete a blog if they are the owner.
-      // Rules can be expanded later to allow workspace members to access these blogs.
-      allow read, update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
-    }
-
-    // Workspace Collection Rules
-    match /workspaces/{workspaceId} {
-      // Allow create if user is authenticated and is the owner.
-      allow create: if request.auth != null && request.resource.data.ownerId == request.auth.uid;
       
-      // Allow read/update if the user is a member of the workspace.
-      // This is a simplified check; the backend logic provides the primary security.
-      allow read, update: if request.auth != null && exists(/databases/$(database)/documents/workspaceMembers/{memberDoc}) where get(/databases/$(database)/documents/workspaceMembers/{memberDoc}).data.userId == request.auth.uid && get(/databases/$(database)/documents/workspaceMembers/{memberDoc}).data.workspaceId == workspaceId;
+      // Allow any authenticated user to read blog posts.
+      // App-level queries will ensure users only see relevant blogs (e.g., their own, or those in their workspace).
+      allow read: if request.auth != null;
 
-      // Allow delete if the user is the owner.
-      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
-    }
-
-    // Workspace Members Rules
-    match /workspaceMembers/{memberId} {
-      // Allow read by the member themselves.
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
-      
-      // Create/delete is handled by secure backend functions that verify ownership.
-      allow create, delete: if request.auth != null;
-    }
-    
-    // Invitations can be read by anyone with the token.
-    match /workspaceInvitations/{inviteId} {
-        allow read: if true;
-        allow create, update: if request.auth != null;
+      // Only the original author can update or delete their blog post.
+      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
   }
 }
