@@ -20,12 +20,14 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
-  {
-    title: 'Admin Dashboard',
-    href: '/dashboard/admin',
-    icon: LayoutDashboard,
-    allowedRoles: [ROLES.ADMIN],
-  },
+  // The Admin Dashboard is now hidden from the main navigation
+  // but can still be accessed directly by admins at /dashboard/admin
+  // {
+  //   title: 'Admin Dashboard',
+  //   href: '/dashboard/admin',
+  //   icon: LayoutDashboard,
+  //   allowedRoles: [ROLES.ADMIN],
+  // },
   {
     title: 'AI Blog Writer',
     href: '/dashboard',
