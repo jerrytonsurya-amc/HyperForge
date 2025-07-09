@@ -86,9 +86,10 @@ export const saveBlogPost = async (
   metaTitle: string,
   metaDescription: string,
   writerName: string,
-  tone?: string // Added optional tone parameter
+  tone?: string
 ): Promise<string> => {
   try {
+    // Simplified object for more reliable initial creation
     const docRef = await addDoc(collection(db, 'blogs'), {
       userId,
       title,
@@ -99,15 +100,8 @@ export const saveBlogPost = async (
       tone: tone || null,
       workspaceId: null,
       reviewStatus: 'draft',
-      reviewerId: null,
-      reviewerName: null,
       comments: [],
       complianceStatus: 'pending',
-      complianceCheckedBy: null,
-      complianceOfficerName: null,
-      complianceCheckedAt: null,
-      complianceNotes: null,
-      complianceRejectionReason: null,
       createdAt: serverTimestamp() as Timestamp,
       updatedAt: serverTimestamp() as Timestamp,
     });
