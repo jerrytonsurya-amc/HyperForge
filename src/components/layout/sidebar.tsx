@@ -58,8 +58,7 @@ export function Sidebar() {
   };
 
   const filteredNavItems = useMemo(() => {
-    if (!userRole) return []; // Or some default minimal items if preferred
-    if (userRole === ROLES.ADMIN) return navItems; // Admin sees all
+    if (!userRole) return [];
     
     return navItems.filter(item => 
       item.allowedRoles?.includes(userRole)

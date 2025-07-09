@@ -62,7 +62,6 @@ export function MobileSidebar() {
 
   const filteredNavItems = useMemo(() => {
     if (!userRole) return [];
-    if (userRole === ROLES.ADMIN) return navItems;
     
     return navItems.filter(item => 
       item.allowedRoles?.includes(userRole)
