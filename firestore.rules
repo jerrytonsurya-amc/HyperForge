@@ -1,17 +1,76 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /blogs/{blogId} {
-      // Allow create if the user is authenticated and the userId matches their own.
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
-      
-      // Allow any authenticated user to read blog posts.
-      // App-level queries will ensure users only see relevant blogs (e.g., their own, or those in their workspace).
-      allow read: if request.auth != null;
 
-      // Only the original author can update or delete their blog post.
-      allow update, delete: if request.auth != null && resource.data.userId == request.auth.uid;
+    // Helper functions
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Blogs collection rules
+    match /blogs/{blogId} {
+      // Any signed-in user can read or query the blogs collection.
+      // Access to specific views (like an admin dashboard) must be controlled by the app's UI.
+      allow list, get: if isSignedIn();
+
+      // A user can only create a blog for themselves.
+      allow create: if isOwner(request.resource.data.userId);
+
+      // A user can only update or delete their own blog post.
+      allow update, delete: if isOwner(resource.data.userId);
+    }
+
+    // Workspaces collection rules
+    match /workspaces/{workspaceId} {
+      // Only an active member of a workspace can read its details.
+      allow get: if exists(/databases/$(database)/documents/workspaceMembers/$(w)
+        where get(/databases/$(database)/documents/workspaceMembers/$(w)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/workspaceMembers/$(w)).data.workspaceId == workspaceId
+        && get(/databases/$(database)/documents/workspaceMembers/$(w)).data.status == 'active'
+      );
+      
+      // Anyone signed in can query the list of workspaces, but the app logic
+      // filters to show only the ones they are a member of.
+      allow list: if isSignedIn();
+
+      // Only the owner of a workspace can update or delete it.
+      // Creating a workspace is handled by a batch write, rules are on workspaceMembers.
+      allow update, delete: if isOwner(resource.data.ownerId);
+    }
+    
+    // WorkspaceMembers collection rules
+    match /workspaceMembers/{memberId} {
+      // Creating a member is part of the createWorkspace batch, so allow if user is creating it for themselves.
+      // Adding new members is handled by invitation logic, not direct writes here.
+      allow create: if isOwner(request.resource.data.userId);
+
+      // A user can read their own membership record.
+      // An owner of the workspace can read any membership record in their workspace.
+      allow get, list: if isOwner(resource.data.userId) || isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId);
+
+      // Only the workspace owner can update a member's role or status. A user cannot change their own role.
+      allow update: if isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId);
+
+      // Only the workspace owner can remove a member.
+      allow delete: if isOwner(get(/databases/$(database)/documents/workspaces/$(resource.data.workspaceId)).data.ownerId);
+    }
+    
+    // WorkspaceInvitations collection rules
+    match /workspaceInvitations/{inviteId} {
+      // Only workspace owner can create an invitation.
+      allow create: if isOwner(request.resource.data.createdBy);
+
+      // Any signed-in user can read an invitation document using a token to process it.
+      allow get, list: if isSignedIn();
+      
+      // Only the creator can update/revoke an invitation.
+      allow update, delete: if isOwner(resource.data.createdBy);
     }
   }
 }

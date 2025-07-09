@@ -5,7 +5,7 @@ import {
   FileText,
   Users, 
   ShieldCheck,
-  FileSearch,
+  LayoutDashboard,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -20,6 +20,12 @@ export interface NavItem {
 }
 
 export const navItems: NavItem[] = [
+  {
+    title: 'Admin Dashboard',
+    href: '/dashboard/admin',
+    icon: LayoutDashboard,
+    allowedRoles: [ROLES.ADMIN],
+  },
   {
     title: 'AI Blog Writer',
     href: '/dashboard',

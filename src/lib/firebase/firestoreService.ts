@@ -672,3 +672,40 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
+
+// --- Admin Functions ---
+export const getAllBlogsForAdmin = async (): Promise<BlogDocument[]> => {
+  try {
+    const blogsCollection = collection(db, 'blogs');
+    const q = query(blogsCollection);
+    const querySnapshot = await getDocs(q);
+    const blogs: BlogDocument[] = [];
+    querySnapshot.forEach((doc) => {
+      blogs.push({ id: doc.id, ...doc.data() } as BlogDocument);
+    });
+    return blogs.sort((a, b) => {
+      const timeA = (a.updatedAt ?? a.createdAt)?.seconds ?? 0;
+      const timeB = (b.updatedAt ?? b.createdAt)?.seconds ?? 0;
+      return timeB - timeA;
+    });
+  } catch (error) {
+    console.error('Error fetching all blogs for admin: ', error);
+    throw new Error('Could not fetch all blogs.');
+  }
+};
+
+export const getAllWorkspacesForAdmin = async (): Promise<Workspace[]> => {
+  try {
+    const workspacesCollection = collection(db, 'workspaces');
+    const q = query(workspacesCollection);
+    const querySnapshot = await getDocs(q);
+    const workspaces: Workspace[] = [];
+    querySnapshot.forEach((doc) => {
+      workspaces.push({ id: doc.id, ...doc.data() } as Workspace);
+    });
+    return workspaces;
+  } catch (error) {
+    console.error('Error fetching all workspaces for admin: ', error);
+    throw new Error('Could not fetch all workspaces.');
+  }
+};
