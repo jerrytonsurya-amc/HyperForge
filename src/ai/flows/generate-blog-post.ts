@@ -135,8 +135,6 @@ const generateBlogPostPrompt = ai.definePrompt({
   },
   prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs, strictly applying advanced humanization techniques and avoiding AI-like phrases.
 
-  **MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
-
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
@@ -166,7 +164,13 @@ const generateBlogPostPrompt = ai.definePrompt({
   </blog_structure>
   {{/if}}
 
-  ## I. Human Writing Guidelines (APPLY STRICTLY)
+  ## I. Grammar and Style Rules (APPLY STRICTLY)
+  - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+  - **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list. For example, write "red, white and blue" not "red, white, and blue".
+  - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
+  - **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
+
+  ## II. Human Writing Guidelines (APPLY STRICTLY)
   You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
 
   ### 1. Highly Flagged & Common AI Phrases (AVOID)
@@ -194,7 +198,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **Instead of:** "It is important to note that…", "It's worth mentioning that..." -> **Try:** Stating the point directly, or if necessary, use "Notably,".
 
 
-  ## II. Core Instructions for Content Generation
+  ## III. Core Instructions for Content Generation
   1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
   2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
   3.  **Signal Expertise & Trust (E-E-A-T):** Use authenticity boosters like personal anecdotes (e.g., "When I first tried this...") to demonstrate experience. Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).

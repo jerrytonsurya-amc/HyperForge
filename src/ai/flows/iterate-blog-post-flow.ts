@@ -36,7 +36,11 @@ const iterateBlogPostPrompt = ai.definePrompt({
   config: { temperature: 0.7 },
   prompt: `You are an expert content editor. A user has provided an existing blog post and a specific instruction to iterate on it. Your task is to apply the user's instruction to the content while preserving the core message and the HTML structure (headings, paragraphs, lists, etc.).
 
-**MANDATORY LANGUAGE RULE: All output must be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+**MANDATORY GRAMMAR AND STYLE RULES:**
+- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+- **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list.
+- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
+- **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
 
 Context (if provided):
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
@@ -49,7 +53,7 @@ Current Blog HTML Content:
 {{{htmlContent}}}
 </content_to_iterate>
 
-Rewrite the content according to the user's instruction. Ensure the output is valid HTML.
+Rewrite the content according to the user's instruction and all grammar/style rules. Ensure the output is valid HTML.
 `,
 });
 

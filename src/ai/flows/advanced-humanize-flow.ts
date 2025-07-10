@@ -66,8 +66,6 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   config: { temperature: 0.75 }, 
   prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like. Preserve the core meaning and information.
 
-**MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
-
 HTML Content to Humanize:
 <content_to_humanize>
 {{{htmlContent}}}
@@ -102,7 +100,13 @@ Your primary goal is to make the text sound highly natural by comprehensively ad
 Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
 {{/if}}
 
-## Human Writing Guidelines (APPLY STRICTLY)
+## I. Grammar and Style Rules (APPLY STRICTLY)
+- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+- **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list. For example, write "red, white and blue" not "red, white, and blue".
+- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
+- **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
+
+## II. Human Writing Guidelines (APPLY STRICTLY)
 You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
 
 ### 1. Highly Flagged & Common AI Phrases (AVOID)

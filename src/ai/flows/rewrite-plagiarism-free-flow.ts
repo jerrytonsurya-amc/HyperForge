@@ -53,7 +53,11 @@ const rewritePlagiarismFreePrompt = ai.definePrompt({
   config: { temperature: 0.7 },
   prompt: `You are an expert content editor specializing in rewriting text to ensure it is original and plagiarism-free, while maintaining the core message, tone, and SEO keywords.
 
-**MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+**MANDATORY GRAMMAR AND STYLE RULES:**
+- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+- **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list.
+- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
+- **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
 
 Original HTML Content to Rewrite:
 {{{htmlContent}}}
@@ -72,6 +76,7 @@ Instructions:
 - If keywords are provided, ensure they are naturally integrated into the rewritten content.
 - If a tone is specified, adapt the rewritten content to that tone. Otherwise, maintain the original tone or use a clear, professional tone.
 - If a target word count is specified, try to meet it. Otherwise, aim for a similar length to the original.
+- Strictly adhere to all grammar and style rules.
 
 Return only the rewritten HTML content in the 'rewrittenHtmlContent' field.
 `,
