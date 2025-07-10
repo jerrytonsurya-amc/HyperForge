@@ -138,7 +138,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       // If an authenticity score is passed from the DB, set it in the panel state
       if (typeof initialGenerationResult.authenticityScore === 'number') {
         setContentCharacteristics(prev => ({
-            ...prev,
+            ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
             authenticityScore: initialGenerationResult.authenticityScore as number,
             overallAssessment: prev?.overallAssessment || "Loaded from saved blog.",
             detailedAnalysis: prev?.detailedAnalysis || {
@@ -342,7 +342,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
           generatedMetaDescription, 
           writerName, 
           currentTone,
-          contentCharacteristics?.authenticityScore // <-- ADDED
+          contentCharacteristics?.authenticityScore
       ); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -446,7 +446,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       const oldScore = contentCharacteristics.authenticityScore;
       const newScore = Math.max(0, oldScore - 10); // Reduce by 10, but not below 0
       setContentCharacteristics(prev => ({
-        ...prev!,
+        ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
         authenticityScore: newScore,
         overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
       }));
