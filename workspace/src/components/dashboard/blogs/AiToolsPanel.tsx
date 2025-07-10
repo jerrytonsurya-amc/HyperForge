@@ -770,7 +770,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 onClick={handleCheckOnPageSEOScoreManually} 
                 variant="outline" 
                 className="w-full" 
-                disabled={allOperationsDisabled || !!(view === 'generator' && editorRef.current && !editorRef.current.innerHTML.trim())}
+                disabled={allOperationsDisabled || Boolean(view === 'generator' && editorRef.current && !editorRef.current.innerHTML.trim())}
               >
                 {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
                 Check On-Page SEO Score
