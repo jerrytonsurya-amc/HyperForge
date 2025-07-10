@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -11,8 +11,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, CheckCircle, XCircle, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText } from "lucide-react";
+import { Loader2, Eye, BookOpen, CheckCircle, XCircle, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
+import { DateRange } from "react-day-picker";
+import { addDays, format } from "date-fns";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+
 
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
   if (!timestamp) return "N/A";
@@ -41,21 +49,62 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
     }
 };
 
-const StatCard = ({ title, value, icon: Icon }: { title: string, value: string | number, icon: React.ElementType }) => (
-  <Card>
-    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle className="text-sm font-medium">{title}</CardTitle>
-      <Icon className="h-4 w-4 text-muted-foreground" />
-    </CardHeader>
-    <CardContent>
-      <div className="text-2xl font-bold">{value}</div>
-    </CardContent>
-  </Card>
-);
+const StatCard = ({ title, value, icon: Icon, comparisonValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, comparisonLabel?: string }) => {
+  const hasComparison = comparisonValue !== undefined && comparisonValue !== null;
+  const isPositive = hasComparison && comparisonValue >= 0;
+  const isNegative = hasComparison && comparisonValue < 0;
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold">{value}</div>
+        {hasComparison && (
+          <p className="text-xs text-muted-foreground flex items-center gap-1">
+            <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
+                {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
+                {Math.abs(comparisonValue)}%
+            </span>
+             {comparisonLabel}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+function calculateMetrics(blogs: BlogDocument[] | undefined) {
+    if (!blogs) return {
+      totalBlogs: 0,
+      sentForReview: 0,
+      reviewApproved: 0,
+      reviewDisapproved: 0,
+      complianceApproved: 0,
+      complianceDisapproved: 0,
+    };
+    return {
+      totalBlogs: blogs.length,
+      sentForReview: blogs.filter(b => b.workspaceId).length,
+      reviewApproved: blogs.filter(b => b.reviewStatus === 'approved').length,
+      reviewDisapproved: blogs.filter(b => b.reviewStatus === 'rejected').length,
+      complianceApproved: blogs.filter(b => b.complianceStatus === 'compliant').length,
+      complianceDisapproved: blogs.filter(b => b.complianceStatus === 'nonCompliant').length,
+    };
+}
+
 
 export default function AdminDashboardPage() {
   const { userRole, loading: authLoading } = useAuth();
   const router = useRouter();
+
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: addDays(new Date(), -29),
+    to: new Date(),
+  });
+  const [compare, setCompare] = useState(false);
 
   useEffect(() => {
     if (!authLoading && userRole !== ROLES.ADMIN) {
@@ -63,7 +112,7 @@ export default function AdminDashboardPage() {
     }
   }, [userRole, authLoading, router]);
 
-  const { data: blogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
+  const { data: allBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
     queryKey: ['allBlogsAdmin'],
     queryFn: getAllBlogsForAdmin,
     enabled: !authLoading && userRole === ROLES.ADMIN,
@@ -75,17 +124,47 @@ export default function AdminDashboardPage() {
     enabled: !authLoading && userRole === ROLES.ADMIN,
   });
 
-  const metrics = useMemo(() => {
-    if (!blogs) return null;
-    return {
-      totalBlogs: blogs.length,
-      sentForReview: blogs.filter(b => b.workspaceId).length,
-      reviewApproved: blogs.filter(b => b.reviewStatus === 'approved').length,
-      reviewDisapproved: blogs.filter(b => b.reviewStatus === 'rejected').length,
-      complianceApproved: blogs.filter(b => b.complianceStatus === 'compliant').length,
-      complianceDisapproved: blogs.filter(b => b.complianceStatus === 'nonCompliant').length,
-    };
-  }, [blogs]);
+  const { filteredBlogs, previousPeriodBlogs } = useMemo(() => {
+    if (!allBlogs || !dateRange?.from || !dateRange?.to) {
+      return { filteredBlogs: [], previousPeriodBlogs: [] };
+    }
+    
+    const from = dateRange.from;
+    const to = new Date(dateRange.to.getTime());
+    to.setHours(23, 59, 59, 999); // Include the whole end day
+
+    const currentPeriodBlogs = allBlogs.filter(blog => {
+        const blogDate = (blog.createdAt as Timestamp)?.toDate();
+        return blogDate && blogDate >= from && blogDate <= to;
+    });
+
+    let prevPeriodBlogs: BlogDocument[] = [];
+    if (compare) {
+        const diffDays = Math.round((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
+        const prevFrom = addDays(from, -(diffDays + 1));
+        const prevTo = addDays(to, -(diffDays + 1));
+        prevTo.setHours(23, 59, 59, 999);
+
+        prevPeriodBlogs = allBlogs.filter(blog => {
+            const blogDate = (blog.createdAt as Timestamp)?.toDate();
+            return blogDate && blogDate >= prevFrom && blogDate <= prevTo;
+        });
+    }
+
+    return { filteredBlogs: currentPeriodBlogs, previousPeriodBlogs: prevPeriodBlogs };
+  }, [allBlogs, dateRange, compare]);
+
+
+  const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
+  const previousMetrics = useMemo(() => calculateMetrics(previousPeriodBlogs), [previousPeriodBlogs]);
+
+  const getComparisonPercentage = (current: number, previous: number) => {
+    if (previous === 0) {
+      return current > 0 ? 100 : 0;
+    }
+    return Math.round(((current - previous) / previous) * 100);
+  };
+  
 
   const workspaceMap = useMemo(() => {
     if (!workspaces) return new Map<string, string>();
@@ -114,24 +193,71 @@ export default function AdminDashboardPage() {
   
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-headline font-semibold">Admin Dashboard</h1>
-        <p className="text-muted-foreground">Platform-wide overview of all content and activities.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-headline font-semibold">Admin Dashboard</h1>
+          <p className="text-muted-foreground">Platform-wide overview of all content and activities.</p>
+        </div>
+        <div className="flex items-center gap-4">
+            <Popover>
+                <PopoverTrigger asChild>
+                <Button
+                    variant={"outline"}
+                    className={cn(
+                    "w-[260px] justify-start text-left font-normal",
+                    !dateRange && "text-muted-foreground"
+                    )}
+                >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dateRange?.from ? (
+                    dateRange.to ? (
+                        <>
+                        {format(dateRange.from, "LLL dd, y")} -{" "}
+                        {format(dateRange.to, "LLL dd, y")}
+                        </>
+                    ) : (
+                        format(dateRange.from, "LLL dd, y")
+                    )
+                    ) : (
+                    <span>Pick a date</span>
+                    )}
+                </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={dateRange?.from}
+                    selected={dateRange}
+                    onSelect={setDateRange}
+                    numberOfMonths={2}
+                />
+                </PopoverContent>
+            </Popover>
+            <div className="flex items-center space-x-2">
+                <Switch 
+                    id="compare-switch"
+                    checked={compare}
+                    onCheckedChange={setCompare} 
+                />
+                <Label htmlFor="compare-switch">Compare</Label>
+            </div>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard title="Total Articles" value={metrics?.totalBlogs ?? 0} icon={BookOpen} />
-        <StatCard title="Review Approved" value={metrics?.reviewApproved ?? 0} icon={ThumbsUp} />
-        <StatCard title="Review Disapproved" value={metrics?.reviewDisapproved ?? 0} icon={ThumbsDown} />
-        <StatCard title="Compliance Approved" value={metrics?.complianceApproved ?? 0} icon={ShieldCheckIcon} />
-        <StatCard title="Compliance Disapproved" value={metrics?.complianceDisapproved ?? 0} icon={ShieldX} />
+        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} comparisonValue={compare ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} comparisonLabel="vs. previous period" />
+        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} comparisonValue={compare ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
+        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} comparisonValue={compare ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
+        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} comparisonValue={compare ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
+        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} comparisonValue={compare ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
         <StatCard title="Total Workspaces" value={workspaces?.length ?? 0} icon={Users} />
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
-          <CardDescription>A list of every article on the platform.</CardDescription>
+          <CardDescription>A list of every article on the platform within the selected date range.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -142,12 +268,12 @@ export default function AdminDashboardPage() {
                 <TableHead>Workspace</TableHead>
                 <TableHead>Review Status</TableHead>
                 <TableHead>Compliance Status</TableHead>
-                <TableHead>Last Updated</TableHead>
+                <TableHead>Created On</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {blogs && blogs.length > 0 ? blogs.map(blog => (
+              {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => (
                 <TableRow key={blog.id}>
                   <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
                   <TableCell>{blog.writerName || 'N/A'}</TableCell>
@@ -170,7 +296,7 @@ export default function AdminDashboardPage() {
                        <Badge variant="secondary">Pending</Badge>
                     )}
                   </TableCell>
-                  <TableCell>{formatDate(blog.updatedAt || blog.createdAt)}</TableCell>
+                  <TableCell>{formatDate(blog.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" asChild>
                       <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
@@ -181,7 +307,7 @@ export default function AdminDashboardPage() {
                 </TableRow>
               )) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center">No articles found.</TableCell>
+                  <TableCell colSpan={7} className="text-center">No articles found for the selected date range.</TableCell>
                 </TableRow>
               )}
             </TableBody>
