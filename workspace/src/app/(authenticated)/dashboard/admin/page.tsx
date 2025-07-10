@@ -164,7 +164,6 @@ export default function AdminDashboardPage() {
     const authorMap = new Map<string, { id: string, name: string }>();
 
     allMembers.forEach(member => {
-        // Prioritize member name over blog writer name (which might be an email)
         if (member.userId) {
             authorMap.set(member.userId, { id: member.userId, name: member.email });
         }
@@ -172,16 +171,11 @@ export default function AdminDashboardPage() {
 
     allBlogs.forEach(blog => {
         if (blog.userId && blog.writerName) {
-            // If the author from the blog is not in the members list yet, add them.
-            // Or if the blog has a more descriptive name, we could decide which to use.
-            // For now, if the member exists, we keep their name from the members list.
             if (!authorMap.has(blog.userId)) {
                 authorMap.set(blog.userId, { id: blog.userId, name: blog.writerName });
             } else {
-                // Example of enriching data: if writerName from blog is not an email, prefer it
                 const existing = authorMap.get(blog.userId)!;
                 if (!existing.name.includes('@') && blog.writerName && !blog.writerName.includes('@')) {
-                   // Keep existing if it's already a good name
                 } else if (blog.writerName && !blog.writerName.includes('@')) {
                     authorMap.set(blog.userId, { ...existing, name: blog.writerName });
                 }
@@ -256,14 +250,13 @@ export default function AdminDashboardPage() {
     const articleCounts = new Map<string, { name: string, count: number }>();
     const authorNames = new Map<string, string>();
   
-    // Get the best name for each user from members list
     allMembers.forEach(member => {
-        authorNames.set(member.userId, member.email); // Default to email
+        authorNames.set(member.userId, member.email);
     });
     
     allBlogs.forEach(blog => {
       if (blog.writerName && !blog.writerName.includes('@')) {
-        authorNames.set(blog.userId, blog.writerName); // Prefer display name
+        authorNames.set(blog.userId, blog.writerName);
       }
     });
   
@@ -380,7 +373,7 @@ export default function AdminDashboardPage() {
                     onCheckedChange={(checked) => {
                         setCompare(checked);
                         if (!checked) {
-                            setComparisonDateRange(undefined); // Clear comparison range when toggled off
+                            setComparisonDateRange(undefined);
                         }
                     }} 
                 />
