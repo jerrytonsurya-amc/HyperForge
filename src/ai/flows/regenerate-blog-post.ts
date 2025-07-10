@@ -161,9 +161,9 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 </blog_structure>
 {{/if}}
 
-## I. Grammar and Style Rules (APPLY STRICTLY)
+## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
 - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
-- **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list. For example, write "red, white and blue" not "red, white, and blue".
+- **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
 - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
 - **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
 
@@ -183,7 +183,7 @@ You must avoid the following words, phrases, and patterns to ensure the content 
 ### 4. Overused N-Grams & Transitions (VARY YOUR PHRASING)
 - **4-word phrases to avoid:** "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
 - **3-word phrases to avoid:** "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
-- **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, however, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
+- **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly. **CRITICAL: DO NOT USE THE WORD "However".**
 
 ### 5. Generic Adjectives, Nouns & Paragraph Starters (USE SPARINGLY AND WITH SPECIFIC EXAMPLES)
 - **Adjectives:** adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.

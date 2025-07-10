@@ -53,11 +53,12 @@ const rewritePlagiarismFreePrompt = ai.definePrompt({
   config: { temperature: 0.7 },
   prompt: `You are an expert content editor specializing in rewriting text to ensure it is original and plagiarism-free, while maintaining the core message, tone, and SEO keywords.
 
-**MANDATORY GRAMMAR AND STYLE RULES:**
+**MANDATORY GRAMMAR AND STYLE RULES (NO EXCEPTIONS):**
 - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
-- **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list.
+- **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
 - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
 - **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
+- **Forbidden Words:** Do not use the word "However". Find a better transition.
 
 Original HTML Content to Rewrite:
 {{{htmlContent}}}
