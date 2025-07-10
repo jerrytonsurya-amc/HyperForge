@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
@@ -206,6 +207,37 @@ export default function AdminDashboardPage() {
     });
     return authorWorkspaces.size;
   }, [selectedAuthor, allMembers, workspaces]);
+
+  const topPerformers = useMemo(() => {
+    if (!filteredBlogs || !allMembers || !workspaceMap) return [];
+
+    const articleCounts = new Map<string, { name: string, count: number }>();
+    filteredBlogs.forEach(blog => {
+        if (blog.userId && blog.writerName) {
+            const current = articleCounts.get(blog.userId) || { name: blog.writerName, count: 0 };
+            current.count += 1;
+            articleCounts.set(blog.userId, current);
+        }
+    });
+
+    const authorWorkspaces = new Map<string, Set<string>>();
+    allMembers.forEach(member => {
+        if (!authorWorkspaces.has(member.userId)) {
+            authorWorkspaces.set(member.userId, new Set());
+        }
+        authorWorkspaces.get(member.userId)?.add(workspaceMap.get(member.workspaceId) || 'Unknown');
+    });
+
+    return Array.from(articleCounts.entries())
+        .map(([userId, data]) => ({
+            authorId: userId,
+            authorName: data.name,
+            articleCount: data.count,
+            workspaces: Array.from(authorWorkspaces.get(userId) || []),
+        }))
+        .sort((a, b) => b.articleCount - a.articleCount);
+
+  }, [filteredBlogs, allMembers, workspaceMap]);
   
   const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
 
@@ -350,66 +382,98 @@ export default function AdminDashboardPage() {
         <StatCard title="Total Workspaces" value={authorWorkspaceCount} icon={Users} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
-          <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead>Author</TableHead>
-                <TableHead>Workspace</TableHead>
-                <TableHead>Review Status</TableHead>
-                <TableHead>Compliance Status</TableHead>
-                <TableHead>Created On</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => (
-                <TableRow key={blog.id}>
-                  <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
-                  <TableCell>{blog.writerName || 'N/A'}</TableCell>
-                  <TableCell>{blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal'}</TableCell>
-                  <TableCell>
-                    {blog.reviewStatus ? (
-                      <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize">
-                        {blog.reviewStatus.replace('inReview', 'In Review')}
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline">Draft</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {blog.complianceStatus ? (
-                      <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize">
-                        {blog.complianceStatus.replace('needsManualReview', 'Needs Review')}
-                      </Badge>
-                    ) : (
-                       <Badge variant="secondary">Pending</Badge>
-                    )}
-                  </TableCell>
-                  <TableCell>{formatDate(blog.createdAt)}</TableCell>
-                  <TableCell className="text-right">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
-                        <Eye className="mr-2 h-4 w-4" /> View
-                      </Link>
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              )) : (
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+            <CardHeader>
+            <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
+            <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
+            </CardHeader>
+            <CardContent>
+            <Table>
+                <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center">No articles found for the selected filters.</TableCell>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Author</TableHead>
+                    <TableHead>Workspace</TableHead>
+                    <TableHead>Review Status</TableHead>
+                    <TableHead>Compliance Status</TableHead>
+                    <TableHead>Created On</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+                </TableHeader>
+                <TableBody>
+                {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => (
+                    <TableRow key={blog.id}>
+                    <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
+                    <TableCell>{blog.writerName || 'N/A'}</TableCell>
+                    <TableCell>{blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal'}</TableCell>
+                    <TableCell>
+                        {blog.reviewStatus ? (
+                        <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize">
+                            {blog.reviewStatus.replace('inReview', 'In Review')}
+                        </Badge>
+                        ) : (
+                        <Badge variant="outline">Draft</Badge>
+                        )}
+                    </TableCell>
+                    <TableCell>
+                        {blog.complianceStatus ? (
+                        <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize">
+                            {blog.complianceStatus.replace('needsManualReview', 'Needs Review')}
+                        </Badge>
+                        ) : (
+                        <Badge variant="secondary">Pending</Badge>
+                        )}
+                    </TableCell>
+                    <TableCell>{formatDate(blog.createdAt)}</TableCell>
+                    <TableCell className="text-right">
+                        <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
+                            <Eye className="mr-2 h-4 w-4" /> View
+                        </Link>
+                        </Button>
+                    </TableCell>
+                    </TableRow>
+                )) : (
+                    <TableRow>
+                    <TableCell colSpan={7} className="text-center">No articles found for the selected filters.</TableCell>
+                    </TableRow>
+                )}
+                </TableBody>
+            </Table>
+            </CardContent>
+        </Card>
+
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Trophy /> Top Performers</CardTitle>
+                <CardDescription>Authors ranked by article count in the selected period.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {topPerformers.length > 0 ? topPerformers.map(performer => (
+                    <div key={performer.authorId} className="flex items-center gap-4">
+                        <Avatar className="h-10 w-10">
+                            <AvatarFallback>{performer.authorName.charAt(0)}</AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1">
+                            <p className="font-semibold text-sm">{performer.authorName}</p>
+                            <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2">
+                               <span>{performer.articleCount} article(s)</span>
+                               {performer.workspaces.length > 0 && (
+                                    <span className="truncate" title={performer.workspaces.join(', ')}>
+                                        · {performer.workspaces.join(', ')}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )) : (
+                    <p className="text-sm text-muted-foreground text-center">No author performance data for the selected period.</p>
+                )}
+            </CardContent>
+        </Card>
+      </div>
+
     </div>
   );
 }
