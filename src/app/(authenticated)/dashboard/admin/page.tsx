@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -20,6 +20,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
@@ -109,6 +110,7 @@ export default function AdminDashboardPage() {
   });
   const [comparisonDateRange, setComparisonDateRange] = useState<DateRange | undefined>();
   const [compare, setCompare] = useState(false);
+  const [selectedAuthor, setSelectedAuthor] = useState<string>('all');
 
   useEffect(() => {
     if (!authLoading && userRole !== ROLES.ADMIN) {
@@ -128,10 +130,25 @@ export default function AdminDashboardPage() {
     enabled: !authLoading && userRole === ROLES.ADMIN,
   });
 
+  const uniqueAuthors = useMemo(() => {
+    if (!allBlogs) return [];
+    const authorMap = new Map<string, { id: string, name: string }>();
+    allBlogs.forEach(blog => {
+        if (blog.userId && blog.writerName) {
+            authorMap.set(blog.userId, { id: blog.userId, name: blog.writerName });
+        }
+    });
+    return Array.from(authorMap.values()).sort((a,b) => a.name.localeCompare(b.name));
+  }, [allBlogs]);
+
   const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
     if (!allBlogs) {
       return { filteredBlogs: [], comparisonPeriodBlogs: [] };
     }
+
+    const authorFilteredBlogs = selectedAuthor === 'all'
+        ? allBlogs
+        : allBlogs.filter(blog => blog.userId === selectedAuthor);
     
     const filterBlogsByDate = (blogs: BlogDocument[], range: DateRange | undefined) => {
         if (!range?.from || !range?.to) {
@@ -147,11 +164,11 @@ export default function AdminDashboardPage() {
         });
     };
     
-    const currentPeriodBlogs = filterBlogsByDate(allBlogs, dateRange);
-    const prevPeriodBlogs = compare ? filterBlogsByDate(allBlogs, comparisonDateRange) : [];
+    const currentPeriodBlogs = filterBlogsByDate(authorFilteredBlogs, dateRange);
+    const prevPeriodBlogs = compare ? filterBlogsByDate(authorFilteredBlogs, comparisonDateRange) : [];
 
     return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
-  }, [allBlogs, dateRange, compare, comparisonDateRange]);
+  }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor]);
 
 
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
@@ -200,6 +217,19 @@ export default function AdminDashboardPage() {
           <p className="text-muted-foreground">Platform-wide overview of all content and activities.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+            <Select value={selectedAuthor} onValueChange={setSelectedAuthor}>
+                <SelectTrigger className="w-[180px]">
+                    <User className="mr-2 h-4 w-4" />
+                    <SelectValue placeholder="Select an author" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">All Authors</SelectItem>
+                    {uniqueAuthors.map(author => (
+                        <SelectItem key={author.id} value={author.id}>{author.name}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+
              <Popover>
                 <PopoverTrigger asChild>
                 <Button
@@ -303,7 +333,7 @@ export default function AdminDashboardPage() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
-          <CardDescription>A list of every article on the platform within the selected date range.</CardDescription>
+          <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
         </CardHeader>
         <CardContent>
           <Table>
@@ -353,7 +383,7 @@ export default function AdminDashboardPage() {
                 </TableRow>
               )) : (
                 <TableRow>
-                  <TableCell colSpan={7} className="text-center">No articles found for the selected date range.</TableCell>
+                  <TableCell colSpan={7} className="text-center">No articles found for the selected filters.</TableCell>
                 </TableRow>
               )}
             </TableBody>
@@ -363,3 +393,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
