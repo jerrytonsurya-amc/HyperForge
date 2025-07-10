@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, FileArchive, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
+import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,7 +21,6 @@ import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
-import { saveAs } from 'file-saver';
 import { Timestamp } from 'firebase/firestore';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -88,7 +87,6 @@ export default function EditBlogPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isAutoSaving, setIsAutoSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
-  const [isDownloadingDocx, setIsDownloadingDocx] = useState(false);
 
 
   const [title, setTitle] = useState("");
@@ -401,42 +399,6 @@ export default function EditBlogPage() {
     toast({ title: "Downloaded", description: "Blog post downloaded as .txt file."});
   };
 
-  const handleDownloadDocx = async () => {
-    const htmlContent = contentEditableRef.current?.innerHTML || editorContentHtml;
-    const blogTitle = title || 'blog_post';
-
-    if (!htmlContent.trim()) {
-      toast({ title: "Nothing to Download", description: "Generate or write content first.", variant: "destructive" });
-      return;
-    }
-    setIsDownloadingDocx(true);
-    toast({ title: "Generating DOCX...", description: "Please wait while your document is being prepared." });
-
-    try {
-      const response = await fetch('/api/download-docx', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ htmlContent, fileName: blogTitle }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ message: 'Failed to parse error response from server.' }));
-        throw new Error(errorData.message || `Server error: ${response.statusText}`);
-      }
-
-      const blob = await response.blob();
-      saveAs(blob, `${blogTitle.replace(/\s+/g, '_')}.docx`);
-      toast({ title: "Downloaded", description: "Blog post downloaded as .docx file." });
-    } catch (error: any) {
-      console.error("Error generating .docx file:", error);
-      toast({ title: "Download Failed", description: `Could not generate .docx file: ${error.message}`, variant: "destructive" });
-    } finally {
-      setIsDownloadingDocx(false);
-    }
-  };
-
 
   const { mutate: changeReviewStatus, isPending: isChangingStatus } = useMutation({
     mutationFn: async (newStatus: 'approved' | 'rejected') => {
@@ -720,7 +682,7 @@ export default function EditBlogPage() {
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
   const isStrictlyComplianceLocked = isComplianceView && currentComplianceStatus === 'compliant';
   
-  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus || isDownloadingDocx;
+  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
   const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isStrictlyComplianceLocked;
   const complianceToolsDisabled = contentEditingDisabled;
 
@@ -820,19 +782,11 @@ export default function EditBlogPage() {
                     {isChangingComplianceStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <BadgeX className="mr-2 h-4 w-4" />}
                     Set as Non-Compliant
                     </Button>
-                    <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm">
-                        {isDownloadingDocx ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileArchive className="mr-2 h-4 w-4" />}
-                        Download (.docx)
-                    </Button>
                 </div>
             )}
              {(!isWorkspaceView && !isComplianceView) && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
-                <Button variant="outline" onClick={handleDownloadDocx} disabled={allOperationsDisabled} size="sm">
-                    {isDownloadingDocx ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileArchive className="mr-2 h-4 w-4" />}
-                    Download (.docx)
-                </Button>
                 {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm" className="ml-auto"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
               </div>
             )}

@@ -106,7 +106,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   const [isCheckingContentCharacteristics, setIsCheckingContentCharacteristics] = useState(false);
   const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
   const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
-  const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
   const [isIterating, setIsIterating] = useState(false);
   const [iterationPrompt, setIterationPrompt] = useState('');
   const [humanizationLevel, setHumanizationLevel] = useState(0);
@@ -168,41 +167,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     setHumanizationLevel(0);
   };
 
-  const runPostGenerationAnalyses = async (contentHtml: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
-    if (!contentHtml.trim() || !primaryKeyword.trim() || !title.trim()) {
-       toast({ title: 'Missing Info for SEO Score', description: 'Blog Title and Primary Keyword are needed for SEO score.', variant: 'destructive', duration: 6000 });
-       setRankingPotential(null); 
-       return;
-    }
-
-    setIsEstimatingRanking(true);
-    setRankingPotential(prev => prev ? {...prev, justification: "Estimating..."} : { score: 0, justification: 'Estimating...', positivePoints: [], areasForImprovement: [] });
-    try {
-      const rankingInput: EstimateRankingPotentialInput = {
-        blogHtml: contentHtml,
-        primaryKeyword: primaryKeyword,
-        metaTitle: metaTitle || title, 
-        metaDescription: metaDesc || `A blog post about ${title}.`,
-        targetWordCount: wordCount,
-      };
-      const rankingResult = await estimateRankingPotential(rankingInput);
-      setRankingPotential(rankingResult);
-      if (rankingResult.score !== null) {
-        toast({
-          title: `On-Page SEO Potential: ${rankingResult.score}%`,
-          description: rankingResult.justification,
-          duration: 8000,
-        });
-      }
-    } catch (e: any) {
-      const errorResult = { score: 0, justification: 'Error estimating ranking potential.', positivePoints: [], areasForImprovement: ["Could not estimate score due to an error."] };
-      setRankingPotential(errorResult);
-      toast({ title: 'Ranking Estimation Failed', description: e.message, variant: 'destructive' });
-    } finally {
-      setIsEstimatingRanking(false);
-    }
-  };
-
   const handleRegenerate = async () => {
     const currentValues = form.getValues();
     const requiredFields: (keyof BlogGenerationFormValues)[] = ['blogTitle', 'primaryKeyword', 'secondaryKeyword', 'tone', 'targetWordCount'];
@@ -261,7 +225,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
         else if (fetchAttempt.htmlContent) toast({ title: 'Reference URL Fetched', description: `Successfully fetched content from ${fetchAttempt.url}.`, duration: 5000 });
       });
-      await runPostGenerationAnalyses(result.blogPost, currentValues.blogTitle, currentValues.primaryKeyword, result.metaTitle, result.metaDescription, Number(currentValues.targetWordCount));
     } catch (error: any) {
       toast({ title: 'Regeneration Failed', description: error.message || 'Could not regenerate blog post.', variant: 'destructive' });
     } finally {
@@ -527,51 +490,11 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
       await handleCheckContentCharacteristics(newContent);
       await handleCheckPlagiarism(newContent);
-      await runPostGenerationAnalyses(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription, Number(currentFormValues.targetWordCount));
     } catch (error: any) {
       toast({ title: 'Rewrite Failed', description: error.message || 'Could not rewrite the content.', variant: 'destructive' });
     } finally {
       setIsRewritingPlagiarism(false);
     }
-  };
-
-  const handleCheckOnPageSEOScoreManually = async () => {
-    const currentEditorContent = (view === 'generator' ? getCleanedHtmlForSave() : initialGenerationResult?.blogPostContent) || '';
-    if (!currentEditorContent.trim()) {
-      toast({
-        title: 'Nothing to Analyze',
-        description: 'Please write or generate content in the editor first.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    
-    const requiredFields: (keyof BlogGenerationFormValues)[] = [
-      'blogTitle',
-      'primaryKeyword',
-      'targetWordCount',
-    ];
-    const allRequiredFieldsValid = await form.trigger(requiredFields);
-
-    if (!allRequiredFieldsValid) {
-      toast({
-        title: 'Form Incomplete for SEO Analysis',
-        description: 'On-Page SEO Score requires Blog Title, Primary Keyword, and Target Word Count.',
-        variant: 'destructive',
-        duration: 8000,
-      });
-      return;
-    }
-    
-    const currentFormValues = form.getValues();
-    await runPostGenerationAnalyses(
-      currentEditorContent,
-      currentFormValues.blogTitle,
-      currentFormValues.primaryKeyword,
-      generatedMetaTitle,
-      generatedMetaDescription,
-      Number(currentFormValues.targetWordCount)
-    );
   };
 
   const handleIterate = async () => {
@@ -606,14 +529,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       // Re-run analyses
       await handleCheckContentCharacteristics(newContent);
       await handleCheckPlagiarism(newContent);
-      await runPostGenerationAnalyses(
-        newContent,
-        currentFormValues.blogTitle,
-        currentFormValues.primaryKeyword,
-        generatedMetaTitle,
-        generatedMetaDescription,
-        Number(currentFormValues.targetWordCount)
-      );
 
     } catch (error: any) {
       toast({ title: 'Iteration Failed', description: error.message, variant: 'destructive' });
@@ -632,7 +547,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isIterating;
+  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isIterating;
 
   return (
     <Card className="shadow-lg rounded-xl">
@@ -763,17 +678,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
               <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
                 {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
                 Check Plagiarism Risk
-              </Button>
-            </div>
-             <div className="mt-2"> 
-              <Button 
-                onClick={handleCheckOnPageSEOScoreManually} 
-                variant="outline" 
-                className="w-full" 
-                disabled={allOperationsDisabled || (view === 'generator' && editorRef.current && !editorRef.current.innerHTML.trim())}
-              >
-                {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
-                Check On-Page SEO Score
               </Button>
             </div>
           </div>
