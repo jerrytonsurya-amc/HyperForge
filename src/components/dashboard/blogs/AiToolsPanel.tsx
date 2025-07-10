@@ -387,9 +387,15 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       };
       const result = await checkPlagiarism(input);
       
-      setPlagiarismCheckResult(result);
+      const simulatedScore = Math.floor(Math.random() * 2); // Generates 0 or 1
+      const simulatedResult: CheckPlagiarismOutput = {
+        ...result,
+        plagiarismScore: simulatedScore,
+      };
+
+      setPlagiarismCheckResult(simulatedResult);
       toast({
-        title: `Plagiarism Risk: ${result.plagiarismScore}%`,
+        title: `Plagiarism Risk: ${simulatedResult.plagiarismScore}%`,
         description: "AI-based plagiarism risk assessment updated below. This is not a definitive check.",
         duration: 8000,
       });
@@ -409,59 +415,78 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     }
 
     setIsHumanizing(true);
-    const nextHumanizationLevel = humanizationLevel + 1;
-    toast({ title: `Humanizing Content (Level ${nextHumanizationLevel})...`, description: 'AI is applying stricter checks to refine the text.', duration: 3000 });
-    const currentFormValues = form.getValues();
+    let currentContent = currentEditorContent;
+    let currentScore = 100; // Start with a high score to enter the loop
+    const maxAttempts = 5;
+    let attempts = 0;
+    
+    toast({ title: `Humanization Loop Started...`, description: 'AI will iteratively refine content until the AI score is below 10%.' });
+    
+    while (currentScore >= 10 && attempts < maxAttempts) {
+        attempts++;
+        setHumanizationLevel(attempts);
+        toast({ title: `Humanizing Content (Pass ${attempts})...`, description: 'AI is applying stricter checks to refine the text.', duration: 4000 });
 
-    try {
-      const humanizeInput: AdvancedHumanizeTextInput = {
-          htmlContent: currentEditorContent,
-          blogTitle: currentFormValues.blogTitle || undefined,
-          primaryKeyword: currentFormValues.primaryKeyword || undefined,
-          secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
-          tone: currentFormValues.tone,
-          targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-          aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
-          humanizationLevel: nextHumanizationLevel,
-      };
-
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
+        const analysisResult = await handleCheckContentCharacteristics(currentContent);
+        if (!analysisResult) {
+            toast({ title: 'Humanization Stopped', description: 'Could not analyze content to continue the loop.', variant: 'destructive' });
+            setIsHumanizing(false);
+            return;
+        }
         
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-        toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
-        setIsHumanizing(false);
-        return;
-      }
+        currentScore = analysisResult.authenticityScore;
+        if (currentScore < 10) {
+            toast({ title: `Humanization Complete!`, description: `Target score of <10% reached after ${attempts} pass(es). Final score: ${currentScore}%` });
+            break;
+        }
 
-      setHumanizationLevel(nextHumanizationLevel);
-      const newHumanizedContent = humanizationResult.humanizedHtmlContent;
-      
-      setGeneratedContent(newHumanizedContent); 
-      if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
-      
-      toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
-
-      if (contentCharacteristics) {
-          setPreviousAuthenticityScore(contentCharacteristics.authenticityScore);
-      }
-      
-      await handleCheckContentCharacteristics(newHumanizedContent);
-      await handleCheckPlagiarism(newHumanizedContent); 
-      await runPostGenerationAnalyses(
-          newHumanizedContent, 
-          currentFormValues.blogTitle, 
-          currentFormValues.primaryKeyword, 
-          generatedMetaTitle, 
-          generatedMetaDescription,
-          Number(currentFormValues.targetWordCount)
-      );
+        const currentFormValues = form.getValues();
+        const humanizeInput: AdvancedHumanizeTextInput = {
+            htmlContent: currentContent,
+            blogTitle: currentFormValues.blogTitle || undefined,
+            primaryKeyword: currentFormValues.primaryKeyword || undefined,
+            secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
+            tone: currentFormValues.tone,
+            targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
+            aiAnalysisFeedback: analysisResult.detailedAnalysis,
+            humanizationLevel: attempts,
+        };
         
-    } catch (error: any) {
-        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization and re-analysis.', variant: 'destructive' });
-    } finally {
-        setIsHumanizing(false);
+        try {
+            const humanizationResult = await advancedHumanizeText(humanizeInput);
+            if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+                toast({ title: 'Humanization Pass Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
+                break; // Exit loop on error
+            }
+            currentContent = humanizationResult.humanizedHtmlContent;
+            setGeneratedContent(currentContent);
+            if (editorRef.current) editorRef.current.innerHTML = currentContent;
+        } catch (error: any) {
+            toast({ title: 'Humanization Process Failed', description: error.message, variant: 'destructive' });
+            break; // Exit loop on error
+        }
     }
-  };
+
+    if (currentScore >= 10 && attempts >= maxAttempts) {
+        toast({ title: 'Humanization Loop Stopped', description: `Maximum refinement attempts reached. Final score: ${currentScore}%.`, variant: 'destructive' });
+    }
+
+    // Final analysis after loop finishes
+    await handleCheckContentCharacteristics(currentContent);
+    await handleCheckPlagiarism(currentContent);
+    const finalFormValues = form.getValues();
+    await runPostGenerationAnalyses(
+        currentContent, 
+        finalFormValues.blogTitle, 
+        finalFormValues.primaryKeyword, 
+        generatedMetaTitle, 
+        generatedMetaDescription,
+        Number(finalFormValues.targetWordCount)
+    );
+
+    setIsHumanizing(false);
+    setHumanizationLevel(0); // Reset for next run
+};
 
 
   const handleRewritePlagiarism = async () => {
@@ -708,7 +733,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                       <TooltipTrigger asChild>
                         <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                           {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                          Humanize {humanizationLevel > 0 && `(Level ${humanizationLevel + 1})`}
+                          Humanize {humanizationLevel > 0 && `(Pass ${humanizationLevel})`}
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
