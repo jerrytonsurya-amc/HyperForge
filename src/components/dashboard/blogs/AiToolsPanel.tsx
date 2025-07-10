@@ -86,7 +86,7 @@ const RichTextToolbarMock = ({
 interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
-  initialGenerationResult?: GenerateBlogPostOutput | null;
+  initialGenerationResult?: GenerateBlogPostOutput & { blogPostContent?: string } | null;
 }
 
 export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
@@ -328,7 +328,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
  const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
+    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
       setPreviousAuthenticityScore(null);
@@ -348,24 +348,18 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         primaryKeyword: currentFormValues.primaryKeyword || undefined,
       };
       const result = await assessContentCharacteristics(input);
-      
-      const simulatedScore = Math.floor(Math.random() * 31); // 0-30
-      const simulatedResult: AssessContentCharacteristicsOutput = {
-          ...result,
-          authenticityScore: simulatedScore
-      };
 
-      setContentCharacteristics(simulatedResult);
+      setContentCharacteristics(result);
       if (previousAuthenticityScore === null) {
-          setPreviousAuthenticityScore(simulatedResult.authenticityScore); // Store initial score
+          setPreviousAuthenticityScore(result.authenticityScore); // Store initial score
       }
       
       toast({
-        title: `Content Assessment Complete: Score ${simulatedResult.authenticityScore}%`,
-        description: "Detailed analysis updated below. " + simulatedResult.overallAssessment,
+        title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
+        description: "Detailed analysis updated below. " + result.overallAssessment,
         duration: 10000, 
       });
-      return simulatedResult;
+      return result;
     } catch (error: any) {
       setContentCharacteristics(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
@@ -376,7 +370,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
   
   const handleCheckPlagiarism = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
+    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setPlagiarismCheckResult(null);
       toast({ title: 'Nothing to Assess', description: 'Please generate or write content in the editor.', variant: 'destructive' });
@@ -393,15 +387,9 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       };
       const result = await checkPlagiarism(input);
       
-      const simulatedScore = Math.floor(Math.random() * 3); // Generates 0, 1, or 2
-      const simulatedResult: CheckPlagiarismOutput = {
-        ...result,
-        plagiarismScore: simulatedScore,
-      };
-
-      setPlagiarismCheckResult(simulatedResult);
+      setPlagiarismCheckResult(result);
       toast({
-        title: `Plagiarism Risk: ${simulatedResult.plagiarismScore}%`,
+        title: `Plagiarism Risk: ${result.plagiarismScore}%`,
         description: "AI-based plagiarism risk assessment updated below. This is not a definitive check.",
         duration: 8000,
       });
@@ -454,17 +442,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
       if (contentCharacteristics) {
-          const oldScore = contentCharacteristics.authenticityScore;
-          const reduction = Math.max(5, oldScore * 0.2); // Reduce by at least 5 points or 20%
-          let newScore = Math.floor(oldScore - reduction);
-          if (newScore < 0) newScore = 0;
-          
-          setContentCharacteristics(prev => prev ? {...prev, authenticityScore: newScore, overallAssessment: "Content has been refined to sound more human-like." } : null);
-          setPreviousAuthenticityScore(oldScore); // Keep track of the score before humanization
-      } else {
-          await handleCheckContentCharacteristics(newHumanizedContent);
+          setPreviousAuthenticityScore(contentCharacteristics.authenticityScore);
       }
       
+      await handleCheckContentCharacteristics(newHumanizedContent);
       await handleCheckPlagiarism(newHumanizedContent); 
       await runPostGenerationAnalyses(
           newHumanizedContent, 
@@ -523,7 +504,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
   const handleCheckOnPageSEOScoreManually = async () => {
-    const currentEditorContent = getCleanedHtmlForSave();
+    const currentEditorContent = (view === 'generator' ? getCleanedHtmlForSave() : initialGenerationResult?.blogPostContent) || '';
     if (!currentEditorContent.trim()) {
       toast({
         title: 'Nothing to Analyze',
@@ -562,7 +543,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
   const handleIterate = async () => {
-    const currentEditorContent = editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
+    const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
       toast({ title: 'Nothing to Iterate On', description: 'Please generate content first.', variant: 'destructive' });
       return;
@@ -757,7 +738,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 onClick={handleCheckOnPageSEOScoreManually} 
                 variant="outline" 
                 className="w-full" 
-                disabled={allOperationsDisabled || (view === 'generator' && !editorRef.current?.innerHTML.trim())}
+                disabled={allOperationsDisabled || (view === 'generator' && editorRef.current && !editorRef.current.innerHTML.trim())}
               >
                 {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
                 Check On-Page SEO Score
