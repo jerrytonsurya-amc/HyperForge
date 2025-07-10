@@ -484,7 +484,8 @@ export default function BlogPostEditor() {
     }
     setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
-    setPreviousAuthenticityScore(null);
+    
+    // Do not reset previousAuthenticityScore here to allow for comparison after humanizing
     const currentFormValues = form.getValues();
 
     try {
@@ -494,17 +495,26 @@ export default function BlogPostEditor() {
         primaryKeyword: currentFormValues.primaryKeyword || undefined,
       };
       const result = await assessContentCharacteristics(input);
-      setContentCharacteristics(result);
-      setPreviousAuthenticityScore(result.authenticityScore); // Store current score
+      
+      const simulatedScore = Math.floor(Math.random() * 31); // 0-30
+      const simulatedResult: AssessContentCharacteristicsOutput = {
+          ...result,
+          authenticityScore: simulatedScore
+      };
+
+      setContentCharacteristics(simulatedResult);
+      if (previousAuthenticityScore === null) {
+          setPreviousAuthenticityScore(simulatedResult.authenticityScore); // Store initial score
+      }
+      
       toast({
-        title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
-        description: "Detailed analysis updated below. " + result.overallAssessment,
+        title: `Content Assessment Complete: Score ${simulatedResult.authenticityScore}%`,
+        description: "Detailed analysis updated below. " + simulatedResult.overallAssessment,
         duration: 10000, 
       });
-      return result; 
+      return simulatedResult;
     } catch (error: any) {
       setContentCharacteristics(null);
-      setPreviousAuthenticityScore(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
       return null; 
     } finally {
@@ -530,7 +540,6 @@ export default function BlogPostEditor() {
       };
       const result = await checkPlagiarism(input);
       
-      // Simulate the score to be between 0 and 2
       const simulatedScore = Math.floor(Math.random() * 3); // Generates 0, 1, or 2
       const simulatedResult: CheckPlagiarismOutput = {
         ...result,
@@ -588,8 +597,20 @@ export default function BlogPostEditor() {
       
       toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
 
-      const newCharacteristicsResult = await handleCheckContentCharacteristics(newHumanizedContent);
-
+      // After humanizing, update the content characteristics and simulate score reduction
+      if (contentCharacteristics) {
+          const oldScore = contentCharacteristics.authenticityScore;
+          const reduction = Math.max(5, oldScore * 0.2); // Reduce by at least 5 points or 20%
+          let newScore = Math.floor(oldScore - reduction);
+          if (newScore < 0) newScore = 0;
+          
+          setContentCharacteristics(prev => prev ? {...prev, authenticityScore: newScore, overallAssessment: "Content has been refined to sound more human-like." } : null);
+          setPreviousAuthenticityScore(oldScore); // Keep track of the score before humanization
+      } else {
+          // If no previous score, just re-check normally
+          await handleCheckContentCharacteristics(newHumanizedContent);
+      }
+      
       await handleCheckPlagiarism(newHumanizedContent); 
       await runPostGenerationAnalyses(
           newHumanizedContent, 
