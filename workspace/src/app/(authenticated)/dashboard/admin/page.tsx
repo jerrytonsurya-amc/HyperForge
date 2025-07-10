@@ -1,0 +1,523 @@
+
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { getAllBlogsForAdmin, getAllWorkspacesForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type Workspace, type WorkspaceMember } from "@/lib/firebase/firestoreService";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone } from "lucide-react";
+import { Timestamp } from "firebase/firestore";
+import { DateRange } from "react-day-picker";
+import { addDays, format } from "date-fns";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+
+
+const formatDate = (timestamp: Timestamp | Date | undefined): string => {
+  if (!timestamp) return "N/A";
+  const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
+  return date.toLocaleDateString();
+};
+
+type CombinedStatus = 
+  | 'Draft'
+  | 'In Review'
+  | 'Review Approved'
+  | 'Review Disapproved'
+  | 'Pending Compliance'
+  | 'Compliance Approved'
+  | 'Compliance Disapproved';
+
+const getCombinedStatus = (blog: BlogDocument): CombinedStatus => {
+    if (blog.complianceStatus === 'compliant') return 'Compliance Approved';
+    if (blog.complianceStatus === 'nonCompliant') return 'Compliance Disapproved';
+    if (blog.reviewStatus === 'approved') {
+        if (blog.complianceStatus === 'pending' || blog.complianceStatus === 'needsManualReview') {
+            return 'Pending Compliance';
+        }
+        return 'Review Approved';
+    }
+    if (blog.reviewStatus === 'rejected') return 'Review Disapproved';
+    if (blog.reviewStatus === 'inReview') return 'In Review';
+    return 'Draft';
+};
+
+const getCombinedStatusBadgeVariant = (status: CombinedStatus) => {
+    switch (status) {
+      case 'Compliance Approved':
+      case 'Review Approved':
+        return 'default'; // Green
+      case 'Compliance Disapproved':
+      case 'Review Disapproved':
+        return 'destructive'; // Red
+      case 'Pending Compliance':
+      case 'In Review':
+        return 'secondary'; // Yellow-ish/Gray
+      case 'Draft':
+      default:
+        return 'outline'; // Default outline
+    }
+};
+
+
+const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, previousValue?: string | number, comparisonLabel?: string }) => {
+  const hasComparison = typeof comparisonValue === 'number' && isFinite(comparisonValue);
+  const isPositive = hasComparison && comparisonValue >= 0;
+  const isNegative = hasComparison && comparisonValue < 0;
+
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-bold">{value}</div>
+        {hasComparison && (
+          <div className="text-xs text-muted-foreground">
+            <div className="flex items-center gap-1">
+                <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
+                    {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
+                    {Math.abs(comparisonValue)}%
+                </span>
+                <span>vs. prev. period</span>
+            </div>
+             {typeof previousValue !== 'undefined' && <div className="mt-1">({previousValue} in comparison)</div>}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+};
+
+function calculateMetrics(blogs: BlogDocument[] | undefined) {
+    if (!blogs) return {
+      totalBlogs: 0,
+      sentForReview: 0,
+      reviewApproved: 0,
+      reviewDisapproved: 0,
+      complianceApproved: 0,
+      complianceDisapproved: 0,
+    };
+    return {
+      totalBlogs: blogs.length,
+      sentForReview: blogs.filter(b => b.workspaceId).length,
+      reviewApproved: blogs.filter(b => b.reviewStatus === 'approved').length,
+      reviewDisapproved: blogs.filter(b => b.reviewStatus === 'rejected').length,
+      complianceApproved: blogs.filter(b => b.complianceStatus === 'compliant').length,
+      complianceDisapproved: blogs.filter(b => b.complianceStatus === 'nonCompliant').length,
+    };
+}
+
+
+export default function AdminDashboardPage() {
+  const { userRole, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: addDays(new Date(), -29),
+    to: new Date(),
+  });
+  const [comparisonDateRange, setComparisonDateRange] = useState<DateRange | undefined>();
+  const [compare, setCompare] = useState(false);
+  const [selectedAuthor, setSelectedAuthor] = useState<string>('all');
+
+  useEffect(() => {
+    if (!authLoading && userRole !== ROLES.ADMIN) {
+      router.replace('/dashboard');
+    }
+  }, [userRole, authLoading, router]);
+
+  const { data: allBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
+    queryKey: ['allBlogsAdmin'],
+    queryFn: getAllBlogsForAdmin,
+    enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+  const { data: workspaces, isLoading: workspacesLoading, error: workspacesError } = useQuery<Workspace[], Error>({
+    queryKey: ['allWorkspacesAdmin'],
+    queryFn: getAllWorkspacesForAdmin,
+    enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+  const { data: allMembers, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
+    queryKey: ['allWorkspaceMembersAdmin'],
+    queryFn: getAllWorkspaceMembersForAdmin,
+    enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+
+  const uniqueAuthors = useMemo(() => {
+    if (!allBlogs || !allMembers) return [];
+    
+    const authorMap = new Map<string, { id: string, name: string }>();
+
+    allMembers.forEach(member => {
+        // Prioritize member name over blog writer name (which might be an email)
+        if (member.userId) {
+            authorMap.set(member.userId, { id: member.userId, name: member.email });
+        }
+    });
+
+    allBlogs.forEach(blog => {
+        if (blog.userId && blog.writerName) {
+            // If the author from the blog is not in the members list yet, add them.
+            // Or if the blog has a more descriptive name, we could decide which to use.
+            // For now, if the member exists, we keep their name from the members list.
+            if (!authorMap.has(blog.userId)) {
+                authorMap.set(blog.userId, { id: blog.userId, name: blog.writerName });
+            } else {
+                // Example of enriching data: if writerName from blog is not an email, prefer it
+                const existing = authorMap.get(blog.userId)!;
+                if (!existing.name.includes('@') && blog.writerName && !blog.writerName.includes('@')) {
+                   // Keep existing if it's already a good name
+                } else if (blog.writerName && !blog.writerName.includes('@')) {
+                    authorMap.set(blog.userId, { ...existing, name: blog.writerName });
+                }
+            }
+        }
+    });
+    return Array.from(authorMap.values()).sort((a,b) => a.name.localeCompare(b.name));
+  }, [allBlogs, allMembers]);
+
+  const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
+    if (!allBlogs) {
+      return { filteredBlogs: [], comparisonPeriodBlogs: [] };
+    }
+
+    const authorFilteredBlogs = selectedAuthor === 'all'
+        ? allBlogs
+        : allBlogs.filter(blog => blog.userId === selectedAuthor);
+    
+    const filterBlogsByDate = (blogs: BlogDocument[], range: DateRange | undefined) => {
+        if (!range?.from || !range?.to) {
+            return [];
+        }
+        const from = range.from;
+        const to = new Date(range.to.getTime());
+        to.setHours(23, 59, 59, 999);
+
+        return blogs.filter(blog => {
+            const blogDate = (blog.createdAt as Timestamp)?.toDate();
+            return blogDate && blogDate >= from && blogDate <= to;
+        });
+    };
+    
+    const currentPeriodBlogs = filterBlogsByDate(authorFilteredBlogs, dateRange);
+    const prevPeriodBlogs = compare ? filterBlogsByDate(authorFilteredBlogs, comparisonDateRange) : [];
+
+    return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
+  }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor]);
+
+
+  const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
+  const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
+
+  const getComparisonPercentage = (current: number, previous: number) => {
+    if (previous === 0) {
+      return current > 0 ? 100 : 0;
+    }
+    return Math.round(((current - previous) / previous) * 100);
+  };
+  
+
+  const workspaceMap = useMemo(() => {
+    if (!workspaces) return new Map<string, string>();
+    return new Map(workspaces.map(ws => [ws.id, ws.name]));
+  }, [workspaces]);
+
+  const authorWorkspaceCount = useMemo(() => {
+    if (selectedAuthor === 'all' || !allMembers) {
+        return workspaces?.length ?? 0;
+    }
+    const authorWorkspaces = new Set<string>();
+    allMembers.forEach(member => {
+        if (member.userId === selectedAuthor) {
+            authorWorkspaces.add(member.workspaceId);
+        }
+    });
+    return authorWorkspaces.size;
+  }, [selectedAuthor, allMembers, workspaces]);
+
+  const topPerformers = useMemo(() => {
+    if (!filteredBlogs || !allMembers || !workspaceMap || !allBlogs) return [];
+  
+    const articleCounts = new Map<string, { name: string, count: number }>();
+    const authorNames = new Map<string, string>();
+  
+    // Get the best name for each user from members list
+    allMembers.forEach(member => {
+        authorNames.set(member.userId, member.email); // Default to email
+    });
+    
+    allBlogs.forEach(blog => {
+      if (blog.writerName && !blog.writerName.includes('@')) {
+        authorNames.set(blog.userId, blog.writerName); // Prefer display name
+      }
+    });
+  
+    filteredBlogs.forEach(blog => {
+      if (blog.userId) {
+        const name = authorNames.get(blog.userId) || blog.writerName || 'Unknown Author';
+        const current = articleCounts.get(blog.userId) || { name, count: 0 };
+        current.count += 1;
+        articleCounts.set(blog.userId, current);
+      }
+    });
+  
+    const authorWorkspaces = new Map<string, Set<string>>();
+    allMembers.forEach(member => {
+      if (!authorWorkspaces.has(member.userId)) {
+        authorWorkspaces.set(member.userId, new Set());
+      }
+      authorWorkspaces.get(member.userId)?.add(workspaceMap.get(member.workspaceId) || 'Unknown');
+    });
+  
+    return Array.from(articleCounts.entries())
+      .map(([userId, data]) => ({
+        authorId: userId,
+        authorName: data.name,
+        articleCount: data.count,
+        workspaces: Array.from(authorWorkspaces.get(userId) || []),
+      }))
+      .sort((a, b) => b.articleCount - a.articleCount);
+  }, [filteredBlogs, allMembers, allBlogs, workspaceMap]);
+  
+  const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
+
+  if (isLoading || userRole !== ROLES.ADMIN) {
+    return (
+      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (blogsError || workspacesError || membersError) {
+    return (
+      <Card>
+        <CardContent className="p-6 text-center text-destructive">
+          <p>Error loading admin data: {blogsError?.message || workspacesError?.message || membersError?.message}</p>
+        </CardContent>
+      </Card>
+    );
+  }
+  
+  const showComparisonMetrics = compare && (comparisonPeriodBlogs.length > 0 || !comparisonDateRange || !comparisonDateRange.from || !comparisonDateRange.to);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-headline font-semibold">Admin Dashboard</h1>
+          <p className="text-muted-foreground">Platform-wide overview of all content and activities.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+            <Select value={selectedAuthor} onValueChange={setSelectedAuthor}>
+                <SelectTrigger className="w-[180px]">
+                    <User className="mr-2 h-4 w-4" />
+                    <SelectValue placeholder="Select an author" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">All Authors</SelectItem>
+                    {uniqueAuthors.map(author => (
+                        <SelectItem key={author.id} value={author.id}>{author.name}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+
+             <Popover>
+                <PopoverTrigger asChild>
+                <Button
+                    variant={"outline"}
+                    className={cn(
+                    "w-[260px] justify-start text-left font-normal",
+                    !dateRange && "text-muted-foreground"
+                    )}
+                >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dateRange?.from ? (
+                    dateRange.to ? (
+                        <>
+                        {format(dateRange.from, "LLL dd, y")} -{" "}
+                        {format(dateRange.to, "LLL dd, y")}
+                        </>
+                    ) : (
+                        format(dateRange.from, "LLL dd, y")
+                    )
+                    ) : (
+                    <span>Pick a date</span>
+                    )}
+                </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="end">
+                <Calendar
+                    initialFocus
+                    mode="range"
+                    defaultMonth={dateRange?.from}
+                    selected={dateRange}
+                    onSelect={setDateRange}
+                    numberOfMonths={2}
+                />
+                </PopoverContent>
+            </Popover>
+
+            <div className="flex items-center space-x-2">
+                <Switch 
+                    id="compare-switch"
+                    checked={compare}
+                    onCheckedChange={(checked) => {
+                        setCompare(checked);
+                        if (!checked) {
+                            setComparisonDateRange(undefined); // Clear comparison range when toggled off
+                        }
+                    }} 
+                />
+                <Label htmlFor="compare-switch">Compare</Label>
+            </div>
+
+            {compare && (
+                <Popover>
+                    <PopoverTrigger asChild>
+                    <Button
+                        id="date-comparison"
+                        variant={"outline"}
+                        className={cn(
+                        "w-[260px] justify-start text-left font-normal",
+                        !comparisonDateRange && "text-muted-foreground"
+                        )}
+                    >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {comparisonDateRange?.from ? (
+                        comparisonDateRange.to ? (
+                            <>
+                            {format(comparisonDateRange.from, "LLL dd, y")} -{" "}
+                            {format(comparisonDateRange.to, "LLL dd, y")}
+                            </>
+                        ) : (
+                            format(comparisonDateRange.from, "LLL dd, y")
+                        )
+                        ) : (
+                        <span>Pick comparison date</span>
+                        )}
+                    </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                    <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={comparisonDateRange?.from}
+                        selected={comparisonDateRange}
+                        onSelect={setComparisonDateRange}
+                        numberOfMonths={2}
+                    />
+                    </PopoverContent>
+                </Popover>
+            )}
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} previousValue={showComparisonMetrics ? previousMetrics.totalBlogs : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} />
+        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} previousValue={showComparisonMetrics ? previousMetrics.reviewApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
+        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} previousValue={showComparisonMetrics ? previousMetrics.reviewDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
+        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} previousValue={showComparisonMetrics ? previousMetrics.complianceApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
+        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} previousValue={showComparisonMetrics ? previousMetrics.complianceDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
+        <StatCard title="Total Workspaces" value={authorWorkspaceCount} icon={Users} />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+            <CardHeader>
+            <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
+            <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
+            </CardHeader>
+            <CardContent>
+            <Table>
+                <TableHeader>
+                <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Author</TableHead>
+                    <TableHead>Workspace</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Created On</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+                </TableHeader>
+                <TableBody>
+                {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => {
+                    const combinedStatus = getCombinedStatus(blog);
+                    return (
+                        <TableRow key={blog.id}>
+                            <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
+                            <TableCell>{blog.writerName || 'N/A'}</TableCell>
+                            <TableCell>{blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal'}</TableCell>
+                            <TableCell>
+                                <Badge variant={getCombinedStatusBadgeVariant(combinedStatus)} className="capitalize">
+                                    {combinedStatus}
+                                </Badge>
+                            </TableCell>
+                            <TableCell>{formatDate(blog.createdAt)}</TableCell>
+                            <TableCell className="text-right">
+                                <Button variant="outline" size="sm" asChild>
+                                <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
+                                    <Eye className="mr-2 h-4 w-4" /> View
+                                </Link>
+                                </Button>
+                            </TableCell>
+                        </TableRow>
+                    );
+                }) : (
+                    <TableRow>
+                    <TableCell colSpan={6} className="text-center">No articles found for the selected filters.</TableCell>
+                    </TableRow>
+                )}
+                </TableBody>
+            </Table>
+            </CardContent>
+        </Card>
+
+        <Card>
+            <CardHeader>
+                <CardTitle className="flex items-center gap-2"><Trophy /> Top Performers</CardTitle>
+                <CardDescription>Authors ranked by article count in the selected period.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {topPerformers.length > 0 ? topPerformers.map(performer => (
+                    <div key={performer.authorId} className="flex items-center gap-4">
+                        <Avatar className="h-10 w-10">
+                            <AvatarFallback>{performer.authorName.charAt(0).toUpperCase()}</AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-sm truncate" title={performer.authorName}>{performer.authorName}</p>
+                            <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2">
+                               <span>{performer.articleCount} article(s)</span>
+                               {performer.workspaces.length > 0 && (
+                                    <span className="truncate" title={performer.workspaces.join(', ')}>
+                                        · {performer.workspaces.join(', ')}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )) : (
+                    <p className="text-sm text-muted-foreground text-center">No author performance data for the selected period.</p>
+                )}
+            </CardContent>
+        </Card>
+      </div>
+
+    </div>
+  );
+}
