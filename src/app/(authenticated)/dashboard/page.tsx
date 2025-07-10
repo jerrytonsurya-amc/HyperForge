@@ -46,6 +46,7 @@ export default function BlogPostEditor() {
   const router = useRouter();
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationResult, setGenerationResult] = useState<GenerateBlogPostOutput | null>(null);
   
   const [knowledgeFileName, setKnowledgeFileName] = useState('');
   const [knowledgeFileContent, setKnowledgeFileContent] = useState<string | null>(null);
@@ -54,9 +55,6 @@ export default function BlogPostEditor() {
 
   const knowledgeFileRef = useRef<HTMLInputElement>(null);
   const brandFileRef = useRef<HTMLInputElement>(null);
-
-  // This key will be used to force-remount the AiToolsPanel
-  const [aiToolsPanelKey, setAiToolsPanelKey] = useState(Date.now());
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
@@ -141,7 +139,7 @@ export default function BlogPostEditor() {
 
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
-    setAiToolsPanelKey(Date.now()); // This will trigger a re-mount of AiToolsPanel
+    setGenerationResult(null); // Clear previous results
     
     try {
       const inputForAI: GenerateBlogPostInput = {
@@ -152,8 +150,7 @@ export default function BlogPostEditor() {
       };
       const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
       
-      // We no longer manage the state here, it will be managed inside AiToolsPanel
-      // The key change will ensure AiToolsPanel receives the initial content correctly.
+      setGenerationResult(result);
       
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
       
@@ -457,10 +454,12 @@ export default function BlogPostEditor() {
       </Card>
 
       <div className="lg:col-span-2">
-         <AiToolsPanel key={aiToolsPanelKey} form={form} view="generator" />
+         <AiToolsPanel 
+            form={form} 
+            view="generator" 
+            initialGenerationResult={generationResult}
+         />
       </div>
     </div>
   );
 }
-
-    

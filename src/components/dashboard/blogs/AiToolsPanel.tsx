@@ -27,7 +27,7 @@ import {
   Loader2, Copy, RefreshCw, Wand2, Save, Sparkles, Replace, Percent, ShieldCheck,
   Bold, Italic, Underline, Strikethrough, PilcrowSquare, Heading1, Heading2, Heading3, Heading4,
   List, ListOrdered, AlignLeft, AlignCenter, AlignRight, AlignJustify, Undo2, Redo2,
-  SearchCheck, MessageSquareQuote, Lightbulb, ShieldAlert, GaugeCircle, Brain, Info
+  SearchCheck, MessageSquareQuote, Lightbulb, ShieldAlert, GaugeCircle, Brain, Info, BarChart3
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -86,15 +86,15 @@ const RichTextToolbarMock = ({
 interface AiToolsPanelProps {
   form: UseFormReturn<BlogGenerationFormValues>;
   view: 'generator' | 'workspace_review';
-  initialContentHtml?: string;
+  initialGenerationResult?: GenerateBlogPostOutput | null;
 }
 
-export function AiToolsPanel({ form, view, initialContentHtml }: AiToolsPanelProps) {
+export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
 
-  const [generatedContent, setGeneratedContent] = useState(initialContentHtml || '');
+  const [generatedContent, setGeneratedContent] = useState('');
   const [generatedMetaTitle, setGeneratedMetaTitle] = useState('');
   const [generatedMetaDescription, setGeneratedMetaDescription] = useState('');
   const [referenceFetchResults, setReferenceFetchResults] = useState<RegenerateBlogPostOutput['referenceFetchResults']>([]);
@@ -118,20 +118,28 @@ export function AiToolsPanel({ form, view, initialContentHtml }: AiToolsPanelPro
 
   const editorRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (initialGenerationResult) {
+      const newContent = initialGenerationResult.blogPostContent || '';
+      setGeneratedContent(newContent);
+      setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
+      setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
+      
+      if (editorRef.current) {
+        editorRef.current.innerHTML = newContent;
+        setEditorWordCount(countWords(editorRef.current.innerText));
+      }
+
+      resetScoresAndAnalysis();
+    }
+  }, [initialGenerationResult]);
+
+
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
   };
-  
-  useEffect(() => {
-    if (editorRef.current) {
-        // Only update if the content is different, to avoid overwriting user edits
-        if (generatedContent && editorRef.current.innerHTML !== generatedContent) {
-            editorRef.current.innerHTML = generatedContent;
-        }
-        setEditorWordCount(countWords(editorRef.current.innerText));
-    }
-  }, [generatedContent]);
 
   const resetScoresAndAnalysis = () => {
     setContentCharacteristics(null);
@@ -609,7 +617,7 @@ export function AiToolsPanel({ form, view, initialContentHtml }: AiToolsPanelPro
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isRewritingPlagiarism || isIterating;
+  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isIterating;
 
   return (
     <Card className="shadow-lg rounded-xl">
@@ -888,5 +896,3 @@ export function AiToolsPanel({ form, view, initialContentHtml }: AiToolsPanelPro
     </Card>
   );
 }
-
-    
