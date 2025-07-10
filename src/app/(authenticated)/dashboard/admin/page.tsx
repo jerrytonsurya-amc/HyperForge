@@ -6,7 +6,7 @@ import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getAllBlogsForAdmin, getAllWorkspacesForAdmin, type BlogDocument, type Workspace } from "@/lib/firebase/firestoreService";
+import { getAllBlogsForAdmin, getAllWorkspacesForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type Workspace, type WorkspaceMember } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -130,6 +130,13 @@ export default function AdminDashboardPage() {
     enabled: !authLoading && userRole === ROLES.ADMIN,
   });
 
+  const { data: allMembers, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
+    queryKey: ['allWorkspaceMembersAdmin'],
+    queryFn: getAllWorkspaceMembersForAdmin,
+    enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+
   const uniqueAuthors = useMemo(() => {
     if (!allBlogs) return [];
     const authorMap = new Map<string, { id: string, name: string }>();
@@ -186,8 +193,21 @@ export default function AdminDashboardPage() {
     if (!workspaces) return new Map<string, string>();
     return new Map(workspaces.map(ws => [ws.id, ws.name]));
   }, [workspaces]);
+
+  const authorWorkspaceCount = useMemo(() => {
+    if (selectedAuthor === 'all' || !allMembers) {
+        return workspaces?.length ?? 0;
+    }
+    const authorWorkspaces = new Set<string>();
+    allMembers.forEach(member => {
+        if (member.userId === selectedAuthor) {
+            authorWorkspaces.add(member.workspaceId);
+        }
+    });
+    return authorWorkspaces.size;
+  }, [selectedAuthor, allMembers, workspaces]);
   
-  const isLoading = authLoading || blogsLoading || workspacesLoading;
+  const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
 
   if (isLoading || userRole !== ROLES.ADMIN) {
     return (
@@ -197,11 +217,11 @@ export default function AdminDashboardPage() {
     );
   }
 
-  if (blogsError || workspacesError) {
+  if (blogsError || workspacesError || membersError) {
     return (
       <Card>
         <CardContent className="p-6 text-center text-destructive">
-          <p>Error loading admin data: {blogsError?.message || workspacesError?.message}</p>
+          <p>Error loading admin data: {blogsError?.message || workspacesError?.message || membersError?.message}</p>
         </CardContent>
       </Card>
     );
@@ -327,7 +347,7 @@ export default function AdminDashboardPage() {
         <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} previousValue={showComparisonMetrics ? previousMetrics.reviewDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
         <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} previousValue={showComparisonMetrics ? previousMetrics.complianceApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
         <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} previousValue={showComparisonMetrics ? previousMetrics.complianceDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
-        <StatCard title="Total Workspaces" value={workspaces?.length ?? 0} icon={Users} />
+        <StatCard title="Total Workspaces" value={authorWorkspaceCount} icon={Users} />
       </div>
 
       <Card>
@@ -393,5 +413,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-    

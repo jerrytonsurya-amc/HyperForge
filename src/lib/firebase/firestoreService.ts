@@ -709,3 +709,19 @@ export const getAllWorkspacesForAdmin = async (): Promise<Workspace[]> => {
     throw new Error('Could not fetch all workspaces.');
   }
 };
+
+export const getAllWorkspaceMembersForAdmin = async (): Promise<WorkspaceMember[]> => {
+  try {
+    const membersCollection = collection(db, 'workspaceMembers');
+    const q = query(membersCollection, where('status', '==', 'active'));
+    const querySnapshot = await getDocs(q);
+    const members: WorkspaceMember[] = [];
+    querySnapshot.forEach((doc) => {
+      members.push({ id: doc.id, ...doc.data() } as WorkspaceMember);
+    });
+    return members;
+  } catch (error) {
+    console.error('Error fetching all workspace members for admin: ', error);
+    throw new Error('Could not fetch all workspace members.');
+  }
+};
