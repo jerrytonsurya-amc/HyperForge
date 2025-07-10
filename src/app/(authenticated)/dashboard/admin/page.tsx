@@ -130,29 +130,22 @@ export default function AdminDashboardPage() {
       return { filteredBlogs: [], comparisonPeriodBlogs: [] };
     }
     
-    let currentPeriodBlogs: BlogDocument[] = [];
-    if (dateRange?.from && dateRange?.to) {
-        const from = dateRange.from;
-        const to = new Date(dateRange.to.getTime());
+    const filterBlogsByDate = (blogs: BlogDocument[], range: DateRange | undefined) => {
+        if (!range?.from || !range?.to) {
+            return [];
+        }
+        const from = range.from;
+        const to = new Date(range.to.getTime());
         to.setHours(23, 59, 59, 999);
 
-        currentPeriodBlogs = allBlogs.filter(blog => {
+        return blogs.filter(blog => {
             const blogDate = (blog.createdAt as Timestamp)?.toDate();
             return blogDate && blogDate >= from && blogDate <= to;
         });
-    }
-
-    let prevPeriodBlogs: BlogDocument[] = [];
-    if (compare && comparisonDateRange?.from && comparisonDateRange?.to) {
-        const from = comparisonDateRange.from;
-        const to = new Date(comparisonDateRange.to.getTime());
-        to.setHours(23, 59, 59, 999);
-        
-        prevPeriodBlogs = allBlogs.filter(blog => {
-            const blogDate = (blog.createdAt as Timestamp)?.toDate();
-            return blogDate && blogDate >= from && blogDate <= to;
-        });
-    }
+    };
+    
+    const currentPeriodBlogs = filterBlogsByDate(allBlogs, dateRange);
+    const prevPeriodBlogs = compare ? filterBlogsByDate(allBlogs, comparisonDateRange) : [];
 
     return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
   }, [allBlogs, dateRange, compare, comparisonDateRange]);
@@ -367,5 +360,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-    
