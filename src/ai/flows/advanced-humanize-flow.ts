@@ -43,6 +43,7 @@ const AdvancedHumanizeTextInputSchema = z.object({
     .describe('The desired tone of the humanized text. If not provided, will try to match existing or use a general engaging tone. This will override some general humanization rules if they conflict (e.g. a "Formal" tone will override a general instruction for "conversational" style).'),
   targetWordCount: z.number().optional().describe('The approximate target word count for the humanized text. If not provided, will aim for similar length.'),
   aiAnalysisFeedback: AIAnalysisFeedbackSchema,
+  humanizationLevel: z.number().min(1).optional().describe('The level of humanization strictness to apply. Higher levels mean more aggressive rewriting. Starts at 1.'),
 });
 export type AdvancedHumanizeTextInput = z.infer<typeof AdvancedHumanizeTextInputSchema>;
 
@@ -63,7 +64,6 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) }, 
-  config: { temperature: 0.75 }, 
   prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like. Preserve the core meaning and information.
 
 HTML Content to Humanize:
@@ -98,6 +98,19 @@ A previous AI content analysis provided the following feedback. Focus meticulous
 Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics and applying the specific humanization directives below.
 {{else}}
 Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
+{{/if}}
+
+{{#if humanizationLevel}}
+**Strictness Level: {{humanizationLevel}}**
+{{#if (eq humanizationLevel 1)}}
+This is the first humanization pass. Apply all rules thoroughly.
+{{else}}
+This is a subsequent humanization pass (Level {{humanizationLevel}}), indicating the previous version was unsatisfactory. You MUST be hyper-critical and apply an even stricter mechanism.
+- **Re-evaluate Every Sentence:** Scrutinize every line. If a sentence is merely "acceptable," rewrite it to be "exceptional" and more engaging.
+- **Aggressive Rewriting:** Do not be conservative. Drastically alter sentence structures and vocabulary choices to eliminate any remaining AI tells. The goal is a significant improvement in human-likeness over the previous version.
+- **Inject Nuance:** Add more subtle transitions, rhetorical questions, and varied pacing to break any lingering monotony.
+- **Word-by-Word Check:** Go through the content word-by-word again, ensuring every phrase aligns with the human writing guidelines below.
+{{/if}}
 {{/if}}
 
 ## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
@@ -154,7 +167,11 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   },
   async (input: AdvancedHumanizeTextInput): Promise<AdvancedHumanizeTextOutput> => {
     try {
-      const response = await advancedHumanizeTextPrompt(input);
+      // Increase temperature for subsequent, stricter humanization passes to encourage creativity
+      const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.85 : 0.75;
+      
+      const response = await advancedHumanizeTextPrompt(input, { config: { temperature } });
+
       if (!response || !response.output || !response.output.humanizedHtmlContent) {
         console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');
         return { error: 'AI model did not return the expected output for text humanization.' };

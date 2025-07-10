@@ -114,6 +114,8 @@ export default function BlogPostEditor() {
   const [isEstimatingRanking, setIsEstimatingRanking] = useState(false);
   const [isIterating, setIsIterating] = useState(false);
   const [iterationPrompt, setIterationPrompt] = useState('');
+  const [humanizationLevel, setHumanizationLevel] = useState(0);
+
 
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
@@ -234,6 +236,7 @@ export default function BlogPostEditor() {
     setPlagiarismCheckResult(null);
     setRankingPotential(null);
     setPreviousAuthenticityScore(null);
+    setHumanizationLevel(0);
   };
 
   const runPostGenerationAnalyses = async (contentHtml: string, title: string, primaryKeyword: string, metaTitle: string, metaDesc: string, wordCount: number) => {
@@ -568,7 +571,8 @@ export default function BlogPostEditor() {
     }
 
     setIsHumanizing(true);
-    toast({ title: 'Humanizing Content...', description: 'AI is refining the text based on its analysis.', duration: 3000 });
+    const nextHumanizationLevel = humanizationLevel + 1;
+    toast({ title: `Humanizing Content (Level ${nextHumanizationLevel})...`, description: 'AI is applying stricter checks to refine the text.', duration: 3000 });
     const currentFormValues = form.getValues();
 
     try {
@@ -580,6 +584,7 @@ export default function BlogPostEditor() {
           tone: currentFormValues.tone,
           targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
           aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
+          humanizationLevel: nextHumanizationLevel,
       };
 
       const humanizationResult = await advancedHumanizeText(humanizeInput);
@@ -590,6 +595,7 @@ export default function BlogPostEditor() {
         return;
       }
 
+      setHumanizationLevel(nextHumanizationLevel);
       const newHumanizedContent = humanizationResult.humanizedHtmlContent;
       
       setGeneratedContent(newHumanizedContent); 
@@ -760,10 +766,7 @@ export default function BlogPostEditor() {
   
     const isUserEdit = e.nativeEvent instanceof InputEvent && e.nativeEvent.inputType !== 'historyUndo' && e.nativeEvent.inputType !== 'historyRedo';
     if (isUserEdit) {
-        // Do not reset previousAuthenticityScore here, as it's needed for the humanize comparison
-        setContentCharacteristics(null); 
-        setPlagiarismCheckResult(null);
-        setRankingPotential(null);
+        resetScoresAndAnalysis();
     }
   };
 
@@ -1139,11 +1142,11 @@ export default function BlogPostEditor() {
                   <TooltipTrigger asChild>
                     <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                       {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                      Humanize
+                      Humanize {humanizationLevel > 0 && `(Level ${humanizationLevel + 1})`}
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p>Refines content based on AI characteristic analysis to reduce AI-likeness.</p>
+                    <p>Refines content based on AI characteristic analysis to reduce AI-likeness. Click again for stricter checks.</p>
                   </TooltipContent>
                 </Tooltip>
                 <Button onClick={handleRewritePlagiarism} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
