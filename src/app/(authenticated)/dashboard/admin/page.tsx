@@ -50,7 +50,7 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
 };
 
 const StatCard = ({ title, value, icon: Icon, comparisonValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, comparisonLabel?: string }) => {
-  const hasComparison = comparisonValue !== undefined && comparisonValue !== null;
+  const hasComparison = typeof comparisonValue === 'number' && isFinite(comparisonValue);
   const isPositive = hasComparison && comparisonValue >= 0;
   const isNegative = hasComparison && comparisonValue < 0;
 
