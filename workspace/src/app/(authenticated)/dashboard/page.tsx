@@ -56,9 +56,6 @@ export default function BlogPostEditor() {
   const knowledgeFileRef = useRef<HTMLInputElement>(null);
   const brandFileRef = useRef<HTMLInputElement>(null);
 
-  // This key will be used to force-remount the AiToolsPanel
-  const [aiToolsPanelKey, setAiToolsPanelKey] = useState(Date.now());
-
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
@@ -304,7 +301,7 @@ export default function BlogPostEditor() {
                 name="targetWordCount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Target WordCount</FormLabel>
+                    <FormLabel>Target Word Count</FormLabel>
                     <FormControl>
                       <Input type="number" placeholder="e.g., 500" {...field} />
                     </FormControl>
@@ -458,7 +455,6 @@ export default function BlogPostEditor() {
 
       <div className="lg:col-span-2">
          <AiToolsPanel 
-            key={generationResult ? generationResult.metaTitle + generationResult.blogPostContent.length : 'initial'}
             form={form} 
             view="generator" 
             initialGenerationResult={generationResult}
