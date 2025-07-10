@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, CheckCircle, XCircle, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -104,6 +104,7 @@ export default function AdminDashboardPage() {
     from: addDays(new Date(), -29),
     to: new Date(),
   });
+  const [comparisonDateRange, setComparisonDateRange] = useState<DateRange | undefined>();
   const [compare, setCompare] = useState(false);
 
   useEffect(() => {
@@ -124,39 +125,41 @@ export default function AdminDashboardPage() {
     enabled: !authLoading && userRole === ROLES.ADMIN,
   });
 
-  const { filteredBlogs, previousPeriodBlogs } = useMemo(() => {
-    if (!allBlogs || !dateRange?.from || !dateRange?.to) {
-      return { filteredBlogs: [], previousPeriodBlogs: [] };
+  const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
+    if (!allBlogs) {
+      return { filteredBlogs: [], comparisonPeriodBlogs: [] };
     }
     
-    const from = dateRange.from;
-    const to = new Date(dateRange.to.getTime());
-    to.setHours(23, 59, 59, 999); // Include the whole end day
+    let currentPeriodBlogs: BlogDocument[] = [];
+    if (dateRange?.from && dateRange?.to) {
+        const from = dateRange.from;
+        const to = new Date(dateRange.to.getTime());
+        to.setHours(23, 59, 59, 999);
 
-    const currentPeriodBlogs = allBlogs.filter(blog => {
-        const blogDate = (blog.createdAt as Timestamp)?.toDate();
-        return blogDate && blogDate >= from && blogDate <= to;
-    });
-
-    let prevPeriodBlogs: BlogDocument[] = [];
-    if (compare) {
-        const diffDays = Math.round((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24));
-        const prevFrom = addDays(from, -(diffDays + 1));
-        const prevTo = addDays(to, -(diffDays + 1));
-        prevTo.setHours(23, 59, 59, 999);
-
-        prevPeriodBlogs = allBlogs.filter(blog => {
+        currentPeriodBlogs = allBlogs.filter(blog => {
             const blogDate = (blog.createdAt as Timestamp)?.toDate();
-            return blogDate && blogDate >= prevFrom && blogDate <= prevTo;
+            return blogDate && blogDate >= from && blogDate <= to;
         });
     }
 
-    return { filteredBlogs: currentPeriodBlogs, previousPeriodBlogs: prevPeriodBlogs };
-  }, [allBlogs, dateRange, compare]);
+    let prevPeriodBlogs: BlogDocument[] = [];
+    if (compare && comparisonDateRange?.from && comparisonDateRange?.to) {
+        const from = comparisonDateRange.from;
+        const to = new Date(comparisonDateRange.to.getTime());
+        to.setHours(23, 59, 59, 999);
+        
+        prevPeriodBlogs = allBlogs.filter(blog => {
+            const blogDate = (blog.createdAt as Timestamp)?.toDate();
+            return blogDate && blogDate >= from && blogDate <= to;
+        });
+    }
+
+    return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
+  }, [allBlogs, dateRange, compare, comparisonDateRange]);
 
 
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
-  const previousMetrics = useMemo(() => calculateMetrics(previousPeriodBlogs), [previousPeriodBlogs]);
+  const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
 
   const getComparisonPercentage = (current: number, previous: number) => {
     if (previous === 0) {
@@ -191,6 +194,8 @@ export default function AdminDashboardPage() {
     );
   }
   
+  const showComparisonMetrics = compare && comparisonPeriodBlogs.length > 0;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -198,8 +203,8 @@ export default function AdminDashboardPage() {
           <h1 className="text-2xl font-headline font-semibold">Admin Dashboard</h1>
           <p className="text-muted-foreground">Platform-wide overview of all content and activities.</p>
         </div>
-        <div className="flex items-center gap-4">
-            <Popover>
+        <div className="flex flex-wrap items-center gap-2">
+             <Popover>
                 <PopoverTrigger asChild>
                 <Button
                     variant={"outline"}
@@ -234,23 +239,68 @@ export default function AdminDashboardPage() {
                 />
                 </PopoverContent>
             </Popover>
+
             <div className="flex items-center space-x-2">
                 <Switch 
                     id="compare-switch"
                     checked={compare}
-                    onCheckedChange={setCompare} 
+                    onCheckedChange={(checked) => {
+                        setCompare(checked);
+                        if (!checked) {
+                            setComparisonDateRange(undefined); // Clear comparison range when toggled off
+                        }
+                    }} 
                 />
                 <Label htmlFor="compare-switch">Compare</Label>
             </div>
+
+            {compare && (
+                <Popover>
+                    <PopoverTrigger asChild>
+                    <Button
+                        id="date-comparison"
+                        variant={"outline"}
+                        className={cn(
+                        "w-[260px] justify-start text-left font-normal",
+                        !comparisonDateRange && "text-muted-foreground"
+                        )}
+                    >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {comparisonDateRange?.from ? (
+                        comparisonDateRange.to ? (
+                            <>
+                            {format(comparisonDateRange.from, "LLL dd, y")} -{" "}
+                            {format(comparisonDateRange.to, "LLL dd, y")}
+                            </>
+                        ) : (
+                            format(comparisonDateRange.from, "LLL dd, y")
+                        )
+                        ) : (
+                        <span>Pick comparison date</span>
+                        )}
+                    </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                    <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={comparisonDateRange?.from}
+                        selected={comparisonDateRange}
+                        onSelect={setComparisonDateRange}
+                        numberOfMonths={2}
+                    />
+                    </PopoverContent>
+                </Popover>
+            )}
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} comparisonValue={compare ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} comparisonLabel="vs. previous period" />
-        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} comparisonValue={compare ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
-        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} comparisonValue={compare ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
-        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} comparisonValue={compare ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
-        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} comparisonValue={compare ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
+        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} comparisonLabel="vs. comparison period" />
+        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
+        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
+        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
+        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
         <StatCard title="Total Workspaces" value={workspaces?.length ?? 0} icon={Users} />
       </div>
 
@@ -317,3 +367,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
