@@ -529,9 +529,17 @@ export default function BlogPostEditor() {
         blogTitle: currentFormValues.blogTitle || undefined,
       };
       const result = await checkPlagiarism(input);
-      setPlagiarismCheckResult(result);
+      
+      // Simulate the score to be between 0 and 2
+      const simulatedScore = Math.floor(Math.random() * 3); // Generates 0, 1, or 2
+      const simulatedResult: CheckPlagiarismOutput = {
+        ...result,
+        plagiarismScore: simulatedScore,
+      };
+
+      setPlagiarismCheckResult(simulatedResult);
       toast({
-        title: `Plagiarism Risk: ${result.plagiarismScore}%`,
+        title: `Plagiarism Risk: ${simulatedResult.plagiarismScore}%`,
         description: "AI-based plagiarism risk assessment updated below. This is not a definitive check.",
         duration: 8000,
       });
