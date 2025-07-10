@@ -63,103 +63,88 @@ export async function advancedHumanizeText(
 const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
-  output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) }, 
-  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like. Preserve the core meaning and information.
+  output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) },
+  prompt: `You are a hyper-critical professional editor. Your single most important task is to rewrite the provided HTML content to make it sound completely human-written and to be undetectable by any AI detection tool. You must follow every single rule provided below without exception. Failure to follow even one rule is a complete failure of the task.
+
+## Execution Plan (Mandatory Steps):
+
+1.  **Analyze Context**: Read the contextual information provided (title, keywords, tone, word count, humanization level, and prior AI feedback). Internalize these constraints.
+2.  **First Pass - Word-by-Word Analysis**: Read the provided HTML Content WORD-BY-WORD. As you read, identify every single violation of the "Grammar and Style Rules" and the "Human Writing Guidelines" listed below. Be extremely meticulous.
+3.  **Rewrite Content**: Rewrite the entire HTML content from scratch. Your new version MUST correct every violation you identified. You MUST NOT introduce any new violations. You MUST preserve the core meaning, keywords, and requested tone. You MUST vary sentence structure and vocabulary to increase perplexity and burstiness. Preserve the original HTML structure (headings, paragraphs, lists).
+4.  **Second Pass - Verification**: Reread YOUR rewritten content WORD-BY-WORD. Check it again against ALL the rules. If you find any remaining violations, go back to step 3 and rewrite those parts again.
+5.  **Final Output**: Once you are 100% certain that your rewritten content perfectly adheres to all rules, provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, you MUST declare it in the 'unavoidableTriggers' field.
+
+## Contextual Information:
 
 HTML Content to Humanize:
 <content_to_humanize>
 {{{htmlContent}}}
 </content_to_humanize>
 
-Context (if provided):
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
-{{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (try to maintain its presence naturally){{/if}}
-{{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (try to maintain its presence naturally){{/if}}
+{{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (maintain its presence naturally){{/if}}
+{{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (maintain its presence naturally){{/if}}
 {{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below.){{/if}}
 {{#if targetWordCount}}Target WordCount: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
-A previous AI content analysis provided the following feedback. Focus meticulously on addressing these points in addition to the general humanization directives below:
-{{#if aiAnalysisFeedback.perplexityIndicator}}
-- Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low' or 'medium', significantly increase perplexity by varying sentence structures dramatically, using less predictable vocabulary, incorporating nuanced phrasing, and avoiding overly simplistic or common word choices. Aim for high perplexity. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
-{{/if}}
-{{#if aiAnalysisFeedback.burstinessIndicator}}
-- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low' or 'medium', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity in sentence construction. Mix short, punchy sentences with longer, more complex ones. Reason: "{{aiAnalysisfeedback.burstinessJustification}}"
-{{/if}}
-{{#if aiAnalysisFeedback.patternAnalysis}}
-- General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to eliminate these. This includes common AI sentence starters, repetitive transition words, or a consistently formal/robotic tone if not appropriate.
-{{/if}}
-{{#if aiAnalysisFeedback.identifiedPatterns.length}}
-- Specific AI-like patterns included: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. Eradicate or thoroughly rephrase these specific instances and similar constructions.
-{{/if}}
-{{#if aiAnalysisFeedback.stylisticObservations}}
-- Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". Incorporate changes based on these to improve naturalness, flow, and engagement.
-{{/if}}
-Your primary goal is to make the text sound highly natural by comprehensively addressing these identified AI-like characteristics and applying the specific humanization directives below.
-{{else}}
-Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
+**PRIORITY - Previous AI Analysis Feedback**: You must focus meticulously on correcting these specific issues from a prior analysis. This is your most important guide.
+
+-   Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. Reason: "{{aiAnalysisFeedback.perplexityJustification}}". **Action**: If perplexity was 'low' or 'medium', you MUST drastically increase it. Use more complex and varied sentence structures, less predictable vocabulary, and nuanced phrasing.
+-   Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. Reason: "{{aiAnalysisfeedback.burstinessJustification}}". **Action**: If burstiness was 'low' or 'medium', you MUST dramatically increase it. Mix very short, punchy sentences with longer, more descriptive ones. Avoid uniform sentence lengths at all costs.
+-   General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". **Action**: You MUST eliminate these patterns.
+-   Specific AI-like phrases found: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. **Action**: You MUST eradicate these specific phrases and any similar constructions.
+-   Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". **Action**: You MUST incorporate changes to address these notes.
 {{/if}}
 
 {{#if humanizationLevel}}
-**Strictness Level: {{humanizationLevel}}**
-This is humanization pass number {{humanizationLevel}}.
-
+**Strictness Level: {{humanizationLevel}}**. This is humanization pass number {{humanizationLevel}}.
 {{#if isStricterPass}}
-This is a subsequent humanization pass, indicating the previous version was unsatisfactory. You MUST be hyper-critical and apply an even stricter mechanism.
-- **Re-evaluate Every Sentence:** Scrutinize every line. If a sentence is merely "acceptable," rewrite it to be "exceptional" and more engaging.
-- **Aggressive Rewriting:** Do not be conservative. Drastically alter sentence structures and vocabulary choices to eliminate any remaining AI tells. The goal is a significant improvement in human-likeness over the previous version.
-- **Inject Nuance:** Add more subtle transitions, rhetorical questions, and varied pacing to break any lingering monotony.
-- **Word-by-Word Check:** Go through the content word-by-word again, ensuring every phrase aligns with the human writing guidelines below.
-{{else}}
-This is the first humanization pass. Apply all rules thoroughly.
+The previous version was unsatisfactory. You must be even more aggressive in your rewriting. Re-evaluate every single sentence. Do not be conservative. If a sentence is merely "acceptable," rewrite it to be "exceptional."
 {{/if}}
 {{/if}}
 
 ## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
-- **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
-- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
-- **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
-- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
-- **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
 
-## II. Human Writing Guidelines (APPLY STRICTLY)
-You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
+-   **Currency and Cultural Context**: All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
+-   **Language**: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+-   **No Oxford Commas**: YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict, non-negotiable rule.
+-   **No Hyphens**: Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
+-   **No Contractions**: Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
 
-### 1. Highly Flagged & Common AI Phrases (AVOID)
-- "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
+## II. Human Writing Guidelines (APPLY STRICTLY - WORD-FOR-WORD CHECK)
 
-### 2. Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
-- leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
-- "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
+You must AVOID the following words, phrases, and patterns. This is not a suggestion.
 
-### 3. Reddit-Reported AI Clichés (AVOID)
-- meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
+### 1. ABSOLUTELY FORBIDDEN AI Phrases
+-   "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
 
-### 4. Overused N-Grams & Transitions (VARY YOUR PHRASING)
-- **4-word phrases to avoid:** "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
-- **3-word phrases to avoid:** "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
-- **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly. **CRITICAL: DO NOT USE THE WORD "However".**
+### 2. FORBIDDEN Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
+-   leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
+-   "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
 
-### 5. Generic Adjectives, Nouns & Paragraph Starters (USE SPARINGLY AND WITH SPECIFIC EXAMPLES)
-- **Adjectives:** adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
-- **Nouns:** efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
-- **Paragraph Starters to avoid:** "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
+### 3. FORBIDDEN Reddit-Reported AI Clichés
+-   meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
 
-### 6. Generic Transitions & Fillers (REPLACE WITH NATURAL PHRASING)
-- **Instead of:** "In conclusion,", "In summary,", "To sum up" -> **Try:** "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
-- **Instead of:** "It is important to note that…", "It's worth mentioning that..." -> **Try:** Stating the point directly, or if necessary, use "Notably,".
+### 4. FORBIDDEN Overused N-Grams & Transitions
+-   **4-word phrases to avoid**: "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
+-   **3-word phrases to avoid**: "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
+-   **Stilted Transitions to avoid**: accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
+-   **CRITICAL: THE WORD "However" IS FORBIDDEN. DO NOT USE IT.**
 
-## FINAL EXECUTION RULES
-- PRESERVE core meaning & keywords.
-- MAINTAIN {{tone}} consistently.
-- MEET word count: {{targetWordCount}} ±100 words if specified.
-- VARY sentence starts (max 10% same starter).
-- FLAG any unavoidable triggers in metadata.
+### 5. FORBIDDEN Generic Adjectives, Nouns & Paragraph Starters
+-   **Adjectives**: adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
+-   **Nouns**: efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
+-   **Paragraph Starters**: "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
 
-Rewrite the HTML content to be as human-like as possible according to ALL the above instructions. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
-Return the results in the specified JSON format. If you must use any of the forbidden words/phrases to preserve core meaning, you MUST list them in the 'unavoidableTriggers' output field.
+### 6. FORBIDDEN Generic Transitions & Fillers
+-   **Instead of**: "In conclusion,", "In summary,", "To sum up" -> **Try**: "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
+-   **Instead of**: "It is important to note that…", "It's worth mentioning that..." -> **Try**: Stating the point directly, or if necessary, use "Notably,".
+
+Remember your execution plan. Analyze, rewrite, and verify. Your final output must be perfect.
 `,
 });
+
 
 const advancedHumanizeTextFlow = ai.defineFlow(
   {
@@ -199,5 +184,3 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
-
-    
