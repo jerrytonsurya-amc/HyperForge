@@ -251,7 +251,7 @@ export default function AdminDashboardPage() {
   }, [selectedAuthor, allMembers, workspaces]);
 
   const topPerformers = useMemo(() => {
-    if (!filteredBlogs || !allMembers || !workspaceMap) return [];
+    if (!filteredBlogs || !allMembers || !workspaceMap || !allBlogs) return [];
   
     const articleCounts = new Map<string, { name: string, count: number }>();
     const authorNames = new Map<string, string>();
@@ -260,10 +260,11 @@ export default function AdminDashboardPage() {
     allMembers.forEach(member => {
         authorNames.set(member.userId, member.email); // Default to email
     });
+    
     allBlogs.forEach(blog => {
-        if (blog.writerName && !blog.writerName.includes('@')) {
-            authorNames.set(blog.userId, blog.writerName); // Prefer display name
-        }
+      if (blog.writerName && !blog.writerName.includes('@')) {
+        authorNames.set(blog.userId, blog.writerName); // Prefer display name
+      }
     });
   
     filteredBlogs.forEach(blog => {
@@ -519,6 +520,5 @@ export default function AdminDashboardPage() {
 
     </div>
   );
-}
 
     
