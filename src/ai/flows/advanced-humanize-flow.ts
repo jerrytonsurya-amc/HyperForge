@@ -172,7 +172,7 @@ const advancedHumanizeTextFlow = ai.defineFlow(
       // Increase temperature for subsequent, stricter humanization passes to encourage creativity
       const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.85 : 0.75;
       
-      const response = await advancedHumanizeTextPrompt(input, { config: { temperature }, custom: { gt: (a, b) => a > b } });
+      const response = await advancedHumanizeTextPrompt(input, { config: { temperature }, custom: { gt: (a: any, b: any) => a > b } });
 
       if (!response || !response.output || !response.output.humanizedHtmlContent) {
         console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');
@@ -198,4 +198,4 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   }
 );
 
-    
+  
