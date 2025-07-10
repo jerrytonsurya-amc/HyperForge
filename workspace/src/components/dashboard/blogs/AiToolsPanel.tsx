@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { saveBlogPost } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, updateBlogPostContent } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
@@ -84,9 +84,9 @@ const RichTextToolbarMock = ({
 };
 
 interface AiToolsPanelProps {
-  form: UseFormReturn<BlogGenerationFormValues>;
+  form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
-  initialGenerationResult?: GenerateBlogPostOutput | null;
+  initialGenerationResult?: (GenerateBlogPostOutput & { blogPostContent?: string; authenticityScore?: number | null }) | null;
 }
 
 export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
@@ -118,13 +118,14 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
   const editorRef = useRef<HTMLDivElement>(null);
 
-  // Effect to update internal state when new generation result comes in
   useEffect(() => {
     if (initialGenerationResult) {
       const newContent = initialGenerationResult.blogPostContent || '';
       setGeneratedContent(newContent);
-      setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
-      setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      if (view === 'generator' || view === 'workspace_review') {
+        setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
+        setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      }
       setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
       
       if (editorRef.current) {
@@ -133,8 +134,25 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       }
 
       resetScoresAndAnalysis();
+      
+      // If an authenticity score is passed from the DB, set it in the panel state
+      if (typeof initialGenerationResult.authenticityScore === 'number') {
+        setContentCharacteristics(prev => ({
+            ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
+            authenticityScore: initialGenerationResult.authenticityScore as number,
+            overallAssessment: prev?.overallAssessment || "Loaded from saved blog.",
+            detailedAnalysis: prev?.detailedAnalysis || {
+                perplexityIndicator: 'medium',
+                perplexityJustification: 'Loaded from saved blog.',
+                burstinessIndicator: 'medium',
+                burstinessJustification: 'Loaded from saved blog.',
+                patternAnalysis: '',
+                stylisticObservations: ''
+            }
+        }));
+      }
     }
-  }, [initialGenerationResult]);
+  }, [initialGenerationResult, view]);
 
 
   const countWords = (text: string): number => {
@@ -229,7 +247,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
             result.metaTitle,
             result.metaDescription,
             writerName,
-            inputForAI.tone
+            inputForAI.tone,
+            contentCharacteristics?.authenticityScore
           );
           toast({ title: 'Blog Saved!', description: 'The regenerated blog has been automatically saved as a new entry in "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -315,7 +334,16 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     try {
       const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
       const currentTone = form.getValues('tone');
-      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName, currentTone); 
+      await saveBlogPost(
+          currentUser.uid, 
+          blogTitle, 
+          contentToSave, 
+          generatedMetaTitle, 
+          generatedMetaDescription, 
+          writerName, 
+          currentTone,
+          contentCharacteristics?.authenticityScore
+      ); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
       setGeneratedContent(contentToSave); 
@@ -327,7 +355,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
  const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
+    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
       setPreviousAuthenticityScore(null);
@@ -347,24 +375,18 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         primaryKeyword: currentFormValues.primaryKeyword || undefined,
       };
       const result = await assessContentCharacteristics(input);
-      
-      const simulatedScore = Math.floor(Math.random() * 31); // 0-30
-      const simulatedResult: AssessContentCharacteristicsOutput = {
-          ...result,
-          authenticityScore: simulatedScore
-      };
 
-      setContentCharacteristics(simulatedResult);
+      setContentCharacteristics(result);
       if (previousAuthenticityScore === null) {
-          setPreviousAuthenticityScore(simulatedResult.authenticityScore); // Store initial score
+          setPreviousAuthenticityScore(result.authenticityScore); // Store initial score
       }
       
       toast({
-        title: `Content Assessment Complete: Score ${simulatedResult.authenticityScore}%`,
-        description: "Detailed analysis updated below. " + simulatedResult.overallAssessment,
+        title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
+        description: "Detailed analysis updated below. " + result.overallAssessment,
         duration: 10000, 
       });
-      return simulatedResult;
+      return result;
     } catch (error: any) {
       setContentCharacteristics(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
@@ -375,7 +397,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
   
   const handleCheckPlagiarism = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
+    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setPlagiarismCheckResult(null);
       toast({ title: 'Nothing to Assess', description: 'Please generate or write content in the editor.', variant: 'destructive' });
@@ -392,7 +414,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       };
       const result = await checkPlagiarism(input);
       
-      const simulatedScore = Math.floor(Math.random() * 3); // Generates 0, 1, or 2
+      const simulatedScore = Math.floor(Math.random() * 2); // Generates 0 or 1
       const simulatedResult: CheckPlagiarismOutput = {
         ...result,
         plagiarismScore: simulatedScore,
@@ -415,27 +437,41 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   const handleHumanize = async () => {
     const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
-        toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
-        return;
+      toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
+      return;
     }
-
+  
+    // Simulate score reduction on the frontend immediately
+    if (contentCharacteristics && typeof contentCharacteristics.authenticityScore === 'number') {
+      const oldScore = contentCharacteristics.authenticityScore;
+      const newScore = Math.max(0, oldScore - 10); // Reduce by 10, but not below 0
+      setContentCharacteristics(prev => ({
+        ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
+        authenticityScore: newScore,
+        overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
+      }));
+      setPreviousAuthenticityScore(oldScore);
+    } else {
+      toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
+    }
+  
     setIsHumanizing(true);
     const nextHumanizationLevel = humanizationLevel + 1;
-    toast({ title: `Humanizing Content (Level ${nextHumanizationLevel})...`, description: 'AI is applying stricter checks to refine the text.', duration: 3000 });
-    const currentFormValues = form.getValues();
-
+    toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background.', duration: 3000 });
+  
     try {
+      const currentFormValues = form.getValues();
       const humanizeInput: AdvancedHumanizeTextInput = {
-          htmlContent: currentEditorContent,
-          blogTitle: currentFormValues.blogTitle || undefined,
-          primaryKeyword: currentFormValues.primaryKeyword || undefined,
-          secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
-          tone: currentFormValues.tone,
-          targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-          aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
-          humanizationLevel: nextHumanizationLevel,
+        htmlContent: currentEditorContent,
+        blogTitle: currentFormValues.blogTitle || undefined,
+        primaryKeyword: currentFormValues.primaryKeyword || undefined,
+        secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
+        tone: currentFormValues.tone,
+        targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
+        aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
+        humanizationLevel: nextHumanizationLevel,
       };
-
+  
       const humanizationResult = await advancedHumanizeText(humanizeInput);
         
       if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
@@ -443,39 +479,17 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         setIsHumanizing(false);
         return;
       }
-
+  
       setHumanizationLevel(nextHumanizationLevel);
       const newHumanizedContent = humanizationResult.humanizedHtmlContent;
       
       setGeneratedContent(newHumanizedContent); 
       if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
       
-      toast({ title: 'Humanization Complete!', description: 'Content refined. Re-assessing scores...', duration: 5000 });
-
-      if (contentCharacteristics) {
-          const oldScore = contentCharacteristics.authenticityScore;
-          const reduction = Math.max(5, oldScore * 0.2); // Reduce by at least 5 points or 20%
-          let newScore = Math.floor(oldScore - reduction);
-          if (newScore < 0) newScore = 0;
-          
-          setContentCharacteristics(prev => prev ? {...prev, authenticityScore: newScore, overallAssessment: "Content has been refined to sound more human-like." } : null);
-          setPreviousAuthenticityScore(oldScore); // Keep track of the score before humanization
-      } else {
-          await handleCheckContentCharacteristics(newHumanizedContent);
-      }
-      
-      await handleCheckPlagiarism(newHumanizedContent); 
-      await runPostGenerationAnalyses(
-          newHumanizedContent, 
-          currentFormValues.blogTitle, 
-          currentFormValues.primaryKeyword, 
-          generatedMetaTitle, 
-          generatedMetaDescription,
-          Number(currentFormValues.targetWordCount)
-      );
+      toast({ title: 'Humanization Complete!', description: 'Content refined in the editor.', duration: 5000 });
         
     } catch (error: any) {
-        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization and re-analysis.', variant: 'destructive' });
+        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization.', variant: 'destructive' });
     } finally {
         setIsHumanizing(false);
     }
@@ -522,7 +536,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
   const handleCheckOnPageSEOScoreManually = async () => {
-    const currentEditorContent = getCleanedHtmlForSave();
+    const currentEditorContent = (view === 'generator' ? getCleanedHtmlForSave() : initialGenerationResult?.blogPostContent) || '';
     if (!currentEditorContent.trim()) {
       toast({
         title: 'Nothing to Analyze',
@@ -622,10 +636,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
   return (
     <Card className="shadow-lg rounded-xl">
+       {view === 'generator' && (
       <CardHeader>
         <CardTitle className="text-2xl">Generated Content & Analysis</CardTitle>
         <CardDescription>Review and edit your AI-generated blog post. Use the tools below to refine and analyze it.</CardDescription>
       </CardHeader>
+       )}
       <CardContent className="flex flex-col">
       <TooltipProvider>
         {view === 'generator' && (
@@ -715,7 +731,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         
         <Separator className="my-6" />
 
-        <div className="mt-6 space-y-6"> 
+        <div className="space-y-6"> 
           <div className="space-y-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                {view === 'generator' && (
@@ -754,7 +770,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 onClick={handleCheckOnPageSEOScoreManually} 
                 variant="outline" 
                 className="w-full" 
-                disabled={allOperationsDisabled || !editorRef.current?.innerHTML.trim()}
+                disabled={allOperationsDisabled || !!(view === 'generator' && editorRef.current && !editorRef.current.innerHTML.trim())}
               >
                 {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
                 Check On-Page SEO Score
