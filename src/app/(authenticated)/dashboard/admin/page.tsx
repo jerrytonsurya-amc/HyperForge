@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -30,26 +30,46 @@ const formatDate = (timestamp: Timestamp | Date | undefined): string => {
   return date.toLocaleDateString();
 };
 
-const getReviewStatusBadgeVariant = (status: BlogDocument['reviewStatus']) => {
+type CombinedStatus = 
+  | 'Draft'
+  | 'In Review'
+  | 'Review Approved'
+  | 'Review Disapproved'
+  | 'Pending Compliance'
+  | 'Compliance Approved'
+  | 'Compliance Disapproved';
+
+const getCombinedStatus = (blog: BlogDocument): CombinedStatus => {
+    if (blog.complianceStatus === 'compliant') return 'Compliance Approved';
+    if (blog.complianceStatus === 'nonCompliant') return 'Compliance Disapproved';
+    if (blog.reviewStatus === 'approved') {
+        if (blog.complianceStatus === 'pending' || blog.complianceStatus === 'needsManualReview') {
+            return 'Pending Compliance';
+        }
+        return 'Review Approved';
+    }
+    if (blog.reviewStatus === 'rejected') return 'Review Disapproved';
+    if (blog.reviewStatus === 'inReview') return 'In Review';
+    return 'Draft';
+};
+
+const getCombinedStatusBadgeVariant = (status: CombinedStatus) => {
     switch (status) {
-      case 'approved': return 'default';
-      case 'rejected': return 'destructive';
-      case 'inReview':
-      case 'draft': 
-      default: return 'outline';
+      case 'Compliance Approved':
+      case 'Review Approved':
+        return 'default'; // Green
+      case 'Compliance Disapproved':
+      case 'Review Disapproved':
+        return 'destructive'; // Red
+      case 'Pending Compliance':
+      case 'In Review':
+        return 'secondary'; // Yellow-ish/Gray
+      case 'Draft':
+      default:
+        return 'outline'; // Default outline
     }
 };
 
-const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus']) => {
-    switch (status) {
-        case 'compliant': return 'default'; 
-        case 'nonCompliant': return 'destructive'; 
-        case 'pending':
-        case 'needsManualReview':
-            return 'secondary'; 
-        default: return 'outline';
-    }
-};
 
 const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, previousValue?: string | number, comparisonLabel?: string }) => {
   const hasComparison = typeof comparisonValue === 'number' && isFinite(comparisonValue);
@@ -429,48 +449,37 @@ export default function AdminDashboardPage() {
                     <TableHead>Title</TableHead>
                     <TableHead>Author</TableHead>
                     <TableHead>Workspace</TableHead>
-                    <TableHead>Review Status</TableHead>
-                    <TableHead>Compliance Status</TableHead>
+                    <TableHead>Status</TableHead>
                     <TableHead>Created On</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
                 </TableHeader>
                 <TableBody>
-                {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => (
-                    <TableRow key={blog.id}>
-                    <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
-                    <TableCell>{blog.writerName || 'N/A'}</TableCell>
-                    <TableCell>{blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal'}</TableCell>
-                    <TableCell>
-                        {blog.reviewStatus ? (
-                        <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize">
-                            {blog.reviewStatus.replace('inReview', 'In Review')}
-                        </Badge>
-                        ) : (
-                        <Badge variant="outline">Draft</Badge>
-                        )}
-                    </TableCell>
-                    <TableCell>
-                        {blog.complianceStatus ? (
-                        <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize">
-                            {blog.complianceStatus.replace('needsManualReview', 'Needs Review')}
-                        </Badge>
-                        ) : (
-                        <Badge variant="secondary">Pending</Badge>
-                        )}
-                    </TableCell>
-                    <TableCell>{formatDate(blog.createdAt)}</TableCell>
-                    <TableCell className="text-right">
-                        <Button variant="outline" size="sm" asChild>
-                        <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
-                            <Eye className="mr-2 h-4 w-4" /> View
-                        </Link>
-                        </Button>
-                    </TableCell>
-                    </TableRow>
-                )) : (
+                {filteredBlogs && filteredBlogs.length > 0 ? filteredBlogs.map(blog => {
+                    const combinedStatus = getCombinedStatus(blog);
+                    return (
+                        <TableRow key={blog.id}>
+                            <TableCell className="font-medium line-clamp-1" title={blog.title}>{blog.title}</TableCell>
+                            <TableCell>{blog.writerName || 'N/A'}</TableCell>
+                            <TableCell>{blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal'}</TableCell>
+                            <TableCell>
+                                <Badge variant={getCombinedStatusBadgeVariant(combinedStatus)} className="capitalize">
+                                    {combinedStatus}
+                                </Badge>
+                            </TableCell>
+                            <TableCell>{formatDate(blog.createdAt)}</TableCell>
+                            <TableCell className="text-right">
+                                <Button variant="outline" size="sm" asChild>
+                                <Link href={`/dashboard/blogs/${blog.id}?from=admin`}>
+                                    <Eye className="mr-2 h-4 w-4" /> View
+                                </Link>
+                                </Button>
+                            </TableCell>
+                        </TableRow>
+                    );
+                }) : (
                     <TableRow>
-                    <TableCell colSpan={7} className="text-center">No articles found for the selected filters.</TableCell>
+                    <TableCell colSpan={6} className="text-center">No articles found for the selected filters.</TableCell>
                     </TableRow>
                 )}
                 </TableBody>
@@ -511,3 +520,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
