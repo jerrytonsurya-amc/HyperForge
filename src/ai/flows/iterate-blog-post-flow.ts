@@ -8,8 +8,8 @@
  * - IterateBlogPostOutput - The return type for the iterateBlogPost function.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'zod';
+import {ai}from '@/ai/genkit';
+import {z}from 'zod';
 
 const IterateBlogPostInputSchema = z.object({
   htmlContent: z.string().describe('The current HTML content of the blog post to iterate on.'),
@@ -35,6 +35,8 @@ const iterateBlogPostPrompt = ai.definePrompt({
   output: {schema: IterateBlogPostOutputSchema},
   config: { temperature: 0.7 },
   prompt: `You are an expert content editor. A user has provided an existing blog post and a specific instruction to iterate on it. Your task is to apply the user's instruction to the content while preserving the core message and the HTML structure (headings, paragraphs, lists, etc.).
+
+**MANDATORY LANGUAGE RULE: All output must be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
 
 Context (if provided):
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}

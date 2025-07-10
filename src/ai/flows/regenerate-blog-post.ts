@@ -125,6 +125,8 @@ const regeneratePrompt = ai.definePrompt({
   config: { temperature: 0.75 },
   prompt: `You are an expert blog writer and SEO specialist. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any), applying advanced humanization techniques throughout the writing process.
 
+**MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
 Secondary Keyword: "{{{secondaryKeyword}}}"
@@ -259,5 +261,3 @@ const regenerateBlogPostFlow = ai.defineFlow(
     }
   }
 );
-
-    

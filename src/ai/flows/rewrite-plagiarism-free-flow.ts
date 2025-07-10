@@ -53,6 +53,8 @@ const rewritePlagiarismFreePrompt = ai.definePrompt({
   config: { temperature: 0.7 },
   prompt: `You are an expert content editor specializing in rewriting text to ensure it is original and plagiarism-free, while maintaining the core message, tone, and SEO keywords.
 
+**MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+
 Original HTML Content to Rewrite:
 {{{htmlContent}}}
 

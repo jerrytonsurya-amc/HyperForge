@@ -135,6 +135,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   },
   prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs, applying advanced humanization techniques throughout the writing process.
 
+  **MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
@@ -260,5 +262,3 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
-
-    

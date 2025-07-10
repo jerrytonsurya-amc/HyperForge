@@ -66,6 +66,8 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   config: { temperature: 0.75 }, 
   prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale if it were re-evaluated). Preserve the core meaning and information.
 
+**MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
+
 HTML Content to Humanize:
 <content_to_humanize>
 {{{htmlContent}}}
