@@ -94,10 +94,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
 
-  const [generatedContent, setGeneratedContent] = useState(initialGenerationResult?.blogPostContent || '');
-  const [generatedMetaTitle, setGeneratedMetaTitle] = useState(initialGenerationResult?.metaTitle || '');
-  const [generatedMetaDescription, setGeneratedMetaDescription] = useState(initialGenerationResult?.metaDescription || '');
-  const [referenceFetchResults, setReferenceFetchResults] = useState<RegenerateBlogPostOutput['referenceFetchResults']>(initialGenerationResult?.referenceFetchResults || []);
+  const [generatedContent, setGeneratedContent] = useState('');
+  const [generatedMetaTitle, setGeneratedMetaTitle] = useState('');
+  const [generatedMetaDescription, setGeneratedMetaDescription] = useState('');
+  const [referenceFetchResults, setReferenceFetchResults] = useState<RegenerateBlogPostOutput['referenceFetchResults']>([]);
   const [editorWordCount, setEditorWordCount] = useState(0);
 
   const [isRegenerating, setIsRegenerating] = useState(false);
@@ -118,19 +118,30 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
   const editorRef = useRef<HTMLDivElement>(null);
 
+  // Effect to update internal state when new generation result comes in
+  useEffect(() => {
+    if (initialGenerationResult) {
+      setGeneratedContent(initialGenerationResult.blogPostContent || '');
+      setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
+      setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
+      
+      // Update the editor content directly
+      if (editorRef.current) {
+        editorRef.current.innerHTML = initialGenerationResult.blogPostContent || '';
+        setEditorWordCount(countWords(editorRef.current.innerText));
+      }
+
+      // Reset analyses for new content
+      resetScoresAndAnalysis();
+    }
+  }, [initialGenerationResult]);
+
+
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
   };
-  
-  useEffect(() => {
-    if (editorRef.current) {
-        if (generatedContent && editorRef.current.innerHTML !== generatedContent) {
-            editorRef.current.innerHTML = generatedContent;
-        }
-        setEditorWordCount(countWords(editorRef.current.innerText));
-    }
-  }, [generatedContent]);
 
   const resetScoresAndAnalysis = () => {
     setContentCharacteristics(null);
@@ -327,7 +338,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
     
-    // Do not reset previousAuthenticityScore here to allow for comparison after humanizing
     const currentFormValues = form.getValues();
 
     try {
@@ -608,12 +618,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isRewritingPlagiarism || isIterating;
+  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isEstimatingRanking || isIterating;
 
   return (
     <Card className="shadow-lg rounded-xl">
       <CardHeader>
-        <CardTitle className="text-2xl">Generated Content & Analysis</CardTitle>
+        <CardTitle className="text-2xl">Generated Content &amp; Analysis</CardTitle>
         <CardDescription>Review and edit your AI-generated blog post. Use the tools below to refine and analyze it.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col">
@@ -714,7 +724,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                       <TooltipTrigger asChild>
                         <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                           {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                          Humanize {humanizationLevel > 0 && `(Level ${humanizationLevel + 1})`}
+                          Humanize {humanizationLevel > 0 ? `(Level ${humanizationLevel + 1})` : ''}
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
@@ -770,7 +780,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 </p>
                  {contentCharacteristics && (
                   <p className="text-xs text-muted-foreground mt-1 capitalize">
-                    ({contentCharacteristics.authenticityScore <= 30 ? 'Likely Human' : contentCharacteristics.authenticityScore <= 60 ? 'Mixed Signals' : 'Likely AI'})
+                    ({contentCharacteristics.authenticityScore &lt;= 30 ? 'Likely Human' : contentCharacteristics.authenticityScore &lt;= 60 ? 'Mixed Signals' : 'Likely AI'})
                   </p>
                 )}
               </CardContent>
@@ -785,7 +795,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 <p className="text-4xl font-bold">{plagiarismCheckResult ? `${plagiarismCheckResult.plagiarismScore}%` : 'N/A'}</p>
                  {plagiarismCheckResult && (
                   <p className="text-xs text-muted-foreground mt-1 capitalize">
-                    ({plagiarismCheckResult.plagiarismScore <= 20 ? 'Low Risk' : plagiarismCheckResult.plagiarismScore <= 50 ? 'Moderate Risk' : 'High Risk'})
+                    ({plagiarismCheckResult.plagiarismScore &lt;= 20 ? 'Low Risk' : plagiarismCheckResult.plagiarismScore &lt;= 50 ? 'Moderate Risk' : 'High Risk'})
                   </p>
                 )}
               </CardContent>
@@ -816,7 +826,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                    <div>
                     <h4 className="font-semibold text-sm flex items-center gap-1"><MessageSquareQuote className="h-4 w-4 text-primary/80" />Pattern Analysis:</h4>
                     <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.patternAnalysis}</p>
-                    {contentCharacteristics.detailedAnalysis.identifiedPatterns && contentCharacteristics.detailedAnalysis.identifiedPatterns.length > 0 && (
+                    {contentCharacteristics.detailedAnalysis.identifiedPatterns &amp;&amp; contentCharacteristics.detailedAnalysis.identifiedPatterns.length > 0 &amp;&amp; (
                       <ul className="list-disc list-inside text-xs text-muted-foreground pl-7 mt-1 space-y-0.5">
                         {contentCharacteristics.detailedAnalysis.identifiedPatterns.map((pattern, idx) => <li key={`pattern-${idx}`}>{pattern}</li>)}
                       </ul>
@@ -826,7 +836,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                     <h4 className="font-semibold text-sm flex items-center gap-1"><Info className="h-4 w-4 text-primary/80" />Stylistic Observations:</h4>
                     <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.stylisticObservations}</p>
                   </div>
-                  {contentCharacteristics.suggestionsForImprovement && contentCharacteristics.suggestionsForImprovement.length > 0 && (
+                  {contentCharacteristics.suggestionsForImprovement &amp;&amp; contentCharacteristics.suggestionsForImprovement.length > 0 &amp;&amp; (
                       <div>
                       <h4 className="font-semibold text-sm flex items-center gap-1"><Lightbulb className="h-4 w-4 text-primary/80" />Suggestions for Improvement:</h4>
                       <ul className="list-disc list-inside text-xs text-muted-foreground pl-5 mt-1 space-y-0.5">
@@ -856,7 +866,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                     <h4 className="font-semibold text-sm">Assessment Summary:</h4>
                     <p className="text-xs text-muted-foreground">{plagiarismCheckResult.assessmentSummary}</p>
                   </div>
-                  {plagiarismCheckResult.flaggedSegments && plagiarismCheckResult.flaggedSegments.length > 0 && (
+                  {plagiarismCheckResult.flaggedSegments &amp;&amp; plagiarismCheckResult.flaggedSegments.length > 0 &amp;&amp; (
                     <div>
                       <h4 className="font-semibold text-sm">Potentially Unoriginal Segments:</h4>
                       <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
@@ -866,7 +876,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                       </ul>
                     </div>
                   )}
-                  {plagiarismCheckResult.suggestionsForOriginality && plagiarismCheckResult.suggestionsForOriginality.length > 0 && (
+                  {plagiarismCheckResult.suggestionsForOriginality &amp;&amp; plagiarismCheckResult.suggestionsForOriginality.length > 0 &amp;&amp; (
                     <div>
                       <h4 className="font-semibold text-sm">Suggestions for Improving Originality:</h4>
                       <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
@@ -887,3 +897,5 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     </Card>
   );
 }
+
+    
