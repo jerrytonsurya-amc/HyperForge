@@ -104,7 +104,7 @@ Humanize the text generally, focusing deeply on natural flow, varied sentence st
 **Strictness Level: {{humanizationLevel}}**
 This is humanization pass number {{humanizationLevel}}.
 
-{{#if (gt humanizationLevel 1)}}
+{{#if isStricterPass}}
 This is a subsequent humanization pass, indicating the previous version was unsatisfactory. You MUST be hyper-critical and apply an even stricter mechanism.
 - **Re-evaluate Every Sentence:** Scrutinize every line. If a sentence is merely "acceptable," rewrite it to be "exceptional" and more engaging.
 - **Aggressive Rewriting:** Do not be conservative. Drastically alter sentence structures and vocabulary choices to eliminate any remaining AI tells. The goal is a significant improvement in human-likeness over the previous version.
@@ -172,7 +172,9 @@ const advancedHumanizeTextFlow = ai.defineFlow(
       // Increase temperature for subsequent, stricter humanization passes to encourage creativity
       const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.85 : 0.75;
       
-      const response = await advancedHumanizeTextPrompt(input, { config: { temperature }, custom: { gt: (a: any, b: any) => a > b } });
+      const isStricterPass = input.humanizationLevel && input.humanizationLevel > 1;
+
+      const response = await advancedHumanizeTextPrompt({...input, isStricterPass: isStricterPass } as any, { config: { temperature }});
 
       if (!response || !response.output || !response.output.humanizedHtmlContent) {
         console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');
@@ -198,4 +200,4 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   }
 );
 
-  
+    
