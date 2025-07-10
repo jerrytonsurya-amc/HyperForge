@@ -19,6 +19,7 @@ export interface BlogData {
   metaDescription: string;
   writerName: string;
   tone?: string;
+  authenticityScore?: number | null; // <-- ADDED
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
@@ -86,7 +87,8 @@ export const saveBlogPost = async (
   metaTitle: string,
   metaDescription: string,
   writerName: string,
-  tone?: string
+  tone?: string,
+  authenticityScore?: number | null, // <-- ADDED
 ): Promise<string> => {
   try {
     // Simplified object for more reliable initial creation
@@ -98,6 +100,7 @@ export const saveBlogPost = async (
       metaDescription,
       writerName,
       tone: tone || null,
+      authenticityScore: authenticityScore ?? null, // <-- ADDED
       workspaceId: null,
       reviewStatus: 'draft',
       comments: [],
@@ -259,7 +262,8 @@ export const updateBlogPostContent = async (
   title: string,
   contentHtml: string,
   metaTitle: string,
-  metaDescription: string
+  metaDescription: string,
+  authenticityScore?: number | null, // <-- ADDED
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -268,6 +272,7 @@ export const updateBlogPostContent = async (
       contentHtml,
       metaTitle,
       metaDescription,
+      authenticityScore: authenticityScore ?? null, // <-- ADDED
       updatedAt: serverTimestamp() as Timestamp,
     });
   } catch (error) {

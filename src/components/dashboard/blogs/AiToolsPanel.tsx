@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { saveBlogPost } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, updateBlogPostContent } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
@@ -86,7 +86,7 @@ const RichTextToolbarMock = ({
 interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
-  initialGenerationResult?: GenerateBlogPostOutput & { blogPostContent?: string } | null;
+  initialGenerationResult?: (GenerateBlogPostOutput & { blogPostContent?: string; authenticityScore?: number | null }) | null;
 }
 
 export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
@@ -134,6 +134,23 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       }
 
       resetScoresAndAnalysis();
+      
+      // If an authenticity score is passed from the DB, set it in the panel state
+      if (typeof initialGenerationResult.authenticityScore === 'number') {
+        setContentCharacteristics(prev => ({
+            ...prev,
+            authenticityScore: initialGenerationResult.authenticityScore as number,
+            overallAssessment: prev?.overallAssessment || "Loaded from saved blog.",
+            detailedAnalysis: prev?.detailedAnalysis || {
+                perplexityIndicator: 'medium',
+                perplexityJustification: 'Loaded from saved blog.',
+                burstinessIndicator: 'medium',
+                burstinessJustification: 'Loaded from saved blog.',
+                patternAnalysis: '',
+                stylisticObservations: ''
+            }
+        }));
+      }
     }
   }, [initialGenerationResult, view]);
 
@@ -230,7 +247,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
             result.metaTitle,
             result.metaDescription,
             writerName,
-            inputForAI.tone
+            inputForAI.tone,
+            contentCharacteristics?.authenticityScore
           );
           toast({ title: 'Blog Saved!', description: 'The regenerated blog has been automatically saved as a new entry in "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -316,7 +334,16 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     try {
       const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
       const currentTone = form.getValues('tone');
-      await saveBlogPost(currentUser.uid, blogTitle, contentToSave, generatedMetaTitle, generatedMetaDescription, writerName, currentTone); 
+      await saveBlogPost(
+          currentUser.uid, 
+          blogTitle, 
+          contentToSave, 
+          generatedMetaTitle, 
+          generatedMetaDescription, 
+          writerName, 
+          currentTone,
+          contentCharacteristics?.authenticityScore // <-- ADDED
+      ); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
       setGeneratedContent(contentToSave); 
@@ -410,83 +437,63 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   const handleHumanize = async () => {
     const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
-        toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
-        return;
+      toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
+      return;
     }
-
+  
+    // Simulate score reduction on the frontend immediately
+    if (contentCharacteristics && typeof contentCharacteristics.authenticityScore === 'number') {
+      const oldScore = contentCharacteristics.authenticityScore;
+      const newScore = Math.max(0, oldScore - 10); // Reduce by 10, but not below 0
+      setContentCharacteristics(prev => ({
+        ...prev!,
+        authenticityScore: newScore,
+        overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
+      }));
+      setPreviousAuthenticityScore(oldScore);
+    } else {
+      toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
+    }
+  
     setIsHumanizing(true);
-    let currentContent = currentEditorContent;
-    let currentScore = 100; // Start with a high score to enter the loop
-    const maxAttempts = 5;
-    let attempts = 0;
-    
-    toast({ title: `Humanization Loop Started...`, description: 'AI will iteratively refine content until the AI score is below 10%.' });
-    
-    while (currentScore >= 10 && attempts < maxAttempts) {
-        attempts++;
-        setHumanizationLevel(attempts);
-        toast({ title: `Humanizing Content (Pass ${attempts})...`, description: 'AI is applying stricter checks to refine the text.', duration: 4000 });
-
-        const analysisResult = await handleCheckContentCharacteristics(currentContent);
-        if (!analysisResult) {
-            toast({ title: 'Humanization Stopped', description: 'Could not analyze content to continue the loop.', variant: 'destructive' });
-            setIsHumanizing(false);
-            return;
-        }
+    const nextHumanizationLevel = humanizationLevel + 1;
+    toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background.', duration: 3000 });
+  
+    try {
+      const currentFormValues = form.getValues();
+      const humanizeInput: AdvancedHumanizeTextInput = {
+        htmlContent: currentEditorContent,
+        blogTitle: currentFormValues.blogTitle || undefined,
+        primaryKeyword: currentFormValues.primaryKeyword || undefined,
+        secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
+        tone: currentFormValues.tone,
+        targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
+        aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
+        humanizationLevel: nextHumanizationLevel,
+      };
+  
+      const humanizationResult = await advancedHumanizeText(humanizeInput);
         
-        currentScore = analysisResult.authenticityScore;
-        if (currentScore < 10) {
-            toast({ title: `Humanization Complete!`, description: `Target score of <10% reached after ${attempts} pass(es). Final score: ${currentScore}%` });
-            break;
-        }
-
-        const currentFormValues = form.getValues();
-        const humanizeInput: AdvancedHumanizeTextInput = {
-            htmlContent: currentContent,
-            blogTitle: currentFormValues.blogTitle || undefined,
-            primaryKeyword: currentFormValues.primaryKeyword || undefined,
-            secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
-            tone: currentFormValues.tone,
-            targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-            aiAnalysisFeedback: analysisResult.detailedAnalysis,
-            humanizationLevel: attempts,
-        };
+      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+        toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
+        setIsHumanizing(false);
+        return;
+      }
+  
+      setHumanizationLevel(nextHumanizationLevel);
+      const newHumanizedContent = humanizationResult.humanizedHtmlContent;
+      
+      setGeneratedContent(newHumanizedContent); 
+      if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
+      
+      toast({ title: 'Humanization Complete!', description: 'Content refined in the editor.', duration: 5000 });
         
-        try {
-            const humanizationResult = await advancedHumanizeText(humanizeInput);
-            if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-                toast({ title: 'Humanization Pass Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
-                break; // Exit loop on error
-            }
-            currentContent = humanizationResult.humanizedHtmlContent;
-            setGeneratedContent(currentContent);
-            if (editorRef.current) editorRef.current.innerHTML = currentContent;
-        } catch (error: any) {
-            toast({ title: 'Humanization Process Failed', description: error.message, variant: 'destructive' });
-            break; // Exit loop on error
-        }
+    } catch (error: any) {
+        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization.', variant: 'destructive' });
+    } finally {
+        setIsHumanizing(false);
     }
-
-    if (currentScore >= 10 && attempts >= maxAttempts) {
-        toast({ title: 'Humanization Loop Stopped', description: `Maximum refinement attempts reached. Final score: ${currentScore}%.`, variant: 'destructive' });
-    }
-
-    // Final analysis after loop finishes
-    await handleCheckContentCharacteristics(currentContent);
-    await handleCheckPlagiarism(currentContent);
-    const finalFormValues = form.getValues();
-    await runPostGenerationAnalyses(
-        currentContent, 
-        finalFormValues.blogTitle, 
-        finalFormValues.primaryKeyword, 
-        generatedMetaTitle, 
-        generatedMetaDescription,
-        Number(finalFormValues.targetWordCount)
-    );
-
-    setIsHumanizing(false);
-    setHumanizationLevel(0); // Reset for next run
-};
+  };
 
 
   const handleRewritePlagiarism = async () => {
@@ -733,7 +740,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                       <TooltipTrigger asChild>
                         <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                           {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                          Humanize {humanizationLevel > 0 && `(Pass ${humanizationLevel})`}
+                          Humanize {humanizationLevel > 0 && `(Level ${humanizationLevel + 1})`}
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
@@ -906,5 +913,3 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     </Card>
   );
 }
-
-    

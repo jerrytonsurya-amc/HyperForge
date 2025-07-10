@@ -50,6 +50,7 @@ interface EditableBlogData {
   contentHtml: string;
   metaTitle: string;
   metaDescription: string;
+  authenticityScore?: number | null; // <-- ADDED
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
   comments?: Comment[];
@@ -189,6 +190,7 @@ export default function EditBlogPage() {
                 blogPostContent: currentContent,
                 metaTitle: blogData.metaTitle || "",
                 metaDescription: blogData.metaDescription || "",
+                authenticityScore: blogData.authenticityScore, // <-- ADDED
             };
 
             setInitialAiPanelProps(initialPanelProps);
@@ -207,6 +209,7 @@ export default function EditBlogPage() {
               contentHtml: currentContent,
               metaTitle: blogData.metaTitle || "",
               metaDescription: blogData.metaDescription || "",
+              authenticityScore: blogData.authenticityScore, // <-- ADDED
               reviewStatus: blogData.reviewStatus,
               reviewerName: blogData.reviewerName,
               comments: blogData.comments || [],
@@ -264,7 +267,9 @@ export default function EditBlogPage() {
         currentData.title === initialBlogData.title &&
         currentData.contentHtml === initialBlogData.contentHtml &&
         currentData.metaTitle === initialBlogData.metaTitle &&
-        currentData.metaDescription === initialBlogData.metaDescription) {
+        currentData.metaDescription === initialBlogData.metaDescription &&
+        currentData.authenticityScore === initialBlogData.authenticityScore // <-- ADDED
+        ) {
       return;
     }
 
@@ -273,8 +278,8 @@ export default function EditBlogPage() {
     setSaveStatus("saving");
 
     try {
-      await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription);
-      setInitialBlogData(prev => ({...prev, title: currentData.title, contentHtml: currentData.contentHtml, metaTitle: currentData.metaTitle, metaDescription: currentData.metaDescription}));
+      await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription, currentData.authenticityScore); // <-- UPDATED
+      setInitialBlogData(prev => ({...prev, ...currentData})); // <-- UPDATED to be simpler
       setSaveStatus("saved");
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
@@ -306,6 +311,7 @@ export default function EditBlogPage() {
             contentHtml: editorContentHtml,
             metaTitle,
             metaDescription,
+            authenticityScore: initialAiPanelProps?.authenticityScore, // Get score from panel
             reviewStatus: currentReviewStatus,
             reviewerName: currentReviewerName,
             comments,
@@ -318,7 +324,9 @@ export default function EditBlogPage() {
         if (currentData.title !== initialBlogData.title ||
             currentData.contentHtml !== initialBlogData.contentHtml ||
             currentData.metaTitle !== initialBlogData.metaTitle ||
-            currentData.metaDescription !== initialBlogData.metaDescription) {
+            currentData.metaDescription !== initialBlogData.metaDescription ||
+            currentData.authenticityScore !== initialBlogData.authenticityScore
+            ) {
             
             if (isComplianceView && currentComplianceStatus === 'compliant') {
                 // Do not autosave content if compliance status is 'compliant'
@@ -327,7 +335,7 @@ export default function EditBlogPage() {
             }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, comments, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, comments, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId, initialAiPanelProps]);
 
 
   const handleEditorInput = () => {
@@ -347,7 +355,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, comments, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, authenticityScore: initialAiPanelProps?.authenticityScore, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, comments, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
     if (isComplianceView && currentComplianceStatus === 'compliant') {
       toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
       return;
@@ -945,7 +953,7 @@ export default function EditBlogPage() {
                                   </p>
                                 )}
                                 {section.citationVerificationNotes && (
-                                  <p className="mb-1 text-sm">
+                                  <p className="text-sm">
                                       <strong className="font-semibold">Rule Citation: </strong>
                                       {section.citationVerificationNotes.toLowerCase().includes("confirmed") || section.citationVerificationNotes.toLowerCase().includes("verified") || section.citationVerificationNotes.toLowerCase().includes("correctly") ? (
                                           <>Confirmed ✅ <span className="text-muted-foreground">({section.citationVerificationNotes})</span></>
