@@ -133,7 +133,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   config: { 
     temperature: 0.7,
   },
-  prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs, applying advanced humanization techniques throughout the writing process.
+  prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs, strictly applying advanced humanization techniques and avoiding AI-like phrases.
 
   **MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
 
@@ -166,51 +166,38 @@ const generateBlogPostPrompt = ai.definePrompt({
   </blog_structure>
   {{/if}}
 
-  ## I. Advanced Humanization Directives (Apply these during generation)
+  ## I. Human Writing Guidelines (APPLY STRICTLY)
+  You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
 
-  ### 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
-  **CORE BANNED PHRASES (NEVER USE):**
-  "leverage", "synergize", "robust", "holistic", "streamline", "seamless", "dynamic", "delve", "unleash", "harness", "propel", "elevate", "cultivate", "revolutionize", "game-changing", "cutting-edge", "breakthrough", "landscape", "tapestry", "ecosystem", "pivotal", "myriad", "crucial", "paramount", "testament", "underscores", "showcasing", "aligns", "surpassing", "impacting", "navigating", "daunting", "amongst", "shall", "tailored", "underpins", "embark", "journey", "unlock", "unveil", "mastering", "adept", "commendable", "exemplary", "invaluable", "vital", "imperative"
+  ### 1. Highly Flagged & Common AI Phrases (AVOID)
+  - "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
 
-  **NEWLY BANNED PHRASES (2024 DETECTOR FLAGS):**
-  "in today's digital landscape", "the future of [topic]", "redefining [industry]", "unprecedented times", "new normal", "in these challenging times", "paradigm shift", "next-generation", "mission-critical", "best-in-class", "silver bullet", "low-hanging fruit", "win-win", "move the needle", "circle back", "deep dive", "thought leadership", "bleeding edge", "disruptive innovation", "value proposition", "core competency", "360-degree approach", "big picture", "drill down", "tried and true", "outside the box", "raise the bar", "sea change"
+  ### 2. Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
+  - leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
+  - "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
 
-  **FORBIDDEN TRANSITIONS (USE MAX 1 PER 500 WORDS):**
-  "Furthermore", "Moreover", "However", "Nonetheless", "Therefore", "Consequently", "Thus", "Hence", "Accordingly", "Notwithstanding", "Arguably", "Undoubtedly", "Indeed", "Certainly", "Conversely", "Subsequently"
+  ### 3. Reddit-Reported AI Clichés (AVOID)
+  - meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
 
-  **BANNED STRUCTURE PATTERNS:**
-  - NO "In conclusion..." or "To summarize..." endings
-  - NO "What is X? X is defined as..." definitions
-  - NO "As technology evolves..." openings
-  - NO consecutive adjectives (e.g., "innovative, cutting-edge solution")
+  ### 4. Overused N-Grams & Transitions (VARY YOUR PHRASING)
+  - **4-word phrases to avoid:** "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
+  - **3-word phrases to avoid:** "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
+  - **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, however, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
 
-  ### 2. ADVANCED HUMANIZATION TECHNIQUES (Implement ALL)
+  ### 5. Generic Adjectives, Nouns & Paragraph Starters (USE SPARINGLY AND WITH SPECIFIC EXAMPLES)
+  - **Adjectives:** adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
+  - **Nouns:** efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
+  - **Paragraph Starters to avoid:** "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
 
-  #### A. STRUCTURAL DECONSTRUCTION
-  - **Break template patterns:** Vary paragraph lengths (15-80 words).
-  - **Create narrative arcs:** Problem → Discovery → Solution → Reflection.
-  - **Insert organic tangents:** Add 1-2 sentence relevant diversions per 300 words.
-  - **Force irregularity:** Use 5-10% sentence fragments & rhetorical questions.
+  ### 6. Generic Transitions & Fillers (REPLACE WITH NATURAL PHRASING)
+  - **Instead of:** "In conclusion,", "In summary,", "To sum up" -> **Try:** "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
+  - **Instead of:** "It is important to note that…", "It's worth mentioning that..." -> **Try:** Stating the point directly, or if necessary, use "Notably,".
 
-  #### B. STYLISTIC ANCHORS
-  - **Signature phrases:** Create 2-3 unique phrases reflecting the '{{{tone}}}' persona.
-  - **Controlled colloquialisms:** Use 1-2 idioms per 300 words (e.g., "that ship has sailed").
-  - **Strategic imperfection:** Include 2-4 Oxford comma inconsistencies.
-
-  #### C. AUTHENTICITY BOOSTERS
-  - **Personal artifacts (invent them):** Include phrases like "When I first tried this...", "My colleague once told me...", "Last week, I encountered...".
-  - **Cultural references:** Weave in 1-2 timely pop culture/current event nods if appropriate for the tone.
-  - **Opinion markers:** Use phrases like "Frankly,...", "I've always believed...", "Controversial take:...".
-
-  #### D. AI PATTERN SABOTAGE
-  - **Trigger density control:** No consecutive trigger words from the forbidden lists.
-  - **Burstiness enhancement:** Aim for a mix: 15% very short sentences (3-5 words), 20% medium (12-18 words), 65% long (22-35 words).
-  - **Lexical dark matter:** Use 3-5 obscure domain-specific terms naturally if the topic allows.
 
   ## II. Core Instructions for Content Generation
   1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
   2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
-  3.  **Signal Expertise & Trust (E-E-A-T):** Use the authenticity boosters from the humanization section to demonstrate experience. Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
+  3.  **Signal Expertise & Trust (E-E-A-T):** Use authenticity boosters like personal anecdotes (e.g., "When I first tried this...") to demonstrate experience. Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
   4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
   5.  **Technical Requirements:**
       - The blog post content MUST be in HTML format.

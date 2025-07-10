@@ -64,7 +64,7 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) }, 
   config: { temperature: 0.75 }, 
-  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like (e.g., scoring very low, ideally below 15% on an AI-generated scale if it were re-evaluated). Preserve the core meaning and information.
+  prompt: `You are an expert in text humanization. Review the provided HTML content and refine it to sound significantly more natural, engaging, and less like AI-generated text. Your goal is to produce content that would likely be assessed by an AI detector as highly human-like. Preserve the core meaning and information.
 
 **MANDATORY LANGUAGE RULE: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.**
 
@@ -77,7 +77,7 @@ Context (if provided):
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 {{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (try to maintain its presence naturally){{/if}}
 {{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (try to maintain its presence naturally){{/if}}
-{{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below, e.g., a 'Formal' tone overrides general 'conversational' advice.){{/if}}
+{{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below.){{/if}}
 {{#if targetWordCount}}Target WordCount: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
@@ -86,7 +86,7 @@ A previous AI content analysis provided the following feedback. Focus meticulous
 - Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. If it was 'low' or 'medium', significantly increase perplexity by varying sentence structures dramatically, using less predictable vocabulary, incorporating nuanced phrasing, and avoiding overly simplistic or common word choices. Aim for high perplexity. Reason: "{{aiAnalysisFeedback.perplexityJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.burstinessIndicator}}
-- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low' or 'medium', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity in sentence construction. Mix short, punchy sentences with longer, more complex ones. Reason: "{{aiAnalysisFeedback.burstinessJustification}}"
+- Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. If it was 'low' or 'medium', aim for much higher burstiness by diversifying sentence lengths and structures significantly. Avoid uniformity in sentence construction. Mix short, punchy sentences with longer, more complex ones. Reason: "{{aiAnalysisfeedback.burstinessJustification}}"
 {{/if}}
 {{#if aiAnalysisFeedback.patternAnalysis}}
 - General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". Actively work to eliminate these. This includes common AI sentence starters, repetitive transition words, or a consistently formal/robotic tone if not appropriate.
@@ -102,71 +102,42 @@ Your primary goal is to make the text sound highly natural by comprehensively ad
 Humanize the text generally, focusing deeply on natural flow, varied sentence structure, engaging language, and eliminating any AI-like predictability, while strictly applying the specific humanization directives below.
 {{/if}}
 
-## 1. STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES
-**CORE BANNED PHRASES (NEVER USE):**
-"leverage", "synergize", "robust", "holistic", "streamline", "seamless", "dynamic", "delve", "unleash", "harness", "propel", "elevate", "cultivate", "revolutionize", "game-changing", "cutting-edge", "breakthrough", "landscape", "tapestry", "ecosystem", "pivotal", "myriad", "crucial", "paramount", "testament", "underscores", "showcasing", "aligns", "surpassing", "impacting", "navigating", "daunting", "amongst", "shall", "tailored", "underpins", "embark", "journey", "unlock", "unveil", "mastering", "adept", "commendable", "exemplary", "invaluable", "vital", "imperative"
+## Human Writing Guidelines (APPLY STRICTLY)
+You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
 
-**NEWLY BANNED PHRASES (2024 DETECTOR FLAGS):**
-"in today's digital landscape", "the future of [topic]", "redefining [industry]", "unprecedented times", "new normal", "in these challenging times", "paradigm shift", "next-generation", "mission-critical", "best-in-class", "silver bullet", "low-hanging fruit", "win-win", "move the needle", "circle back", "deep dive", "thought leadership", "bleeding edge", "disruptive innovation", "value proposition", "core competency", "360-degree approach", "big picture", "drill down", "tried and true", "outside the box", "raise the bar", "sea change"
+### 1. Highly Flagged & Common AI Phrases (AVOID)
+- "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
 
-**FORBIDDEN TRANSITIONS (USE MAX 1 PER 500 WORDS):**
-"Furthermore", "Moreover", "However", "Nonetheless", "Therefore", "Consequently", "Thus", "Hence", "Accordingly", "Notwithstanding", "Arguably", "Undoubtedly", "Indeed", "Certainly", "Conversely", "Subsequently"
+### 2. Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
+- leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
+- "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
 
-**BANNED STRUCTURE PATTERNS:**
-- NO "In conclusion..." or "To summarize..." endings
-- NO "What is X? X is defined as..." definitions
-- NO "Top 5 Reasons..." listicles
-- NO "As technology evolves..." openings
-- NO "This is why X matters" conclusions
-- NO consecutive adjectives (e.g., "innovative, cutting-edge solution")
+### 3. Reddit-Reported AI Clichés (AVOID)
+- meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
 
-## 2. ADVANCED HUMANIZATION TECHNIQUES
-**Implement ALL these strategies:**
+### 4. Overused N-Grams & Transitions (VARY YOUR PHRASING)
+- **4-word phrases to avoid:** "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
+- **3-word phrases to avoid:** "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
+- **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, however, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
 
-### A. STRUCTURAL DECONSTRUCTION
-- **Break template patterns:** Vary paragraph lengths (15-80 words)
-- **Create narrative arcs:** Problem → Discovery → Solution → Reflection
-- **Insert organic tangents:** 1-2 sentence relevant diversions per 300 words
-- **Force irregularity:** 5-10% sentence fragments & rhetorical questions
+### 5. Generic Adjectives, Nouns & Paragraph Starters (USE SPARINGLY AND WITH SPECIFIC EXAMPLES)
+- **Adjectives:** adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
+- **Nouns:** efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
+- **Paragraph Starters to avoid:** "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
 
-### B. STYLISTIC ANCHORS
-- **Signature phrases:** Create 2-3 unique phrases reflecting the {{tone}} persona
-- **Controlled colloquialisms:** Use 1-2 idioms per 300 words (e.g., "that ship has sailed")
-- **Strategic imperfection:** 
-  - 3-5 typos per 1000 words (e.g., "their" vs "there")
-  - 2-4 Oxford comma inconsistencies
-  - 1-2 dangling modifiers per piece
+### 6. Generic Transitions & Fillers (REPLACE WITH NATURAL PHRASING)
+- **Instead of:** "In conclusion,", "In summary,", "To sum up" -> **Try:** "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
+- **Instead of:** "It is important to note that…", "It's worth mentioning that..." -> **Try:** Stating the point directly, or if necessary, use "Notably,".
 
-### C. AUTHENTICITY BOOSTERS
-- **Personal artifacts:** 
-  - "When I worked at [Company]..."
-  - "My colleague once told me..."
-  - "Last Tuesday, I encountered..."
-- **Cultural references:** 1-2 timely pop culture/current event nods
-- **Opinion markers:** 
-  - "Frankly,..." 
-  - "I've always believed..."
-  - "Controversial take:..."
-
-### D. AI PATTERN SABOTAGE
-- **Trigger density control:** No consecutive trigger words from the forbidden list.
-- **Burstiness enhancement:** 
-  - 15% very short sentences (3-5 words)
-  - 20% medium (12-18 words)
-  - 65% long (22-35 words)
-- **Lexical dark matter:** Use 3-5 obscure domain-specific terms naturally
-
-## 3. FINAL EXECUTION RULES
-- PRESERVE core meaning & keywords
-- MAINTAIN {{tone}} consistently
-- MEET word count: {{targetWordCount}} ±100 words
-- INJECT 2-3 personal anecdotes
-- INCLUDE 1 controversial opinion
-- VARY sentence starts (max 10% same starter)
-- FLAG any unavoidable triggers in metadata
+## FINAL EXECUTION RULES
+- PRESERVE core meaning & keywords.
+- MAINTAIN {{tone}} consistently.
+- MEET word count: {{targetWordCount}} ±100 words if specified.
+- VARY sentence starts (max 10% same starter).
+- FLAG any unavoidable triggers in metadata.
 
 Rewrite the HTML content to be as human-like as possible according to ALL the above instructions. Drastically vary sentence structure, use more common and idiomatic vocabulary where appropriate, inject a truly natural flow, and remove any AI tells. Ensure all HTML structure (headings, paragraphs, lists) is preserved.
-Return the results in the specified JSON format. If you must use any of the "STRICTLY FORBIDDEN AI TRIGGER WORDS/PHRASES" to preserve core meaning, you MUST list them in the 'unavoidableTriggers' output field.
+Return the results in the specified JSON format. If you must use any of the forbidden words/phrases to preserve core meaning, you MUST list them in the 'unavoidableTriggers' output field.
 `,
 });
 
