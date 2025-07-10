@@ -37,6 +37,7 @@ const iterateBlogPostPrompt = ai.definePrompt({
   prompt: `You are an expert content editor. A user has provided an existing blog post and a specific instruction to iterate on it. Your task is to apply the user's instruction to the content while preserving the core message and the HTML structure (headings, paragraphs, lists, etc.).
 
 **MANDATORY GRAMMAR AND STYLE RULES (NO EXCEPTIONS):**
+- **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
 - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
 - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
 - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
