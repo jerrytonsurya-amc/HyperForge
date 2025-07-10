@@ -906,3 +906,5 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     </Card>
   );
 }
+
+    
