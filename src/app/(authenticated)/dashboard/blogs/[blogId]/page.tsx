@@ -3,6 +3,9 @@
 
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useForm, FormProvider } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -20,6 +23,8 @@ import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogCompl
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { saveAs } from 'file-saver';
 import { Timestamp } from 'firebase/firestore';
+import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -54,6 +59,20 @@ interface EditableBlogData {
   complianceRejectionReason?: BlogDocument['complianceRejectionReason'];
   workspaceId?: BlogDocument['workspaceId'];
 }
+
+// Schema for the form context needed by AiToolsPanel
+const blogReviewSchema = z.object({
+  blogTitle: z.string(),
+  primaryKeyword: z.string(),
+  secondaryKeyword: z.string(),
+  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
+  targetWordCount: z.coerce.number(),
+  referenceUrls: z.string().optional(),
+  blogStructure: z.string().optional(),
+});
+
+type BlogReviewFormValues = z.infer<typeof blogReviewSchema>;
+
 
 export default function EditBlogPage() {
   const params = useParams();
@@ -90,6 +109,8 @@ export default function EditBlogPage() {
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [initialBlogData, setInitialBlogData] = useState<EditableBlogData | null>(null);
+  const [initialAiPanelProps, setInitialAiPanelProps] = useState<any>(null);
+
 
   const viewMode = searchParams.get('view');
   const isWorkspaceView = searchParams.get('workspaceView') === 'true' && viewMode !== 'compliance';
@@ -110,6 +131,17 @@ export default function EditBlogPage() {
   const [textToCommentOn, setTextToCommentOn] = useState<string>('');
   const [isCommentDialogOpen, setIsCommentDialogOpen] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
+
+  const form = useForm<BlogReviewFormValues>({
+    resolver: zodResolver(blogReviewSchema),
+    defaultValues: {
+      blogTitle: '',
+      primaryKeyword: 'N/A', // Set default non-empty values
+      secondaryKeyword: 'N/A',
+      tone: 'Informative',
+      targetWordCount: 0,
+    },
+  });
 
 
   const updateWordCount = useCallback((htmlContent: string) => {
@@ -153,6 +185,22 @@ export default function EditBlogPage() {
             setBlogAuthorId(blogData.userId);
             setBlogWorkspaceId(blogData.workspaceId);
 
+            const initialPanelProps = {
+                blogPostContent: currentContent,
+                metaTitle: blogData.metaTitle || "",
+                metaDescription: blogData.metaDescription || "",
+            };
+
+            setInitialAiPanelProps(initialPanelProps);
+            
+            form.reset({
+              blogTitle: blogData.title,
+              primaryKeyword: 'N/A', // Not available on blog doc, default needed for schema
+              secondaryKeyword: 'N/A',
+              tone: blogData.tone as BlogReviewFormValues['tone'] || 'Informative',
+              targetWordCount: 0, // Not available on blog doc
+            });
+
 
             setInitialBlogData({
               title: blogData.title,
@@ -190,7 +238,7 @@ export default function EditBlogPage() {
     return () => {
       isMounted = false;
     };
-  }, [blogId, router, toast, updateWordCount]);
+  }, [blogId, router, toast, updateWordCount, form]);
 
   useEffect(() => {
     if (contentEditableRef.current && contentEditableRef.current.innerHTML !== editorContentHtml) {
@@ -829,6 +877,26 @@ export default function EditBlogPage() {
             </ScrollArea>
           </div>
         </div>
+        
+        {isWorkspaceView && (
+          <Accordion type="single" collapsible className="w-full">
+            <AccordionItem value="ai-tools">
+              <AccordionTrigger>
+                  <span className="text-lg font-semibold">AI Analysis Tools</span>
+              </AccordionTrigger>
+              <AccordionContent>
+                <FormProvider {...form}>
+                    <AiToolsPanel
+                        form={form}
+                        view="workspace_review"
+                        initialGenerationResult={initialAiPanelProps}
+                        key={blogId} 
+                    />
+                </FormProvider>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        )}
 
         {isComplianceView && (
           <>

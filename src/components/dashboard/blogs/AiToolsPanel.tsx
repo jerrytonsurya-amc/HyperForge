@@ -84,7 +84,7 @@ const RichTextToolbarMock = ({
 };
 
 interface AiToolsPanelProps {
-  form: UseFormReturn<BlogGenerationFormValues>;
+  form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
   initialGenerationResult?: GenerateBlogPostOutput | null;
 }
@@ -122,8 +122,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     if (initialGenerationResult) {
       const newContent = initialGenerationResult.blogPostContent || '';
       setGeneratedContent(newContent);
-      setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
-      setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      if (view === 'generator' || view === 'workspace_review') {
+        setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
+        setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+      }
       setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
       
       if (editorRef.current) {
@@ -133,7 +135,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
       resetScoresAndAnalysis();
     }
-  }, [initialGenerationResult]);
+  }, [initialGenerationResult, view]);
 
 
   const countWords = (text: string): number => {
@@ -326,7 +328,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
  const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
+    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
       setPreviousAuthenticityScore(null);
@@ -374,7 +376,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
   
   const handleCheckPlagiarism = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML;
+    const currentEditorHtml = contentHtmlToCheck || editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setPlagiarismCheckResult(null);
       toast({ title: 'Nothing to Assess', description: 'Please generate or write content in the editor.', variant: 'destructive' });
@@ -560,7 +562,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
   };
 
   const handleIterate = async () => {
-    const currentEditorContent = editorRef.current?.innerHTML;
+    const currentEditorContent = editorRef.current?.innerHTML || initialGenerationResult?.blogPostContent;
     if (!currentEditorContent || !currentEditorContent.trim()) {
       toast({ title: 'Nothing to Iterate On', description: 'Please generate content first.', variant: 'destructive' });
       return;
@@ -621,10 +623,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
   return (
     <Card className="shadow-lg rounded-xl">
+       {view === 'generator' && (
       <CardHeader>
         <CardTitle className="text-2xl">Generated Content & Analysis</CardTitle>
         <CardDescription>Review and edit your AI-generated blog post. Use the tools below to refine and analyze it.</CardDescription>
       </CardHeader>
+       )}
       <CardContent className="flex flex-col">
       <TooltipProvider>
         {view === 'generator' && (
@@ -714,7 +718,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         
         <Separator className="my-6" />
 
-        <div className="mt-6 space-y-6"> 
+        <div className="space-y-6"> 
           <div className="space-y-2">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                {view === 'generator' && (
@@ -753,7 +757,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 onClick={handleCheckOnPageSEOScoreManually} 
                 variant="outline" 
                 className="w-full" 
-                disabled={allOperationsDisabled || !editorRef.current?.innerHTML.trim()}
+                disabled={allOperationsDisabled || (view === 'generator' && !editorRef.current?.innerHTML.trim())}
               >
                 {isEstimatingRanking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GaugeCircle className="mr-2 h-4 w-4" />}
                 Check On-Page SEO Score
