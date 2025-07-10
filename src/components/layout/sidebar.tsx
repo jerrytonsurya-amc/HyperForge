@@ -65,11 +65,13 @@ export function Sidebar() {
     );
   }, [userRole]);
 
+  const homeLink = pathname === '/dashboard/admin' ? '/dashboard/admin' : '/dashboard';
+
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
       <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col border-r bg-sidebar text-sidebar-foreground shadow-lg md:flex">
         <div className="flex h-16 items-center border-b border-sidebar-border px-6">
-          <Link href="/dashboard" className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground">
+          <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground">
             <Bot className="h-7 w-7 text-sidebar-primary" />
             <span className="text-lg">Textify AI</span>
           </Link>

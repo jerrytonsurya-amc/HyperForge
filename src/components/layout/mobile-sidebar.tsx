@@ -68,6 +68,8 @@ export function MobileSidebar() {
     );
   }, [userRole]);
 
+  const homeLink = pathname === '/dashboard/admin' ? '/dashboard/admin' : '/dashboard';
+
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
@@ -84,7 +86,7 @@ export function MobileSidebar() {
         <SheetContent side="left" className="flex flex-col p-0 bg-sidebar text-sidebar-foreground">
           <SheetHeader className="p-4 border-b border-sidebar-border">
             <SheetTitle className="flex items-center gap-2 text-left">
-              <Link href="/dashboard" className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground" onClick={() => setIsOpen(false)}>
+              <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground" onClick={() => setIsOpen(false)}>
                 <Bot className="h-7 w-7 text-sidebar-primary" />
                 <span className="text-lg">Textify AI</span>
               </Link>
