@@ -139,15 +139,37 @@ export default function AdminDashboardPage() {
 
 
   const uniqueAuthors = useMemo(() => {
-    if (!allBlogs) return [];
+    if (!allBlogs || !allMembers) return [];
+    
     const authorMap = new Map<string, { id: string, name: string }>();
+
+    allMembers.forEach(member => {
+        // Prioritize member name over blog writer name (which might be an email)
+        if (member.userId) {
+            authorMap.set(member.userId, { id: member.userId, name: member.email });
+        }
+    });
+
     allBlogs.forEach(blog => {
         if (blog.userId && blog.writerName) {
-            authorMap.set(blog.userId, { id: blog.userId, name: blog.writerName });
+            // If the author from the blog is not in the members list yet, add them.
+            // Or if the blog has a more descriptive name, we could decide which to use.
+            // For now, if the member exists, we keep their name from the members list.
+            if (!authorMap.has(blog.userId)) {
+                authorMap.set(blog.userId, { id: blog.userId, name: blog.writerName });
+            } else {
+                // Example of enriching data: if writerName from blog is not an email, prefer it
+                const existing = authorMap.get(blog.userId)!;
+                if (!existing.name.includes('@') && blog.writerName && !blog.writerName.includes('@')) {
+                   // Keep existing if it's already a good name
+                } else if (blog.writerName && !blog.writerName.includes('@')) {
+                    authorMap.set(blog.userId, { ...existing, name: blog.writerName });
+                }
+            }
         }
     });
     return Array.from(authorMap.values()).sort((a,b) => a.name.localeCompare(b.name));
-  }, [allBlogs]);
+  }, [allBlogs, allMembers]);
 
   const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
     if (!allBlogs) {
@@ -210,34 +232,46 @@ export default function AdminDashboardPage() {
 
   const topPerformers = useMemo(() => {
     if (!filteredBlogs || !allMembers || !workspaceMap) return [];
-
+  
     const articleCounts = new Map<string, { name: string, count: number }>();
-    filteredBlogs.forEach(blog => {
-        if (blog.userId && blog.writerName) {
-            const current = articleCounts.get(blog.userId) || { name: blog.writerName, count: 0 };
-            current.count += 1;
-            articleCounts.set(blog.userId, current);
+    const authorNames = new Map<string, string>();
+  
+    // Get the best name for each user from members list
+    allMembers.forEach(member => {
+        authorNames.set(member.userId, member.email); // Default to email
+    });
+    allBlogs.forEach(blog => {
+        if (blog.writerName && !blog.writerName.includes('@')) {
+            authorNames.set(blog.userId, blog.writerName); // Prefer display name
         }
     });
-
+  
+    filteredBlogs.forEach(blog => {
+      if (blog.userId) {
+        const name = authorNames.get(blog.userId) || blog.writerName || 'Unknown Author';
+        const current = articleCounts.get(blog.userId) || { name, count: 0 };
+        current.count += 1;
+        articleCounts.set(blog.userId, current);
+      }
+    });
+  
     const authorWorkspaces = new Map<string, Set<string>>();
     allMembers.forEach(member => {
-        if (!authorWorkspaces.has(member.userId)) {
-            authorWorkspaces.set(member.userId, new Set());
-        }
-        authorWorkspaces.get(member.userId)?.add(workspaceMap.get(member.workspaceId) || 'Unknown');
+      if (!authorWorkspaces.has(member.userId)) {
+        authorWorkspaces.set(member.userId, new Set());
+      }
+      authorWorkspaces.get(member.userId)?.add(workspaceMap.get(member.workspaceId) || 'Unknown');
     });
-
+  
     return Array.from(articleCounts.entries())
-        .map(([userId, data]) => ({
-            authorId: userId,
-            authorName: data.name,
-            articleCount: data.count,
-            workspaces: Array.from(authorWorkspaces.get(userId) || []),
-        }))
-        .sort((a, b) => b.articleCount - a.articleCount);
-
-  }, [filteredBlogs, allMembers, workspaceMap]);
+      .map(([userId, data]) => ({
+        authorId: userId,
+        authorName: data.name,
+        articleCount: data.count,
+        workspaces: Array.from(authorWorkspaces.get(userId) || []),
+      }))
+      .sort((a, b) => b.articleCount - a.articleCount);
+  }, [filteredBlogs, allMembers, allBlogs, workspaceMap]);
   
   const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
 
@@ -453,10 +487,10 @@ export default function AdminDashboardPage() {
                 {topPerformers.length > 0 ? topPerformers.map(performer => (
                     <div key={performer.authorId} className="flex items-center gap-4">
                         <Avatar className="h-10 w-10">
-                            <AvatarFallback>{performer.authorName.charAt(0)}</AvatarFallback>
+                            <AvatarFallback>{performer.authorName.charAt(0).toUpperCase()}</AvatarFallback>
                         </Avatar>
-                        <div className="flex-1">
-                            <p className="font-semibold text-sm">{performer.authorName}</p>
+                        <div className="flex-1 min-w-0">
+                            <p className="font-semibold text-sm truncate" title={performer.authorName}>{performer.authorName}</p>
                             <div className="text-xs text-muted-foreground flex flex-wrap gap-x-2">
                                <span>{performer.articleCount} article(s)</span>
                                {performer.workspaces.length > 0 && (
@@ -477,5 +511,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-    
