@@ -49,7 +49,7 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
     }
 };
 
-const StatCard = ({ title, value, icon: Icon, comparisonValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, comparisonLabel?: string }) => {
+const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, previousValue?: string | number, comparisonLabel?: string }) => {
   const hasComparison = typeof comparisonValue === 'number' && isFinite(comparisonValue);
   const isPositive = hasComparison && comparisonValue >= 0;
   const isNegative = hasComparison && comparisonValue < 0;
@@ -63,13 +63,16 @@ const StatCard = ({ title, value, icon: Icon, comparisonValue, comparisonLabel }
       <CardContent>
         <div className="text-2xl font-bold">{value}</div>
         {hasComparison && (
-          <p className="text-xs text-muted-foreground flex items-center gap-1">
-            <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
-                {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
-                {Math.abs(comparisonValue)}%
-            </span>
-             {comparisonLabel}
-          </p>
+          <div className="text-xs text-muted-foreground">
+            <div className="flex items-center gap-1">
+                <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
+                    {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
+                    {Math.abs(comparisonValue)}%
+                </span>
+                <span>vs. prev. period</span>
+            </div>
+             {typeof previousValue !== 'undefined' && <div className="mt-1">({previousValue} in comparison)</div>}
+          </div>
         )}
       </CardContent>
     </Card>
@@ -187,7 +190,7 @@ export default function AdminDashboardPage() {
     );
   }
   
-  const showComparisonMetrics = compare && comparisonPeriodBlogs.length > 0;
+  const showComparisonMetrics = compare && (comparisonPeriodBlogs.length > 0 || !comparisonDateRange || !comparisonDateRange.from || !comparisonDateRange.to);
 
   return (
     <div className="space-y-6">
@@ -289,11 +292,11 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} comparisonLabel="vs. comparison period" />
-        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
-        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
-        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
-        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
+        <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} previousValue={showComparisonMetrics ? previousMetrics.totalBlogs : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} />
+        <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} previousValue={showComparisonMetrics ? previousMetrics.reviewApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
+        <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} previousValue={showComparisonMetrics ? previousMetrics.reviewDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
+        <StatCard title="Compliance Approved" value={currentMetrics.complianceApproved} icon={ShieldCheckIcon} previousValue={showComparisonMetrics ? previousMetrics.complianceApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceApproved, previousMetrics.complianceApproved) : undefined} />
+        <StatCard title="Compliance Disapproved" value={currentMetrics.complianceDisapproved} icon={ShieldX} previousValue={showComparisonMetrics ? previousMetrics.complianceDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.complianceDisapproved, previousMetrics.complianceDisapproved) : undefined} />
         <StatCard title="Total Workspaces" value={workspaces?.length ?? 0} icon={Users} />
       </div>
 
