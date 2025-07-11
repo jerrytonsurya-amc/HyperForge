@@ -17,6 +17,7 @@ export const ai = genkit({
     googleAI({
       apiKey: apiKey,
       apiVersion: 'v1beta', // Ensure v1beta for newer/specific models like 2.0-flash
+      dataSharing: 'disabled', // Disable data sharing to prevent unnecessary API calls
     })
   ],
   model: 'googleai/gemini-2.0-flash', // User specified model
