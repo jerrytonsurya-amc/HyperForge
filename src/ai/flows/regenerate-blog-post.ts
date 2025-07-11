@@ -114,6 +114,7 @@ export async function regenerateBlogPost(
     return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
   } catch (error: any) {
       console.error('[regenerateBlogPost] Top-level error during blog post regeneration:', error);
+      // Forward the detailed error message from the flow
       throw new Error(`Failed to regenerate blog post: ${error.message || 'An unexpected server error occurred.'}`);
   }
 }
@@ -247,8 +248,8 @@ const regenerateBlogPostFlow = ai.defineFlow(
         detailMessage = error;
       }
       console.error(`[regenerateBlogPostFlow] Full error detail: ${detailMessage}`);
-      // Throw a simpler, client-safe error
-      throw new Error('Failed to regenerate blog post due to a server-side issue. Check server logs for details or try again.');
+      // Throw a new error that includes the detailed message, which will be caught by the calling function.
+      throw new Error(detailMessage);
     }
   }
 );

@@ -121,6 +121,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
     return { ...flowResult, referenceFetchResults: referenceFetchResults.length > 0 ? referenceFetchResults : undefined };
   } catch (error: any) {
       console.error('[generateBlogPost] Top-level error during blog post generation:', error);
+      // Forward the detailed error message from the flow
       throw new Error(`Failed to generate blog post: ${error.message || 'An unexpected server error occurred.'}`);
   }
 }
@@ -249,8 +250,8 @@ const generateBlogPostFlow = ai.defineFlow(
         detailMessage = error;
       }
       console.error(`[generateBlogPostFlow] Full error detail: ${detailMessage}`);
-      // Throw a simpler, client-safe error
-      throw new Error('Failed to generate blog post due to a server-side issue. Check server logs for details or try again.');
+      // Throw a new error that includes the detailed message, which will be caught by the calling function.
+      throw new Error(detailMessage);
     }
   }
 );
