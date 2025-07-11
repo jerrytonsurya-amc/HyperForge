@@ -74,7 +74,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
                 console.warn(`[generateBlogPost] Invalid URL skipped: ${url}`);
                 return false;
             }
-        }).slice(0, 10); // Limit to top 10
+        }).slice(0, 3); // Limit to top 3
     }
 
     if (urlsToFetch.length > 0) {
