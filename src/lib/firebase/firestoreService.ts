@@ -19,7 +19,7 @@ export interface BlogData {
   metaDescription: string;
   writerName: string;
   tone?: string;
-  authenticityScore?: number | null; // <-- ADDED
+  authenticityScore?: number | null;
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
@@ -78,6 +78,17 @@ export interface ProcessInviteResult {
   status: 'newly_joined' | 'already_active_member' | 'reactivated_member';
 }
 
+export interface HumanizationLog {
+  id?: string;
+  blogId: string;
+  userId: string;
+  userName: string;
+  humanizedAt: FieldValue;
+  humanizationLevel: number;
+  scoreBefore: number | null;
+  scoreAfter: number | null;
+}
+
 
 // Function to save a new blog post (personal initially)
 export const saveBlogPost = async (
@@ -88,10 +99,9 @@ export const saveBlogPost = async (
   metaDescription: string,
   writerName: string,
   tone?: string,
-  authenticityScore?: number | null, // <-- ADDED
+  authenticityScore?: number | null,
 ): Promise<string> => {
   try {
-    // Simplified object for more reliable initial creation
     const docRef = await addDoc(collection(db, 'blogs'), {
       userId,
       title,
@@ -100,7 +110,7 @@ export const saveBlogPost = async (
       metaDescription,
       writerName,
       tone: tone || null,
-      authenticityScore: authenticityScore ?? null, // <-- ADDED
+      authenticityScore: authenticityScore ?? null,
       workspaceId: null,
       reviewStatus: 'draft',
       comments: [],
@@ -263,7 +273,7 @@ export const updateBlogPostContent = async (
   contentHtml: string,
   metaTitle: string,
   metaDescription: string,
-  authenticityScore?: number | null, // <-- ADDED
+  authenticityScore?: number | null,
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
@@ -272,7 +282,7 @@ export const updateBlogPostContent = async (
       contentHtml,
       metaTitle,
       metaDescription,
-      authenticityScore: authenticityScore ?? null, // <-- ADDED
+      authenticityScore: authenticityScore ?? null,
       updatedAt: serverTimestamp() as Timestamp,
     });
   } catch (error) {
@@ -677,6 +687,21 @@ export const updateBlogComplianceStatus = async (
     throw new Error('Could not update blog compliance status.');
   }
 };
+
+// --- Humanization Log Functions ---
+export const logHumanizationEvent = async (logData: Omit<HumanizationLog, 'humanizedAt'>): Promise<void> => {
+  try {
+    await addDoc(collection(db, 'humanizationLogs'), {
+      ...logData,
+      humanizedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error('Error logging humanization event: ', error);
+    // We don't throw an error here to prevent the UI from failing if logging fails.
+    // It's a non-critical operation.
+  }
+};
+
 
 // --- Admin Functions ---
 export const getAllBlogsForAdmin = async (): Promise<BlogDocument[]> => {

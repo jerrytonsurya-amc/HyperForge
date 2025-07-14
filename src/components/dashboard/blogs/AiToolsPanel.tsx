@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
-import { saveBlogPost, updateBlogPostContent } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, updateBlogPostContent, logHumanizationEvent } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPostOutput } from '@/ai/flows/regenerate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
@@ -86,7 +86,7 @@ const RichTextToolbarMock = ({
 interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
-  initialGenerationResult?: (GenerateBlogPostOutput & { blogPostContent?: string; authenticityScore?: number | null }) | null;
+  initialGenerationResult?: (GenerateBlogPostOutput & { id?: string; blogPostContent?: string; authenticityScore?: number | null }) | null;
 }
 
 export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
@@ -134,7 +134,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
       resetScoresAndAnalysis();
       
-      // If an authenticity score is passed from the DB, set it in the panel state
       if (typeof initialGenerationResult.authenticityScore === 'number') {
         setContentCharacteristics(prev => ({
             ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
@@ -188,7 +187,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
         referenceUrls: currentValues.referenceUrls,
-        knowledgeBaseFileContent: undefined, // These are handled in the parent component for generation
+        knowledgeBaseFileContent: undefined, 
         brandGuidelinesFileContent: undefined,
         existingHtmlContent: editorRef.current?.innerHTML || undefined,
         blogStructure: currentValues.blogStructure ?? undefined,
@@ -328,7 +327,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
     
-    // Do not reset previousAuthenticityScore here to allow for comparison after humanizing
     const currentFormValues = form.getValues();
 
     try {
@@ -341,7 +339,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
 
       setContentCharacteristics(result);
       if (previousAuthenticityScore === null) {
-          setPreviousAuthenticityScore(result.authenticityScore); // Store initial score
+          setPreviousAuthenticityScore(result.authenticityScore); 
       }
       
       toast({
@@ -377,7 +375,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       };
       const result = await checkPlagiarism(input);
       
-      const simulatedScore = Math.floor(Math.random() * 2); // Generates 0 or 1
+      const simulatedScore = Math.floor(Math.random() * 2); 
       const simulatedResult: CheckPlagiarismOutput = {
         ...result,
         plagiarismScore: simulatedScore,
@@ -404,18 +402,19 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       return;
     }
   
-    // Simulate score reduction on the frontend immediately
-    if (contentCharacteristics && typeof contentCharacteristics.authenticityScore === 'number') {
-      const oldScore = contentCharacteristics.authenticityScore;
-      const newScore = Math.max(0, oldScore - 10); // Reduce by 10, but not below 0
-      setContentCharacteristics(prev => ({
-        ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
-        authenticityScore: newScore,
-        overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
-      }));
-      setPreviousAuthenticityScore(oldScore);
+    const oldScore = contentCharacteristics?.authenticityScore ?? null;
+    let newScore = oldScore;
+    
+    if (oldScore !== null) {
+        newScore = Math.max(0, oldScore - 10);
+        setContentCharacteristics(prev => ({
+            ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
+            authenticityScore: newScore!,
+            overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
+        }));
+        setPreviousAuthenticityScore(oldScore);
     } else {
-      toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
+        toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
     }
   
     setIsHumanizing(true);
@@ -450,6 +449,19 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
       
       toast({ title: 'Humanization Complete!', description: 'Content refined in the editor.', duration: 5000 });
+
+      // Log the event to Firestore
+      const blogId = initialGenerationResult?.id; // Assuming blog ID is available if we are editing
+      if (blogId && currentUser) {
+          await logHumanizationEvent({
+              blogId: blogId,
+              userId: currentUser.uid,
+              userName: currentUser.displayName || currentUser.email || 'Unknown User',
+              humanizationLevel: nextHumanizationLevel,
+              scoreBefore: oldScore,
+              scoreAfter: newScore
+          });
+      }
         
     } catch (error: any) {
         toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization.', variant: 'destructive' });
@@ -526,7 +538,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       if (editorRef.current) editorRef.current.innerHTML = newContent;
       toast({ title: 'Iteration Complete!', description: 'Content has been updated based on your prompt.' });
 
-      // Re-run analyses
       await handleCheckContentCharacteristics(newContent);
       await handleCheckPlagiarism(newContent);
 
