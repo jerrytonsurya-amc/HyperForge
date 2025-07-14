@@ -105,9 +105,16 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                 <CardDescription className="text-xs space-y-0.5">
                   <span>By: {blog.writerName}</span> <br />
                   <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span> <br />
-                  <span>
-                    Workspace Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
-                  </span>
+                  <div className='flex flex-wrap gap-1 items-center'>
+                    <span>
+                      Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
+                    </span>
+                     {typeof blog.authenticityScore === 'number' && (
+                        <span>
+                            AI Score: <Badge variant="secondary" className="ml-1 text-xs px-1.5 py-0.5">{blog.authenticityScore}%</Badge>
+                        </span>
+                    )}
+                  </div>
                   {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
                     <span className="block text-xs text-muted-foreground mt-0.5">
                       {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
@@ -501,4 +508,3 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
-
