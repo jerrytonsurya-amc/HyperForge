@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, FileDown, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
+import { Loader2, Save, Trash2, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,7 +24,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Timestamp } from 'firebase/firestore';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { saveAs } from 'file-saver';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -391,48 +390,6 @@ export default function EditBlogPage() {
     }
   };
 
-  const handleDownloadDoc = () => {
-    const contentToDownload = `Title: ${title}\n\nMeta Title: ${metaTitle}\nMeta Description: ${metaDescription}\n\nContent:\n${contentEditableRef.current?.innerText || editorContentHtml.replace(/<[^>]+>/g, '')}`;
-    const blob = new Blob([contentToDownload], { type: 'text/plain;charset=utf-8' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `${title.replace(/\s+/g, '_') || 'blog_post'}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast({ title: "Downloaded", description: "Blog post downloaded as .txt file."});
-  };
-
-  const handleDownloadDocx = async () => {
-    const contentText = contentEditableRef.current?.innerText;
-    if (!contentText || !contentText.trim()) {
-      toast({ title: "Nothing to Download", description: "Editor content is empty.", variant: "destructive" });
-      return;
-    }
-    
-    try {
-      const response = await fetch('/api/download-docx', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ textContent: contentText }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || 'Failed to generate document');
-      }
-
-      const blob = await response.blob();
-      saveAs(blob, `${title.replace(/\s+/g, '_') || 'blog_post'}.docx`);
-      toast({ title: "Downloaded", description: "Blog post downloaded as .docx file." });
-
-    } catch (error: any) {
-      console.error("Error generating DOCX:", error);
-      toast({ title: "Download Failed", description: `Could not generate Word document: ${error.message}`, variant: "destructive" });
-    }
-  };
-
-
   const { mutate: changeReviewStatus, isPending: isChangingStatus } = useMutation({
     mutationFn: async (newStatus: 'approved' | 'rejected') => {
       if (!blogId || !user?.uid || !blogWorkspaceId) {
@@ -776,7 +733,6 @@ export default function EditBlogPage() {
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
             {isWorkspaceView && user && (
               <div className="flex flex-wrap gap-2">
-                <Button onClick={handleDownloadDocx} variant="outline" size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.docx)</Button>
                 <Button
                   onClick={handleApprove}
                   disabled={allOperationsDisabled || currentReviewStatus === 'approved'}
@@ -800,7 +756,6 @@ export default function EditBlogPage() {
             )}
              {isComplianceView && user && (
                 <div className="flex flex-wrap gap-2">
-                    <Button onClick={handleDownloadDocx} variant="outline" size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.docx)</Button>
                     <Button
                     onClick={handleSetCompliant}
                     disabled={allOperationsDisabled || currentComplianceStatus === 'compliant'}
@@ -824,7 +779,6 @@ export default function EditBlogPage() {
             )}
              {(!isWorkspaceView && !isComplianceView) && (
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={handleDownloadDoc} disabled={allOperationsDisabled} size="sm"><FileDown className="mr-2 h-4 w-4" />Download (.txt)</Button>
                 {user?.uid === blogAuthorId && <Button variant="destructive" onClick={handleDelete} disabled={allOperationsDisabled} size="sm" className="ml-auto"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>}
               </div>
             )}
