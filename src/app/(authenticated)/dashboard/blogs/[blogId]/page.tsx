@@ -49,7 +49,7 @@ interface EditableBlogData {
   contentHtml: string;
   metaTitle: string;
   metaDescription: string;
-  authenticityScore?: number | null; // <-- ADDED
+  authenticityScore?: number | null;
   reviewStatus?: BlogDocument['reviewStatus'];
   reviewerName?: BlogDocument['reviewerName'];
   comments?: Comment[];
@@ -102,6 +102,7 @@ export default function EditBlogPage() {
   const [currentComplianceNotes, setCurrentComplianceNotes] = useState<BlogDocument['complianceNotes']>(null);
   const [currentComplianceOfficerName, setCurrentComplianceOfficerName] = useState<BlogDocument['complianceOfficerName']>(null);
   const [currentComplianceRejectionReason, setCurrentComplianceRejectionReason] = useState<BlogDocument['complianceRejectionReason']>(null);
+  const [currentAuthenticityScore, setCurrentAuthenticityScore] = useState<number | null | undefined>(undefined);
   const [blogAuthorId, setBlogAuthorId] = useState<string | null>(null);
   const [blogWorkspaceId, setBlogWorkspaceId] = useState<string | null | undefined>(null);
 
@@ -180,6 +181,7 @@ export default function EditBlogPage() {
             setCurrentComplianceNotes(blogData.complianceNotes);
             setCurrentComplianceOfficerName(blogData.complianceOfficerName);
             setCurrentComplianceRejectionReason(blogData.complianceRejectionReason);
+            setCurrentAuthenticityScore(blogData.authenticityScore);
             setComplianceResultSummary(blogData.complianceNotes || null); 
             setBlogAuthorId(blogData.userId);
             setBlogWorkspaceId(blogData.workspaceId);
@@ -188,7 +190,7 @@ export default function EditBlogPage() {
                 blogPostContent: currentContent,
                 metaTitle: blogData.metaTitle || "",
                 metaDescription: blogData.metaDescription || "",
-                authenticityScore: blogData.authenticityScore, // <-- ADDED
+                authenticityScore: blogData.authenticityScore,
             };
 
             setInitialAiPanelProps(initialPanelProps);
@@ -207,7 +209,7 @@ export default function EditBlogPage() {
               contentHtml: currentContent,
               metaTitle: blogData.metaTitle || "",
               metaDescription: blogData.metaDescription || "",
-              authenticityScore: blogData.authenticityScore, // <-- ADDED
+              authenticityScore: blogData.authenticityScore,
               reviewStatus: blogData.reviewStatus,
               reviewerName: blogData.reviewerName,
               comments: blogData.comments || [],
@@ -266,7 +268,7 @@ export default function EditBlogPage() {
         currentData.contentHtml === initialBlogData.contentHtml &&
         currentData.metaTitle === initialBlogData.metaTitle &&
         currentData.metaDescription === initialBlogData.metaDescription &&
-        currentData.authenticityScore === initialBlogData.authenticityScore // <-- ADDED
+        currentData.authenticityScore === initialBlogData.authenticityScore
         ) {
       return;
     }
@@ -276,8 +278,8 @@ export default function EditBlogPage() {
     setSaveStatus("saving");
 
     try {
-      await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription, currentData.authenticityScore); // <-- UPDATED
-      setInitialBlogData(prev => ({...prev, ...currentData})); // <-- UPDATED to be simpler
+      await updateBlogPostContent(blogId, currentData.title, currentData.contentHtml, currentData.metaTitle, currentData.metaDescription, currentData.authenticityScore);
+      setInitialBlogData(prev => ({...prev, ...currentData}));
       setSaveStatus("saved");
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', user?.uid] });
@@ -706,14 +708,17 @@ export default function EditBlogPage() {
           <div className="flex-grow">
             <CardTitle className="font-headline text-2xl">{pageTitleText}</CardTitle>
             <CardDescription>{pageDescriptionText}</CardDescription>
-            <div className="mt-2 space-y-1">
+            <div className="mt-2 space-y-1 flex flex-wrap items-center gap-x-2 gap-y-1">
               {currentReviewStatus && !isComplianceView && (
                 <Badge variant={getStatusBadgeVariant(currentReviewStatus)} className="capitalize">
                   Workspace Status: {currentReviewStatus.replace('inReview', 'In Review')}
                 </Badge>
               )}
+              {typeof currentAuthenticityScore === 'number' && !isComplianceView && (
+                  <Badge variant="secondary">AI Score: {currentAuthenticityScore}%</Badge>
+              )}
               {isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected') && currentReviewerName && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground w-full">
                   {currentReviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {currentReviewerName}
                 </p>
               )}
@@ -728,7 +733,7 @@ export default function EditBlogPage() {
                         </p>
                     )}
                     {currentComplianceStatus === 'nonCompliant' && currentComplianceRejectionReason && (
-                         <div className="mt-1 p-2 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
+                         <div className="mt-1 p-2 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5 w-full">
                             <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-0.5" />
                             <span>Rejection Reason: {currentComplianceRejectionReason}</span>
                          </div>
