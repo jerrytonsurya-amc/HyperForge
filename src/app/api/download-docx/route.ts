@@ -1,6 +1,8 @@
 
 import { NextResponse, type NextRequest } from 'next/server';
 import htmlToDocx from 'html-to-docx';
+import { JSDOM } from 'jsdom';
+import DOMPurify from 'dompurify';
 
 // This API route handles the conversion of HTML to DOCX on the server-side.
 export async function POST(req: NextRequest) {
@@ -12,11 +14,16 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ message: 'Missing htmlContent' }, { status: 400 });
         }
 
-        const fileBuffer = await htmlToDocx(htmlContent, undefined, {
+        // Sanitize the HTML on the server before conversion to prevent corruption
+        const window = new JSDOM('').window;
+        const purify = DOMPurify(window);
+        const cleanHtml = purify.sanitize(htmlContent);
+
+        const fileBuffer = await htmlToDocx(cleanHtml, undefined, {
             margins: { top: 720, right: 720, bottom: 720, left: 720 },
         });
 
-        // Return the DOCX file as a blob
+        // The library returns a Buffer on Node.js
         return new NextResponse(fileBuffer, {
             status: 200,
             headers: {
