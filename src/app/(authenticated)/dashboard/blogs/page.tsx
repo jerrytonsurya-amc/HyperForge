@@ -173,6 +173,9 @@ export default function MyBlogsPage() {
                     {blog.tone && (
                       <Badge variant="outline" className="ml-2 capitalize">{blog.tone}</Badge>
                     )}
+                    {typeof blog.authenticityScore === 'number' && (
+                        <Badge variant="secondary" className="ml-2">AI Score: {blog.authenticityScore}%</Badge>
+                    )}
                     {blog.workspaceId && <span className="block text-primary dark:text-primary/80 mt-1"> (In Workspace Review: {blog.reviewStatus || 'Draft'})</span>}
                   </CardDescription>
                 </CardHeader>
