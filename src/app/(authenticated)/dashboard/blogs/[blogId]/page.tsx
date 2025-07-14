@@ -192,6 +192,7 @@ export default function EditBlogPage() {
                 metaTitle: blogData.metaTitle || "",
                 metaDescription: blogData.metaDescription || "",
                 authenticityScore: blogData.authenticityScore,
+                id: blogData.id,
             };
 
             setInitialAiPanelProps(initialPanelProps);
@@ -403,16 +404,17 @@ export default function EditBlogPage() {
   };
 
   const handleDownloadDocx = async () => {
-    const htmlContent = contentEditableRef.current?.innerHTML || editorContentHtml;
-    if (!htmlContent) {
+    const contentText = contentEditableRef.current?.innerText;
+    if (!contentText || !contentText.trim()) {
       toast({ title: "Nothing to Download", description: "Editor content is empty.", variant: "destructive" });
       return;
     }
+    
     try {
       const response = await fetch('/api/download-docx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ htmlContent }),
+        body: JSON.stringify({ textContent: contentText }),
       });
 
       if (!response.ok) {
@@ -887,7 +889,7 @@ export default function EditBlogPage() {
                     <AiToolsPanel
                         form={form}
                         view="workspace_review"
-                        initialGenerationResult={{...initialAiPanelProps, id: blogId}}
+                        initialGenerationResult={initialAiPanelProps}
                         key={blogId} 
                     />
                 </FormProvider>

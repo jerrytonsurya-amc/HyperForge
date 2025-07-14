@@ -4,26 +4,23 @@ import htmlToDocx from 'html-to-docx';
 import { JSDOM } from 'jsdom';
 import DOMPurify from 'dompurify';
 
-// This API route handles the conversion of HTML to DOCX on the server-side.
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
-        const { htmlContent } = body;
+        const { textContent } = body;
 
-        if (!htmlContent) {
-            return NextResponse.json({ message: 'Missing htmlContent' }, { status: 400 });
+        if (!textContent) {
+            return NextResponse.json({ message: 'Missing textContent' }, { status: 400 });
         }
-
-        // Sanitize the HTML on the server before conversion to prevent corruption
-        const window = new JSDOM('').window;
-        const purify = DOMPurify(window);
-        const cleanHtml = purify.sanitize(htmlContent);
+        
+        // Wrap the plain text in simple, valid HTML tags.
+        // This avoids issues with complex/invalid HTML from the editor.
+        const cleanHtml = `<p>${textContent.replace(/\n/g, '</p><p>')}</p>`;
 
         const fileBuffer = await htmlToDocx(cleanHtml, undefined, {
             margins: { top: 720, right: 720, bottom: 720, left: 720 },
         });
 
-        // The library returns a Buffer on Node.js
         return new NextResponse(fileBuffer, {
             status: 200,
             headers: {
