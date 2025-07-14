@@ -24,7 +24,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Timestamp } from 'firebase/firestore';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import htmlToDocx from 'html-to-docx';
 import { saveAs } from 'file-saver';
 
 
@@ -410,14 +409,24 @@ export default function EditBlogPage() {
       return;
     }
     try {
-      const fileBuffer = await htmlToDocx(htmlContent, undefined, {
-        margins: { top: 720, right: 720, bottom: 720, left: 720 }, // Standard 1-inch margins
+      const response = await fetch('/api/download-docx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ htmlContent }),
       });
-      saveAs(fileBuffer as Blob, `${title.replace(/\s+/g, '_') || 'blog_post'}.docx`);
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to generate document');
+      }
+
+      const blob = await response.blob();
+      saveAs(blob, `${title.replace(/\s+/g, '_') || 'blog_post'}.docx`);
       toast({ title: "Downloaded", description: "Blog post downloaded as .docx file." });
-    } catch (error) {
+
+    } catch (error: any) {
       console.error("Error generating DOCX:", error);
-      toast({ title: "Download Failed", description: "Could not generate Word document.", variant: "destructive" });
+      toast({ title: "Download Failed", description: `Could not generate Word document: ${error.message}`, variant: "destructive" });
     }
   };
 
