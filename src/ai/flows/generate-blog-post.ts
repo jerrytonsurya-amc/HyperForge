@@ -39,7 +39,8 @@ const GenerateBlogPostInputSchema = z.object({
 export type GenerateBlogPostInput = z.infer<typeof GenerateBlogPostInputSchema>;
 
 const InternalGenerateBlogPostPromptInputSchema = GenerateBlogPostInputSchema.extend({
-  scrapedReferenceStructures: z.string().optional().describe('Combined text content scraped from reference URLs for structural inspiration.')
+  scrapedReferenceStructures: z.string().optional().describe('Combined text content scraped from reference URLs for structural inspiration.'),
+  isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.')
 });
 type InternalGenerateBlogPostPromptInput = z.infer<typeof InternalGenerateBlogPostPromptInputSchema>;
 
@@ -115,6 +116,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
       ...input,
       referenceUrls: input.referenceUrls,
       scrapedReferenceStructures: finalScrapedContentsForPrompt,
+      isInformativeTone: input.tone === 'Informative',
     };
 
     const flowResult = await generateBlogPostFlow(promptInput);
@@ -204,7 +206,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
   2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
   3.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
-      {{#if (eq tone "Informative")}}
+      {{#if isInformativeTone}}
       **STRICT PERSPECTIVE RULE:** For the 'Informative' tone, you MUST write from a third-person perspective (e.g., "The company provides...", "The research shows...", "Users can benefit by..."). Do NOT use first-person language like "I", "we", "our", or "my". The voice should be that of an objective, authoritative organization, not an individual.
       {{else}}
       Use authenticity boosters like personal anecdotes (e.g., "When I first tried this...") to demonstrate experience.
