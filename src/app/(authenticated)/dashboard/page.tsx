@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth, ROLES } from '@/contexts/AuthContext'; 
+import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { generateBlogFromPrompt, type GenerateBlogFromPromptInput, type GenerateBlogFromPromptOutput } from '@/ai/flows/generate-blog-from-prompt-flow';
@@ -26,43 +26,47 @@ import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 
-const directGenerationSchema = z.object({
-  blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
-  primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
-  secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
-  targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
-  referenceUrls: z.string().optional(),
-  blogStructure: z.string().optional(),
-  generationPrompt: z.string().optional(), // Not used here, but needed for type union
-});
+const blogGenerationSchema = z.discriminatedUnion("generationMode", [
+  z.object({
+    generationMode: z.literal("direct"),
+    blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
+    primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
+    secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
+    tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
+    targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
+    referenceUrls: z.string().optional(),
+    blogStructure: z.string().optional(),
+  }),
+  z.object({
+    generationMode: z.literal("prompt"),
+    generationPrompt: z.string().min(10, { message: "Prompt must be at least 10 characters." }),
+    // Optional fields for prompt mode - they are not displayed but keep the form shape consistent
+    blogTitle: z.string().optional(),
+    primaryKeyword: z.string().optional(),
+    secondaryKeyword: z.string().optional(),
+    tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']).optional(),
+    targetWordCount: z.coerce.number().optional(),
+    referenceUrls: z.string().optional(),
+    blogStructure: z.string().optional(),
+  })
+]);
 
-const promptGenerationSchema = z.object({
-  generationPrompt: z.string().min(10, { message: "Prompt must be at least 10 characters." }),
-  blogTitle: z.string().optional(),
-  primaryKeyword: z.string().optional(),
-  secondaryKeyword: z.string().optional(),
-  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
-  targetWordCount: z.coerce.number().optional(),
-  referenceUrls: z.string().optional(),
-  blogStructure: z.string().optional(),
-});
 
-type BlogGenerationFormValues = z.infer<typeof directGenerationSchema> | z.infer<typeof promptGenerationSchema>;
+type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const toneOptions: BlogGenerationFormValues['tone'][] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
+const toneOptions: Exclude<BlogGenerationFormValues['tone'], undefined>[] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
 
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
-  const { user: currentUser, userRole, loading: authLoading } = useAuth(); 
+  const { user: currentUser, userRole, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
 
   const [generationMode, setGenerationMode] = useState<'direct' | 'prompt'>('direct');
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<GenerateBlogPostOutput | null>(null);
-  
+
   const [knowledgeFileName, setKnowledgeFileName] = useState('');
   const [knowledgeFileContent, setKnowledgeFileContent] = useState<string | null>(null);
   const [brandGuidelinesFileName, setBrandGuidelinesFileName] = useState('');
@@ -71,11 +75,10 @@ export default function BlogPostEditor() {
   const knowledgeFileRef = useRef<HTMLInputElement>(null);
   const brandFileRef = useRef<HTMLInputElement>(null);
 
-  const currentSchema = generationMode === 'direct' ? directGenerationSchema : promptGenerationSchema;
-
   const form = useForm<BlogGenerationFormValues>({
-    resolver: zodResolver(currentSchema),
+    resolver: zodResolver(blogGenerationSchema),
     defaultValues: {
+      generationMode: 'direct',
       blogTitle: '',
       primaryKeyword: '',
       secondaryKeyword: '',
@@ -83,23 +86,16 @@ export default function BlogPostEditor() {
       targetWordCount: 500,
       referenceUrls: '',
       blogStructure: '',
-      generationPrompt: '',
     },
   });
 
   useEffect(() => {
-    // Reset form validation and values when mode changes
-    form.reset({
-      blogTitle: '',
-      primaryKeyword: '',
-      secondaryKeyword: '',
-      tone: 'Informative',
-      targetWordCount: 500,
-      referenceUrls: '',
-      blogStructure: '',
-      generationPrompt: '',
-    });
+    // Update the generationMode in the form state when the tab changes
+    form.setValue('generationMode', generationMode);
+    // Reset validation to clear errors from the other mode
+    form.clearErrors();
   }, [generationMode, form]);
+
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
@@ -109,7 +105,7 @@ export default function BlogPostEditor() {
 
   const readFileContent = (file: File, setContent: (content: string | null) => void, setFileName: (name: string) => void) => {
     if (file) {
-      if (file.size > 5 * 1024 * 1024) { 
+      if (file.size > 5 * 1024 * 1024) {
         toast({ title: 'File Too Large', description: 'Please upload a .txt file smaller than 5MB.', variant: 'destructive' });
         setContent(null);
         setFileName('');
@@ -175,14 +171,16 @@ export default function BlogPostEditor() {
 
     let result: GenerateBlogPostOutput | GenerateBlogFromPromptOutput;
     let finalBlogTitle: string;
+    let finalBlogTone: BlogGenerationFormValues['tone'];
 
     try {
-      if (generationMode === 'prompt') {
+      if (values.generationMode === 'prompt') {
         const inputForAI: GenerateBlogFromPromptInput = {
-          prompt: values.generationPrompt!,
+          prompt: values.generationPrompt,
         };
         result = await generateBlogFromPrompt(inputForAI);
         finalBlogTitle = result.blogTitle || 'Untitled Blog';
+        finalBlogTone = undefined; // Tone is inferred by AI in prompt mode
       } else {
         const inputForAI: GenerateBlogPostInput = {
           ...values,
@@ -192,12 +190,13 @@ export default function BlogPostEditor() {
           blogStructure: values.blogStructure ?? undefined,
         };
         result = await generateBlogPost(inputForAI);
-        finalBlogTitle = values.blogTitle!;
+        finalBlogTitle = values.blogTitle;
+        finalBlogTone = values.tone;
       }
-      
+
       setGenerationResult(result);
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
-      
+
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
@@ -208,7 +207,7 @@ export default function BlogPostEditor() {
             result.metaTitle,
             result.metaDescription,
             writerName,
-            generationMode === 'direct' ? values.tone : undefined
+            finalBlogTone
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -278,6 +277,7 @@ export default function BlogPostEditor() {
             </TabsList>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6 mt-4">
+
                 <TabsContent value="direct" className="m-0 space-y-6">
                   <FormField
                     control={form.control}
@@ -446,7 +446,7 @@ export default function BlogPostEditor() {
                       )}
                   />
                 </div>
-                
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Card className="shadow-md">
                     <CardHeader className="pb-2">
@@ -529,9 +529,9 @@ export default function BlogPostEditor() {
       </Card>
 
       <div className="lg:col-span-2">
-         <AiToolsPanel 
-            form={form} 
-            view="generator" 
+         <AiToolsPanel
+            form={form}
+            view="generator"
             initialGenerationResult={generationResult}
          />
       </div>
