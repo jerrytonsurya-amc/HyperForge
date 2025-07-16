@@ -358,6 +358,10 @@ export default function BlogPostEditor() {
                       </FormItem>
                     )}
                   />
+                  <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                    Generate Blog
+                  </Button>
                 </TabsContent>
 
                 <TabsContent value="prompt" className="m-0 space-y-6">
@@ -378,6 +382,10 @@ export default function BlogPostEditor() {
                           </FormItem>
                       )}
                   />
+                   <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                    Generate Blog
+                  </Button>
                 </TabsContent>
 
                 <div className="space-y-4">
@@ -514,10 +522,6 @@ export default function BlogPostEditor() {
                     </CardContent>
                   </Card>
                 </div>
-                <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                  {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                  Generate Blog
-                </Button>
               </form>
             </Form>
           </Tabs>
