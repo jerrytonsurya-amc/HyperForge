@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone, Download } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -22,6 +22,8 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import * as XLSX from 'xlsx';
+import { useToast } from "@/hooks/use-toast";
 
 
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
@@ -124,6 +126,7 @@ function calculateMetrics(blogs: BlogDocument[] | undefined) {
 export default function AdminDashboardPage() {
   const { userRole, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { toast } = useToast();
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: addDays(new Date(), -29),
@@ -185,6 +188,11 @@ export default function AdminDashboardPage() {
     return Array.from(authorMap.values()).sort((a,b) => a.name.localeCompare(b.name));
   }, [allBlogs, allMembers]);
 
+  const workspaceMap = useMemo(() => {
+    if (!workspaces) return new Map<string, string>();
+    return new Map(workspaces.map(ws => [ws.id, ws.name]));
+  }, [workspaces]);
+
   const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
     if (!allBlogs) {
       return { filteredBlogs: [], comparisonPeriodBlogs: [] };
@@ -214,6 +222,45 @@ export default function AdminDashboardPage() {
     return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
   }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor]);
 
+  const handleDownloadExcel = () => {
+    if (!filteredBlogs || filteredBlogs.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "There are no articles in the current filtered view to export.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    const dataToExport = filteredBlogs.map(blog => ({
+      "Title": blog.title,
+      "Author": blog.writerName || 'N/A',
+      "Workspace": blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal',
+      "Overall Status": getCombinedStatus(blog),
+      "Created On": formatDate(blog.createdAt),
+      "Review Status": blog.reviewStatus || 'N/A',
+      "Reviewer": blog.reviewerName || 'N/A',
+      "Compliance Status": blog.complianceStatus || 'N/A',
+      "Compliance Officer": blog.complianceOfficerName || 'N/A',
+      "Compliance Rejection Reason": blog.complianceRejectionReason || 'N/A',
+      "AI Authenticity Score": blog.authenticityScore,
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "All Articles");
+
+    // Auto-size columns
+    const max_width = dataToExport.reduce((w, r) => Math.max(w, ...Object.values(r).map(val => String(val).length)), 10);
+    worksheet["!cols"] = Object.keys(dataToExport[0]).map(() => ({ wch: max_width }));
+
+    XLSX.writeFile(workbook, `Textify_Admin_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+
+    toast({
+      title: "Export Successful",
+      description: `${dataToExport.length} records have been exported to Excel.`
+    });
+  };
 
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
   const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
@@ -224,12 +271,6 @@ export default function AdminDashboardPage() {
     }
     return Math.round(((current - previous) / previous) * 100);
   };
-  
-
-  const workspaceMap = useMemo(() => {
-    if (!workspaces) return new Map<string, string>();
-    return new Map(workspaces.map(ws => [ws.id, ws.name]));
-  }, [workspaces]);
 
   const authorWorkspaceCount = useMemo(() => {
     if (selectedAuthor === 'all' || !allMembers) {
@@ -432,9 +473,15 @@ export default function AdminDashboardPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-            <CardHeader>
-            <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
-            <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2"><FileText /> All Articles</CardTitle>
+                <CardDescription>A list of every article on the platform within the selected date and author filter.</CardDescription>
+              </div>
+              <Button variant="outline" size="sm" onClick={handleDownloadExcel}>
+                <Download className="mr-2 h-4 w-4" />
+                Export to Excel
+              </Button>
             </CardHeader>
             <CardContent>
             <Table>
