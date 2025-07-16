@@ -36,12 +36,11 @@ const blogGenerationSchema = z.discriminatedUnion("generationMode", [
     targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
     referenceUrls: z.string().optional(),
     blogStructure: z.string().optional(),
-    generationPrompt: z.string().optional(), // Must be optional here
+    generationPrompt: z.string().optional(),
   }),
   z.object({
     generationMode: z.literal("prompt"),
     generationPrompt: z.string().min(10, { message: "Prompt must be at least 10 characters." }),
-    // All direct fields are optional for prompt mode
     blogTitle: z.string().optional(),
     primaryKeyword: z.string().optional(),
     secondaryKeyword: z.string().optional(),
@@ -275,14 +274,14 @@ export default function BlogPostEditor() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <Tabs value={generationMode} onValueChange={(value) => setGenerationMode(value as 'direct' | 'prompt')} className="w-full">
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="direct">Direct Generation</TabsTrigger>
-                <TabsTrigger value="prompt">Prompt Mode</TabsTrigger>
-              </TabsList>
-              <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6 mt-4">
-
-                <TabsContent value="direct" className="m-0 space-y-6">
+            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
+              <Tabs value={generationMode} onValueChange={(value) => setGenerationMode(value as 'direct' | 'prompt')} className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="direct">Direct Generation</TabsTrigger>
+                  <TabsTrigger value="prompt">Prompt Mode</TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="direct" className="m-0 pt-6 space-y-6">
                   <FormField
                     control={form.control}
                     name="blogTitle"
@@ -362,10 +361,9 @@ export default function BlogPostEditor() {
                       </FormItem>
                     )}
                   />
-                  
                 </TabsContent>
 
-                <TabsContent value="prompt" className="m-0 space-y-6">
+                <TabsContent value="prompt" className="m-0 pt-6 space-y-6">
                   <FormField
                       control={form.control}
                       name="generationPrompt"
@@ -385,8 +383,8 @@ export default function BlogPostEditor() {
                       )}
                   />
                 </TabsContent>
-                
-                <div className="space-y-4">
+
+                <div className="space-y-4 pt-6 border-t">
                   <div className="flex items-center gap-2">
                       <h3 className="text-lg font-medium">Reference URLs for Research</h3>
                       <TooltipProvider>
@@ -522,12 +520,13 @@ export default function BlogPostEditor() {
                     </CardContent>
                   </Card>
                 </div>
-                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+
+                <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
                     {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
                     Generate Blog
-                  </Button>
-              </form>
-            </Tabs>
+                </Button>
+              </Tabs>
+            </form>
           </Form>
         </CardContent>
       </Card>
