@@ -46,6 +46,7 @@ type InternalGenerateBlogPostPromptInput = z.infer<typeof InternalGenerateBlogPo
 
 
 const GenerateBlogPostOutputSchema = z.object({
+  blogTitle: z.string().describe('An engaging and SEO-friendly title for the blog post.'),
   metaTitle: z.string().describe('SEO-friendly meta title (50-60 chars).'),
   metaDescription: z.string().describe('Compelling meta description (150-160 chars).'),
   blogPostContent: z.string().describe('Blog post content in HTML format.'),
@@ -132,7 +133,7 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
 const generateBlogPostPrompt = ai.definePrompt({
   name: 'generateBlogPostPrompt',
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
-  output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
+  output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true, blogTitle: true })},
   config: { 
     temperature: 0.7,
   },
@@ -237,14 +238,17 @@ const generateBlogPostFlow = ai.defineFlow(
     inputSchema: InternalGenerateBlogPostPromptInputSchema,
     outputSchema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true }),
   },
-  async (promptInput: InternalGenerateBlogPostPromptInput) => {
+  async (promptInput: InternalGenerateBlogPostPromptInput): Promise<Omit<GenerateBlogPostOutput, 'referenceFetchResults'>> => {
     try {
       const response = await generateBlogPostPrompt(promptInput); 
       if (!response || !response.output) {
         console.error('[generateBlogPostFlow] LLM did not return a valid output structure for blog post.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
-      return response.output;
+      return {
+        ...response.output,
+        blogTitle: promptInput.blogTitle, // Pass the title from the input
+      };
     } catch (error: any) {
       console.error('[generateBlogPostFlow] Error during blog post generation:', error);
       // Log the detailed error server-side
@@ -262,3 +266,5 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
+
+    
