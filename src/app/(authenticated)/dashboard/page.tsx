@@ -86,6 +86,7 @@ export default function BlogPostEditor() {
       targetWordCount: 500,
       referenceUrls: '',
       blogStructure: '',
+      generationPrompt: '',
     },
   });
 
@@ -190,7 +191,7 @@ export default function BlogPostEditor() {
           blogStructure: values.blogStructure ?? undefined,
         };
         result = await generateBlogPost(inputForAI);
-        finalBlogTitle = values.blogTitle;
+        finalBlogTitle = result.blogTitle;
         finalBlogTone = values.tone;
       }
 
@@ -387,7 +388,8 @@ export default function BlogPostEditor() {
                     Generate Blog
                   </Button>
                 </TabsContent>
-
+                
+                {/* This section is now outside the individual TabsContent blocks */}
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
                       <h3 className="text-lg font-medium">Reference URLs for Research</h3>
