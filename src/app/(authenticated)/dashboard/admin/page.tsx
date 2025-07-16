@@ -222,68 +222,8 @@ export default function AdminDashboardPage() {
     return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
   }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor]);
 
-  const handleDownloadExcel = () => {
-    if (!filteredBlogs || filteredBlogs.length === 0) {
-      toast({
-        title: "No Data to Export",
-        description: "There are no articles in the current filtered view to export.",
-        variant: "destructive"
-      });
-      return;
-    }
-
-    const dataToExport = filteredBlogs.map(blog => ({
-      "Title": blog.title,
-      "Author": blog.writerName || 'N/A',
-      "Workspace": blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal',
-      "Overall Status": getCombinedStatus(blog),
-      "Created On": formatDate(blog.createdAt),
-      "Review Status": blog.reviewStatus || 'N/A',
-      "Reviewer": blog.reviewerName || 'N/A',
-      "Compliance Status": blog.complianceStatus || 'N/A',
-      "Compliance Officer": blog.complianceOfficerName || 'N/A',
-      "Compliance Rejection Reason": blog.complianceRejectionReason || 'N/A',
-      "AI Authenticity Score": blog.authenticityScore,
-    }));
-
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "All Articles");
-
-    // Auto-size columns
-    const max_width = dataToExport.reduce((w, r) => Math.max(w, ...Object.values(r).map(val => String(val).length)), 10);
-    worksheet["!cols"] = Object.keys(dataToExport[0]).map(() => ({ wch: max_width }));
-
-    XLSX.writeFile(workbook, `Textify_Admin_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
-
-    toast({
-      title: "Export Successful",
-      description: `${dataToExport.length} records have been exported to Excel.`
-    });
-  };
-
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
   const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
-
-  const getComparisonPercentage = (current: number, previous: number) => {
-    if (previous === 0) {
-      return current > 0 ? 100 : 0;
-    }
-    return Math.round(((current - previous) / previous) * 100);
-  };
-
-  const authorWorkspaceCount = useMemo(() => {
-    if (selectedAuthor === 'all' || !allMembers) {
-        return workspaces?.length ?? 0;
-    }
-    const authorWorkspaces = new Set<string>();
-    allMembers.forEach(member => {
-        if (member.userId === selectedAuthor) {
-            authorWorkspaces.add(member.workspaceId);
-        }
-    });
-    return authorWorkspaces.size;
-  }, [selectedAuthor, allMembers, workspaces]);
 
   const topPerformers = useMemo(() => {
     if (!filteredBlogs || !allMembers || !workspaceMap || !allBlogs) return [];
@@ -327,6 +267,93 @@ export default function AdminDashboardPage() {
       }))
       .sort((a, b) => b.articleCount - a.articleCount);
   }, [filteredBlogs, allMembers, allBlogs, workspaceMap]);
+
+  const handleDownloadExcel = () => {
+    if (!filteredBlogs || filteredBlogs.length === 0) {
+      toast({
+        title: "No Data to Export",
+        description: "There are no articles in the current filtered view to export.",
+        variant: "destructive"
+      });
+      return;
+    }
+  
+    const workbook = XLSX.utils.book_new();
+  
+    // Sheet 1: All Articles (Detailed)
+    const articlesData = filteredBlogs.map(blog => ({
+      "Title": blog.title,
+      "Author": blog.writerName || 'N/A',
+      "Workspace": blog.workspaceId ? (workspaceMap.get(blog.workspaceId) || 'Unknown Workspace') : 'Personal',
+      "Overall Status": getCombinedStatus(blog),
+      "Created On": formatDate(blog.createdAt),
+      "Review Status": blog.reviewStatus || 'N/A',
+      "Reviewer": blog.reviewerName || 'N/A',
+      "Compliance Status": blog.complianceStatus || 'N/A',
+      "Compliance Officer": blog.complianceOfficerName || 'N/A',
+      "Compliance Rejection Reason": blog.complianceRejectionReason || 'N/A',
+      "AI Authenticity Score": blog.authenticityScore ?? 'N/A',
+    }));
+  
+    const articlesWorksheet = XLSX.utils.json_to_sheet(articlesData);
+    if (articlesData.length > 0) {
+        const articles_max_width = articlesData.reduce((w, r) => Math.max(w, ...Object.values(r).map(val => String(val).length)), 15);
+        articlesWorksheet["!cols"] = Object.keys(articlesData[0]).map(() => ({ wch: articles_max_width }));
+    }
+    XLSX.utils.book_append_sheet(workbook, articlesWorksheet, "All Articles");
+    
+    // Sheet 2: Summary Metrics
+    const summaryMetricsData = [
+      { Metric: "Total Articles", Value: currentMetrics.totalBlogs },
+      { Metric: "Review Approved", Value: currentMetrics.reviewApproved },
+      { Metric: "Review Disapproved", Value: currentMetrics.reviewDisapproved },
+      { Metric: "Compliance Approved", Value: currentMetrics.complianceApproved },
+      { Metric: "Compliance Disapproved", Value: currentMetrics.complianceDisapproved },
+      { Metric: "Total Workspaces (Overall)", Value: workspaces?.length ?? 0 },
+    ];
+    const summaryWorksheet = XLSX.utils.json_to_sheet(summaryMetricsData, { skipHeader: true });
+  
+    // Add Top Performers to the same summary sheet
+    XLSX.utils.sheet_add_aoa(summaryWorksheet, [[]], { origin: -1 }); // Add a blank row
+    XLSX.utils.sheet_add_aoa(summaryWorksheet, [["Top Performers"]], { origin: -1 });
+    const performersData = topPerformers.map(p => ({
+        "Author": p.authorName,
+        "Article Count": p.articleCount,
+        "Workspaces": p.workspaces.join(", ")
+    }));
+    XLSX.utils.sheet_add_json(summaryWorksheet, performersData, { origin: -1 });
+    
+    summaryWorksheet["!cols"] = [{ wch: 25 }, { wch: 15 }, { wch: 40 }];
+    XLSX.utils.book_append_sheet(workbook, summaryWorksheet, "Summary Metrics");
+  
+  
+    XLSX.writeFile(workbook, `Textify_Admin_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+  
+    toast({
+      title: "Export Successful",
+      description: "A multi-sheet Excel file has been downloaded."
+    });
+  };
+
+  const getComparisonPercentage = (current: number, previous: number) => {
+    if (previous === 0) {
+      return current > 0 ? 100 : 0;
+    }
+    return Math.round(((current - previous) / previous) * 100);
+  };
+
+  const authorWorkspaceCount = useMemo(() => {
+    if (selectedAuthor === 'all' || !allMembers) {
+        return workspaces?.length ?? 0;
+    }
+    const authorWorkspaces = new Set<string>();
+    allMembers.forEach(member => {
+        if (member.userId === selectedAuthor) {
+            authorWorkspaces.add(member.workspaceId);
+        }
+    });
+    return authorWorkspaces.size;
+  }, [selectedAuthor, allMembers, workspaces]);
   
   const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
 
