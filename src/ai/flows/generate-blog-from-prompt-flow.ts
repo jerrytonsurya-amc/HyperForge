@@ -75,7 +75,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   - All standard paragraphs of text MUST be enclosed within their own individual <p>...</p> HTML tags.
   - Use <ul> or <ol> for lists, with <li> tags for each list item.
 
-  Your final output must be a single JSON object containing the `blogTitle`, `metaTitle`, `metaDescription`, and `blogPostContent`.
+  Your final output must be a single JSON object containing the 'blogTitle', 'metaTitle', 'metaDescription', and 'blogPostContent'.
   `,
 });
 
