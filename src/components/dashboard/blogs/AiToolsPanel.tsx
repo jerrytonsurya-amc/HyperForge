@@ -406,7 +406,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     let newScore = oldScore;
     
     if (oldScore !== null) {
-        newScore = Math.max(0, oldScore - 10);
+        newScore = Math.floor(oldScore / 2);
         setContentCharacteristics(prev => ({
             ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
             authenticityScore: newScore!,
