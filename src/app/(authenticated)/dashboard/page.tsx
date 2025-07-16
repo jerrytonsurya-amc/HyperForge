@@ -36,11 +36,12 @@ const blogGenerationSchema = z.discriminatedUnion("generationMode", [
     targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
     referenceUrls: z.string().optional(),
     blogStructure: z.string().optional(),
+    generationPrompt: z.string().optional(), // Must be optional here
   }),
   z.object({
     generationMode: z.literal("prompt"),
     generationPrompt: z.string().min(10, { message: "Prompt must be at least 10 characters." }),
-    // Optional fields for prompt mode - they are not displayed but keep the form shape consistent
+    // All direct fields are optional for prompt mode
     blogTitle: z.string().optional(),
     primaryKeyword: z.string().optional(),
     secondaryKeyword: z.string().optional(),
@@ -65,7 +66,7 @@ export default function BlogPostEditor() {
 
   const [generationMode, setGenerationMode] = useState<'direct' | 'prompt'>('direct');
   const [isGenerating, setIsGenerating] = useState(false);
-  const [generationResult, setGenerationResult] = useState<GenerateBlogPostOutput | null>(null);
+  const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
 
   const [knowledgeFileName, setKnowledgeFileName] = useState('');
   const [knowledgeFileContent, setKnowledgeFileContent] = useState<string | null>(null);
@@ -91,9 +92,7 @@ export default function BlogPostEditor() {
   });
 
   useEffect(() => {
-    // Update the generationMode in the form state when the tab changes
     form.setValue('generationMode', generationMode);
-    // Reset validation to clear errors from the other mode
     form.clearErrors();
   }, [generationMode, form]);
 
@@ -170,22 +169,26 @@ export default function BlogPostEditor() {
     setIsGenerating(true);
     setGenerationResult(null);
 
-    let result: GenerateBlogPostOutput | GenerateBlogFromPromptOutput;
+    let result: (GenerateBlogPostOutput | GenerateBlogFromPromptOutput) & { blogPostContent: string };
     let finalBlogTitle: string;
     let finalBlogTone: BlogGenerationFormValues['tone'];
 
     try {
       if (values.generationMode === 'prompt') {
         const inputForAI: GenerateBlogFromPromptInput = {
-          prompt: values.generationPrompt,
+          prompt: values.generationPrompt!,
         };
         result = await generateBlogFromPrompt(inputForAI);
         finalBlogTitle = result.blogTitle || 'Untitled Blog';
         finalBlogTone = undefined; // Tone is inferred by AI in prompt mode
       } else {
         const inputForAI: GenerateBlogPostInput = {
-          ...values,
-          targetWordCount: Number(values.targetWordCount),
+          blogTitle: values.blogTitle!,
+          primaryKeyword: values.primaryKeyword!,
+          secondaryKeyword: values.secondaryKeyword!,
+          tone: values.tone!,
+          targetWordCount: Number(values.targetWordCount!),
+          referenceUrls: values.referenceUrls,
           knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
           brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
           blogStructure: values.blogStructure ?? undefined,
@@ -271,12 +274,12 @@ export default function BlogPostEditor() {
           <CardDescription>Fill in the details to generate your blog post.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs value={generationMode} onValueChange={(value) => setGenerationMode(value as 'direct' | 'prompt')} className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="direct">Direct Generation</TabsTrigger>
-              <TabsTrigger value="prompt">Prompt Mode</TabsTrigger>
-            </TabsList>
-            <Form {...form}>
+          <Form {...form}>
+            <Tabs value={generationMode} onValueChange={(value) => setGenerationMode(value as 'direct' | 'prompt')} className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="direct">Direct Generation</TabsTrigger>
+                <TabsTrigger value="prompt">Prompt Mode</TabsTrigger>
+              </TabsList>
               <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6 mt-4">
 
                 <TabsContent value="direct" className="m-0 space-y-6">
@@ -287,7 +290,7 @@ export default function BlogPostEditor() {
                       <FormItem>
                         <FormLabel>Blog Title</FormLabel>
                         <FormControl>
-                          <Input placeholder="e.g., The Future of AI Writing" {...field} />
+                          <Input placeholder="e.g., The Future of AI Writing" {...field} value={field.value ?? ''} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -300,7 +303,7 @@ export default function BlogPostEditor() {
                       <FormItem>
                         <FormLabel>Primary Keyword</FormLabel>
                         <FormControl>
-                          <Input placeholder="e.g., AI writing tools" {...field} />
+                          <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -313,7 +316,7 @@ export default function BlogPostEditor() {
                       <FormItem>
                         <FormLabel>Secondary Keyword</FormLabel>
                         <FormControl>
-                          <Input placeholder="e.g., content creation" {...field} />
+                          <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -353,16 +356,13 @@ export default function BlogPostEditor() {
                       <FormItem>
                         <FormLabel>Target Word Count</FormLabel>
                         <FormControl>
-                          <Input type="number" placeholder="e.g., 500" {...field} />
+                          <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-                  <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Generate Blog
-                  </Button>
+                  
                 </TabsContent>
 
                 <TabsContent value="prompt" className="m-0 space-y-6">
@@ -377,19 +377,15 @@ export default function BlogPostEditor() {
                                   placeholder="e.g., Write a blog post about the benefits of using AI for content marketing, targeting small business owners. Include a section on potential pitfalls."
                                   rows={10}
                                   {...field}
+                                  value={field.value ?? ''}
                               />
                           </FormControl>
                           <FormMessage />
                           </FormItem>
                       )}
                   />
-                   <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Generate Blog
-                  </Button>
                 </TabsContent>
                 
-                {/* This section is now outside the individual TabsContent blocks */}
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
                       <h3 className="text-lg font-medium">Reference URLs for Research</h3>
@@ -418,6 +414,7 @@ export default function BlogPostEditor() {
                                   placeholder="Paste up to 10 URLs, one per line..."
                                   rows={5}
                                   {...field}
+                                  value={field.value ?? ''}
                               />
                           </FormControl>
                           <FormMessage />
@@ -438,6 +435,7 @@ export default function BlogPostEditor() {
                                   placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
                                   rows={5}
                                   {...field}
+                                  value={field.value ?? ''}
                               />
                           </FormControl>
                           <FormDescription>
@@ -524,9 +522,13 @@ export default function BlogPostEditor() {
                     </CardContent>
                   </Card>
                 </div>
+                 <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                    Generate Blog
+                  </Button>
               </form>
-            </Form>
-          </Tabs>
+            </Tabs>
+          </Form>
         </CardContent>
       </Card>
 
