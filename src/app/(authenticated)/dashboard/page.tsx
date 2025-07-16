@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext'; 
 import { saveBlogPost } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
+import { generateBlogFromPrompt, type GenerateBlogFromPromptInput, type GenerateBlogFromPromptOutput } from '@/ai/flows/generate-blog-from-prompt-flow';
 import React, { useState, useRef, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
@@ -22,9 +23,10 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter } from 'next/navigation';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 
-const blogGenerationSchema = z.object({
+const directGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
@@ -32,9 +34,21 @@ const blogGenerationSchema = z.object({
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
+  generationPrompt: z.string().optional(), // Not used here, but needed for type union
 });
 
-type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
+const promptGenerationSchema = z.object({
+  generationPrompt: z.string().min(10, { message: "Prompt must be at least 10 characters." }),
+  blogTitle: z.string().optional(),
+  primaryKeyword: z.string().optional(),
+  secondaryKeyword: z.string().optional(),
+  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
+  targetWordCount: z.coerce.number().optional(),
+  referenceUrls: z.string().optional(),
+  blogStructure: z.string().optional(),
+});
+
+type BlogGenerationFormValues = z.infer<typeof directGenerationSchema> | z.infer<typeof promptGenerationSchema>;
 
 const toneOptions: BlogGenerationFormValues['tone'][] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
 
@@ -45,6 +59,7 @@ export default function BlogPostEditor() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
+  const [generationMode, setGenerationMode] = useState<'direct' | 'prompt'>('direct');
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<GenerateBlogPostOutput | null>(null);
   
@@ -56,14 +71,10 @@ export default function BlogPostEditor() {
   const knowledgeFileRef = useRef<HTMLInputElement>(null);
   const brandFileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
-      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
-    }
-  }, [userRole, authLoading, router]);
+  const currentSchema = generationMode === 'direct' ? directGenerationSchema : promptGenerationSchema;
 
   const form = useForm<BlogGenerationFormValues>({
-    resolver: zodResolver(blogGenerationSchema),
+    resolver: zodResolver(currentSchema),
     defaultValues: {
       blogTitle: '',
       primaryKeyword: '',
@@ -72,8 +83,29 @@ export default function BlogPostEditor() {
       targetWordCount: 500,
       referenceUrls: '',
       blogStructure: '',
+      generationPrompt: '',
     },
   });
+
+  useEffect(() => {
+    // Reset form validation and values when mode changes
+    form.reset({
+      blogTitle: '',
+      primaryKeyword: '',
+      secondaryKeyword: '',
+      tone: 'Informative',
+      targetWordCount: 500,
+      referenceUrls: '',
+      blogStructure: '',
+      generationPrompt: '',
+    });
+  }, [generationMode, form]);
+
+  useEffect(() => {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
+    }
+  }, [userRole, authLoading, router]);
 
   const readFileContent = (file: File, setContent: (content: string | null) => void, setFileName: (name: string) => void) => {
     if (file) {
@@ -139,19 +171,31 @@ export default function BlogPostEditor() {
 
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
-    setGenerationResult(null); // Clear previous results
-    
+    setGenerationResult(null);
+
+    let result: GenerateBlogPostOutput | GenerateBlogFromPromptOutput;
+    let finalBlogTitle: string;
+
     try {
-      const inputForAI: GenerateBlogPostInput = {
-        ...values,
-        knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
-        brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
-        blogStructure: values.blogStructure ?? undefined,
-      };
-      const result: GenerateBlogPostOutput = await generateBlogPost(inputForAI);
+      if (generationMode === 'prompt') {
+        const inputForAI: GenerateBlogFromPromptInput = {
+          prompt: values.generationPrompt!,
+        };
+        result = await generateBlogFromPrompt(inputForAI);
+        finalBlogTitle = result.blogTitle || 'Untitled Blog';
+      } else {
+        const inputForAI: GenerateBlogPostInput = {
+          ...values,
+          targetWordCount: Number(values.targetWordCount),
+          knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
+          brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
+          blogStructure: values.blogStructure ?? undefined,
+        };
+        result = await generateBlogPost(inputForAI);
+        finalBlogTitle = values.blogTitle!;
+      }
       
       setGenerationResult(result);
-      
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
       
       if (currentUser && currentUser.uid) {
@@ -159,12 +203,12 @@ export default function BlogPostEditor() {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
           await saveBlogPost(
             currentUser.uid,
-            values.blogTitle,
+            finalBlogTitle,
             result.blogPostContent,
             result.metaTitle,
             result.metaDescription,
             writerName,
-            values.tone
+            generationMode === 'direct' ? values.tone : undefined
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -191,7 +235,6 @@ export default function BlogPostEditor() {
     );
   }
 
-  // Handle case where user is logged in but has no role (not in a workspace)
   if (!userRole) {
     return (
       <Card className="max-w-lg mx-auto mt-10">
@@ -228,228 +271,256 @@ export default function BlogPostEditor() {
           <CardDescription>Fill in the details to generate your blog post.</CardDescription>
         </CardHeader>
         <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
-              <FormField
-                control={form.control}
-                name="blogTitle"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Blog Title</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., The Future of AI Writing" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="primaryKeyword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Primary Keyword</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., AI writing tools" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="secondaryKeyword"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Secondary Keyword</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., content creation" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="tone"
-                render={({ field }) => (
-                  <FormItem>
-                    <div className="flex items-center gap-2">
-                      <FormLabel>Tone</FormLabel>
-                      <p className="text-xs text-muted-foreground">(Choose Casual or Storytelling for EEAT)</p>
-                    </div>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select a tone" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {toneOptions.map((option) => (
-                          <SelectItem key={option} value={option}>
-                            {option}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="targetWordCount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Target Word Count</FormLabel>
-                    <FormControl>
-                      <Input type="number" placeholder="e.g., 500" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+          <Tabs value={generationMode} onValueChange={(value) => setGenerationMode(value as 'direct' | 'prompt')} className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="direct">Direct Generation</TabsTrigger>
+              <TabsTrigger value="prompt">Prompt Mode</TabsTrigger>
+            </TabsList>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6 mt-4">
+                <TabsContent value="direct" className="m-0 space-y-6">
+                  <FormField
+                    control={form.control}
+                    name="blogTitle"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Blog Title</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g., The Future of AI Writing" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="primaryKeyword"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Primary Keyword</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g., AI writing tools" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="secondaryKeyword"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Secondary Keyword</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g., content creation" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="tone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <div className="flex items-center gap-2">
+                          <FormLabel>Tone</FormLabel>
+                          <p className="text-xs text-muted-foreground">(Choose Casual or Storytelling for EEAT)</p>
+                        </div>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select a tone" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {toneOptions.map((option) => (
+                              <SelectItem key={option} value={option}>
+                                {option}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="targetWordCount"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Target Word Count</FormLabel>
+                        <FormControl>
+                          <Input type="number" placeholder="e.g., 500" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </TabsContent>
 
-              <div className="space-y-4">
-                 <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-medium">Reference URLs for Research</h3>
-                     <TooltipProvider>
-                        <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
-                                <Info className="h-4 w-4 text-muted-foreground" />
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                            <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
-                        </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
+                <TabsContent value="prompt" className="m-0 space-y-6">
+                  <FormField
+                      control={form.control}
+                      name="generationPrompt"
+                      render={({ field }) => (
+                          <FormItem>
+                          <FormLabel>Your Prompt</FormLabel>
+                          <FormControl>
+                              <Textarea
+                                  placeholder="e.g., Write a blog post about the benefits of using AI for content marketing, targeting small business owners. Include a section on potential pitfalls."
+                                  rows={10}
+                                  {...field}
+                              />
+                          </FormControl>
+                          <FormMessage />
+                          </FormItem>
+                      )}
+                  />
+                </TabsContent>
+
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2">
+                      <h3 className="text-lg font-medium">Reference URLs for Research</h3>
+                      <TooltipProvider>
+                          <Tooltip>
+                          <TooltipTrigger asChild>
+                              <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
+                                  <Info className="h-4 w-4 text-muted-foreground" />
+                              </Button>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                              <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
+                          </TooltipContent>
+                          </Tooltip>
+                      </TooltipProvider>
+                  </div>
+                  <FormField
+                      control={form.control}
+                      name="referenceUrls"
+                      render={({ field }) => (
+                          <FormItem>
+                          <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
+                          <FormControl>
+                              <Textarea
+                                  id="referenceUrls"
+                                  placeholder="Paste up to 10 URLs, one per line..."
+                                  rows={5}
+                                  {...field}
+                              />
+                          </FormControl>
+                          <FormMessage />
+                          </FormItem>
+                      )}
+                  />
                 </div>
-                <FormField
-                    control={form.control}
-                    name="referenceUrls"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
-                        <FormControl>
-                            <Textarea
-                                id="referenceUrls"
-                                placeholder="Paste up to 10 URLs, one per line..."
-                                rows={5}
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                />
-              </div>
 
-              <div className="space-y-4">
-                <FormField
-                    control={form.control}
-                    name="blogStructure"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel>Optional: Blog Structure</FormLabel>
-                        <FormControl>
-                            <Textarea
-                                placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
-                                rows={5}
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormDescription>
-                           Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
-                        </FormDescription>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                />
-              </div>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card className="shadow-md">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <FileCheck className="h-5 w-5 text-primary" />
-                      Knowledge Base
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Upload a .txt file with specific SEO instructions or content guidelines.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Input
-                          id="knowledgeFile"
-                          type="file"
-                          accept=".txt"
-                          className="hidden"
-                          onChange={handleKnowledgeFileChange}
-                          ref={knowledgeFileRef}
-                        />
-                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
-                          <label htmlFor="knowledgeFile" className="cursor-pointer flex items-center justify-center w-full h-full">
-                            <Upload className="h-4 w-4" />
-                          </label>
-                        </Button>
-                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={knowledgeFileName || 'No file chosen'}>
-                          {knowledgeFileName || 'No file chosen'}
-                        </span>
+                <div className="space-y-4">
+                  <FormField
+                      control={form.control}
+                      name="blogStructure"
+                      render={({ field }) => (
+                          <FormItem>
+                          <FormLabel>Optional: Blog Structure</FormLabel>
+                          <FormControl>
+                              <Textarea
+                                  placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
+                                  rows={5}
+                                  {...field}
+                              />
+                          </FormControl>
+                          <FormDescription>
+                            Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
+                          </FormDescription>
+                          <FormMessage />
+                          </FormItem>
+                      )}
+                  />
+                </div>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card className="shadow-md">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <FileCheck className="h-5 w-5 text-primary" />
+                        Knowledge Base
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Upload a .txt file with specific SEO instructions or content guidelines.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Input
+                            id="knowledgeFile"
+                            type="file"
+                            accept=".txt"
+                            className="hidden"
+                            onChange={handleKnowledgeFileChange}
+                            ref={knowledgeFileRef}
+                          />
+                          <Button variant="outline" size="icon" asChild className="flex-shrink-0">
+                            <label htmlFor="knowledgeFile" className="cursor-pointer flex items-center justify-center w-full h-full">
+                              <Upload className="h-4 w-4" />
+                            </label>
+                          </Button>
+                          <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={knowledgeFileName || 'No file chosen'}>
+                            {knowledgeFileName || 'No file chosen'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Max 5MB. For SEO instructions, keywords, or content guidelines.
+                        </p>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Max 5MB. For SEO instructions, keywords, or content guidelines.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
+                    </CardContent>
+                  </Card>
 
-                <Card className="shadow-md">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <ListChecks className="h-5 w-5 text-primary" />
-                      Brand Guidelines
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Upload a .txt file with compliance rules, do's & don'ts for your brand.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Input
-                          id="brandFile"
-                          type="file"
-                          accept=".txt"
-                          className="hidden"
-                          onChange={handleBrandGuidelinesFileChange}
-                          ref={brandFileRef}
-                        />
-                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
-                           <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
-                            <Upload className="h-4 w-4" />
-                          </label>
-                        </Button>
-                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={brandGuidelinesFileName || 'No file chosen'}>
-                          {brandGuidelinesFileName || 'No file chosen'}
-                        </span>
+                  <Card className="shadow-md">
+                    <CardHeader className="pb-2">
+                      <CardTitle className="text-lg flex items-center gap-2">
+                        <ListChecks className="h-5 w-5 text-primary" />
+                        Brand Guidelines
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Upload a .txt file with compliance rules, do's & don'ts for your brand.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="pt-2">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <Input
+                            id="brandFile"
+                            type="file"
+                            accept=".txt"
+                            className="hidden"
+                            onChange={handleBrandGuidelinesFileChange}
+                            ref={brandFileRef}
+                          />
+                          <Button variant="outline" size="icon" asChild className="flex-shrink-0">
+                            <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
+                              <Upload className="h-4 w-4" />
+                            </label>
+                          </Button>
+                          <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={brandGuidelinesFileName || 'No file chosen'}>
+                            {brandGuidelinesFileName || 'No file chosen'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Max 5MB. For compliance, brand voice, or other specific requirements.
+                        </p>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Max 5MB. For compliance, brand voice, or other specific requirements.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-              <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                Generate Blog
-              </Button>
-            </form>
-          </Form>
+                    </CardContent>
+                  </Card>
+                </div>
+                <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                  {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                  Generate Blog
+                </Button>
+              </form>
+            </Form>
+          </Tabs>
         </CardContent>
       </Card>
 
