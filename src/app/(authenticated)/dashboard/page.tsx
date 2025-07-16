@@ -36,7 +36,7 @@ const blogGenerationSchema = z.discriminatedUnion("generationMode", [
     targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
     referenceUrls: z.string().optional(),
     blogStructure: z.string().optional(),
-    generationPrompt: z.string().optional(),
+    generationPrompt: z.string().optional(), // Must be optional here
   }),
   z.object({
     generationMode: z.literal("prompt"),
@@ -54,7 +54,7 @@ const blogGenerationSchema = z.discriminatedUnion("generationMode", [
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const toneOptions: Exclude<BlogGenerationFormValues['tone'], undefined>[] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
+const toneOptions: Exclude<BlogGenerationFormValues['tone'], undefined | null>[] = ['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
 
 
 export default function BlogPostEditor() {
@@ -330,7 +330,7 @@ export default function BlogPostEditor() {
                           <FormLabel>Tone</FormLabel>
                           <p className="text-xs text-muted-foreground">(Choose Casual or Storytelling for EEAT)</p>
                         </div>
-                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'}>
                           <FormControl>
                             <SelectTrigger>
                               <SelectValue placeholder="Select a tone" />
@@ -520,12 +520,11 @@ export default function BlogPostEditor() {
                     </CardContent>
                   </Card>
                 </div>
-
-                <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                    {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                    Generate Blog
-                </Button>
               </Tabs>
+              <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                  {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                  Generate Blog
+              </Button>
             </form>
           </Form>
         </CardContent>
