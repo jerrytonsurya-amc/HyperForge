@@ -518,6 +518,7 @@ export default function AdminDashboardPage() {
                     <TableHead>Author</TableHead>
                     <TableHead>Workspace</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead>AI Score</TableHead>
                     <TableHead>Created On</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
@@ -535,6 +536,7 @@ export default function AdminDashboardPage() {
                                     {combinedStatus}
                                 </Badge>
                             </TableCell>
+                            <TableCell>{typeof blog.authenticityScore === 'number' ? `${blog.authenticityScore}%` : 'N/A'}</TableCell>
                             <TableCell>{formatDate(blog.createdAt)}</TableCell>
                             <TableCell className="text-right">
                                 <Button variant="outline" size="sm" asChild>
@@ -547,7 +549,7 @@ export default function AdminDashboardPage() {
                     );
                 }) : (
                     <TableRow>
-                    <TableCell colSpan={6} className="text-center">No articles found for the selected filters.</TableCell>
+                    <TableCell colSpan={7} className="text-center">No articles found for the selected filters.</TableCell>
                     </TableRow>
                 )}
                 </TableBody>

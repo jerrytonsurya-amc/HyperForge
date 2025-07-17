@@ -312,7 +312,7 @@ export default function EditBlogPage() {
             contentHtml: editorContentHtml,
             metaTitle,
             metaDescription,
-            authenticityScore: initialAiPanelProps?.authenticityScore, // Get score from panel
+            authenticityScore: currentAuthenticityScore,
             reviewStatus: currentReviewStatus,
             reviewerName: currentReviewerName,
             comments,
@@ -336,7 +336,7 @@ export default function EditBlogPage() {
             }
         }
     }
-  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, comments, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId, initialAiPanelProps]);
+  }, [title, editorContentHtml, metaTitle, metaDescription, isLoading, initialBlogData, debouncedSave, user, currentReviewStatus, currentReviewerName, comments, currentComplianceStatus, currentComplianceNotes, currentComplianceOfficerName, currentComplianceRejectionReason, isComplianceView, blogWorkspaceId, currentAuthenticityScore]);
 
 
   const handleEditorInput = () => {
@@ -356,7 +356,7 @@ export default function EditBlogPage() {
   };
 
   const handleManualSave = () => {
-    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, authenticityScore: initialAiPanelProps?.authenticityScore, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, comments, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
+    const currentData = { title, contentHtml: editorContentHtml, metaTitle, metaDescription, authenticityScore: currentAuthenticityScore, reviewStatus: currentReviewStatus, reviewerName: currentReviewerName, comments, complianceStatus: currentComplianceStatus, complianceNotes: currentComplianceNotes, complianceOfficerName: currentComplianceOfficerName, complianceRejectionReason: currentComplianceRejectionReason, workspaceId: blogWorkspaceId };
     if (isComplianceView && currentComplianceStatus === 'compliant') {
       toast({ title: "Save Restricted", description: "Content cannot be saved when compliance status is 'compliant'.", variant: "destructive" });
       return;
@@ -845,6 +845,7 @@ export default function EditBlogPage() {
                         view="workspace_review"
                         initialGenerationResult={initialAiPanelProps}
                         key={blogId} 
+                        onAuthenticityScoreUpdate={setCurrentAuthenticityScore}
                     />
                 </FormProvider>
               </AccordionContent>

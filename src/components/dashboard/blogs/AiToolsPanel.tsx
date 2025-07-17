@@ -87,9 +87,10 @@ interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
   initialGenerationResult?: (GenerateBlogPostOutput & { id?: string; blogPostContent?: string; authenticityScore?: number | null }) | null;
+  onAuthenticityScoreUpdate?: (score: number | null | undefined) => void;
 }
 
-export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPanelProps) {
+export function AiToolsPanel({ form, view, initialGenerationResult, onAuthenticityScoreUpdate }: AiToolsPanelProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -135,9 +136,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       resetScoresAndAnalysis();
       
       if (typeof initialGenerationResult.authenticityScore === 'number') {
+        const score = initialGenerationResult.authenticityScore;
         setContentCharacteristics(prev => ({
             ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
-            authenticityScore: initialGenerationResult.authenticityScore as number,
+            authenticityScore: score,
             overallAssessment: prev?.overallAssessment || "Loaded from saved blog.",
             detailedAnalysis: prev?.detailedAnalysis || {
                 perplexityIndicator: 'medium',
@@ -148,9 +150,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
                 stylisticObservations: ''
             }
         }));
+        if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(score);
       }
     }
-  }, [initialGenerationResult, view]);
+  }, [initialGenerationResult, view, onAuthenticityScoreUpdate]);
 
 
   const countWords = (text: string): number => {
@@ -164,6 +167,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     setRankingPotential(null);
     setPreviousAuthenticityScore(null);
     setHumanizationLevel(0);
+    if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
   };
 
   const handleRegenerate = async () => {
@@ -321,6 +325,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
       setPreviousAuthenticityScore(null);
+      if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
       toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return null;
     }
@@ -341,6 +346,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       if (previousAuthenticityScore === null) {
           setPreviousAuthenticityScore(result.authenticityScore); 
       }
+      if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(result.authenticityScore);
       
       toast({
         title: `Content Assessment Complete: Score ${result.authenticityScore}%`,
@@ -350,6 +356,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
       return result;
     } catch (error: any) {
       setContentCharacteristics(null);
+      if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
       return null; 
     } finally {
@@ -413,6 +420,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
             overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
         }));
         setPreviousAuthenticityScore(oldScore);
+        if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(newScore);
     } else {
         toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
     }
