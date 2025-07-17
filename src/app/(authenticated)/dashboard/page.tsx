@@ -63,7 +63,7 @@ export default function BlogPostEditor() {
   const queryClient = useQueryClient();
   const router = useRouter();
 
-  const { generationMode } = useBlogGenerationStore();
+  const { generationMode, setGenerationMode } = useBlogGenerationStore();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
 
@@ -78,7 +78,7 @@ export default function BlogPostEditor() {
   const form = useForm<BlogGenerationFormValues>({
     resolver: zodResolver(blogGenerationSchema),
     defaultValues: {
-      generationMode: 'direct',
+      generationMode: generationMode, // Use state from store for default
       blogTitle: '',
       primaryKeyword: '',
       secondaryKeyword: '',
@@ -168,7 +168,7 @@ export default function BlogPostEditor() {
     setIsGenerating(true);
     setGenerationResult(null);
 
-    let result: (GenerateBlogPostOutput | GenerateBlogFromPromptOutput) & { blogPostContent: string };
+    let result: (GenerateBlogPostOutput | GenerateBlogFromPromptOutput) & { blogPostContent: string; blogTitle: string; };
     let finalBlogTitle: string;
     let finalBlogTone: BlogGenerationFormValues['tone'];
 
@@ -274,7 +274,7 @@ export default function BlogPostEditor() {
         </CardHeader>
         <CardContent>
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
+            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6" key={generationMode}>
               
               {generationMode === 'direct' && (
                 <div className="space-y-6">
