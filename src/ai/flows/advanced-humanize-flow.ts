@@ -141,6 +141,18 @@ You must AVOID the following words, phrases, and patterns. This is not a suggest
 -   **Instead of**: "In conclusion,", "In summary,", "To sum up" -> **Try**: "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
 -   **Instead of**: "It is important to note that…", "It's worth mentioning that..." -> **Try**: Stating the point directly, or if necessary, use "Notably,".
 
+### 7. NEW - FORBIDDEN Unnecessary Conversational Fillers & Forced Informality
+- "Why's that?", "a pretty sweet deal, right?", "It's a pretty straightforward process.", "you see", "Makes sense, doesn't it?", "It's a bit of a ripple effect, you see.", "It's all about keeping up.", "It's a bit of a mixed bag, honestly.", "Definitely worth checking out!", "It's something to keep in mind.", "That's incredibly convenient!", "a definite plus!", "Predicting the future is tricky,".
+
+### 8. NEW - FORBIDDEN Hedging & Over-Qualification (Avoid Weak Statements)
+- "generally", "often", "typically", "usually", "frequently", "generally considered", "pretty straightforward", "But, this isn't always the case;", "depending on", "quite diverse", "slightly higher", "a bit higher", "slightly better", "some of the highest", "generally lower returns", "might keep", "could mean", "It's all interconnected.".
+
+### 9. NEW - FORBIDDEN Redundant or Filler Phrases
+- "Simply put,", "It's a contract:", "In return,", "plus all the interest earned.", "Several key factors", "a major player.", "It directly affects", "Here's a quick look", "Remember,", "Here's why", "Choose a term that suits your needs, short or long.", "To maximize your FD returns:", "Spread your investment", "Good for", "Predicting the future is tricky, but", "By understanding... you can make informed decisions.".
+
+### 10. NEW - FORBIDDEN Awkward or Predictable Phrasing
+- "watch your savings grow steadily", "absolutely critical.", "offering guaranteed returns", "financial health matters", "Don't just grab the first FD you see!", "Shop around!", "It's a win-win for the customer!", "Risk-averse investors wanting secure, guaranteed returns.".
+
 Remember your execution plan. Analyze, rewrite, and verify. Your final output must be perfect.
 `,
 });
