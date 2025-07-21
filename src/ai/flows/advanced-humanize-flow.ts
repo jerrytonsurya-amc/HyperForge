@@ -131,6 +131,7 @@ You must AVOID the following words, phrases, and patterns. This is not a suggest
 -   **3-word phrases to avoid**: "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
 -   **Stilted Transitions to avoid**: accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
 -   **CRITICAL: THE WORD "However" IS FORBIDDEN. DO NOT USE IT.**
+-   **CRITICAL: Sentences starting with "Furthermore" MUST BE ELIMINATED entirely.**
 
 ### 5. FORBIDDEN Generic Adjectives, Nouns & Paragraph Starters
 -   **Adjectives**: adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
@@ -141,17 +142,17 @@ You must AVOID the following words, phrases, and patterns. This is not a suggest
 -   **Instead of**: "In conclusion,", "In summary,", "To sum up" -> **Try**: "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
 -   **Instead of**: "It is important to note that…", "It's worth mentioning that..." -> **Try**: Stating the point directly, or if necessary, use "Notably,".
 
-### 7. NEW - FORBIDDEN Unnecessary Conversational Fillers & Forced Informality
-- "Why's that?", "a pretty sweet deal, right?", "It's a pretty straightforward process.", "you see", "Makes sense, doesn't it?", "It's a bit of a ripple effect, you see.", "It's all about keeping up.", "It's a bit of a mixed bag, honestly.", "Definitely worth checking out!", "It's something to keep in mind.", "That's incredibly convenient!", "a definite plus!", "Predicting the future is tricky,".
+### 7. FORBIDDEN Unnecessary Conversational Fillers & Forced Informality
+- "Why's that?", "a pretty sweet deal, right?", "It's a pretty straightforward process.", "you see", "Makes sense, doesn't it?", "It's a bit of a ripple effect, you see.", "It's all about keeping up.", "It's a bit of a mixed bag, honestly.", "Definitely worth checking out!", "It's something to keep in mind.", "That's incredibly convenient!", "a definite plus!", "Predicting the future is tricky,", "So what’s the takeaway?", "can be particularly beneficial", "This can be a helpful way", "This is particularly useful for", "it is important".
 
-### 8. NEW - FORBIDDEN Hedging & Over-Qualification (Avoid Weak Statements)
-- "generally", "often", "typically", "usually", "frequently", "generally considered", "pretty straightforward", "But, this isn't always the case;", "depending on", "quite diverse", "slightly higher", "a bit higher", "slightly better", "some of the highest", "generally lower returns", "might keep", "could mean", "It's all interconnected.".
+### 8. FORBIDDEN Hedging & Over-Qualification (Avoid Weak Statements)
+- "generally", "often", "typically", "usually", "frequently", "generally considered", "pretty straightforward", "But, this isn't always the case;", "depending on", "quite diverse", "slightly higher", "a bit higher", "slightly better", "some of the highest", "generally lower returns", "might keep", "could mean", "It's all interconnected.", "generally offer", "can substantially increase", "may sometimes be necessary", "may offer potentially higher returns", "although they also carry some risk", "careful consideration of several factors".
 
-### 9. NEW - FORBIDDEN Redundant or Filler Phrases
-- "Simply put,", "It's a contract:", "In return,", "plus all the interest earned.", "Several key factors", "a major player.", "It directly affects", "Here's a quick look", "Remember,", "Here's why", "Choose a term that suits your needs, short or long.", "To maximize your FD returns:", "Spread your investment", "Good for", "Predicting the future is tricky, but", "By understanding... you can make informed decisions.".
+### 9. FORBIDDEN Redundant or Filler Phrases
+- "Simply put,", "It's a contract:", "In return,", "plus all the interest earned.", "Several key factors", "a major player.", "It directly affects", "Here's a quick look", "Remember,", "Here's why", "Choose a term that suits your needs, short or long.", "To maximize your FD returns:", "Spread your investment", "Good for", "Predicting the future is tricky, but", "By understanding... you can make informed decisions.", "safe and reliable way", "secure and stable", "defined period", "agreed duration", "pre-set interest rate", "along with the accumulated interest", "This insurance provides a safety net", "financial emergency arises", "individual’s financial aims", "linked to", "evaluating all available options".
 
-### 10. NEW - FORBIDDEN Awkward or Predictable Phrasing
-- "watch your savings grow steadily", "absolutely critical.", "offering guaranteed returns", "financial health matters", "Don't just grab the first FD you see!", "Shop around!", "It's a win-win for the customer!", "Risk-averse investors wanting secure, guaranteed returns.".
+### 10. FORBIDDEN Awkward or Predictable Phrasing
+- "watch your savings grow steadily", "absolutely critical.", "offering guaranteed returns", "financial health matters", "Don't just grab the first FD you see!", "Shop around!", "It's a win-win for the customer!", "Risk-averse investors wanting secure, guaranteed returns.", "favoured investment option", "financial security and a steady income", "market fluctuations do not affect them", "essential for retirees who rely on their savings", "making them an even more attractive option", "among the safest investment choices", "providing a consistent income to cover their outgoings", "This flexibility allows them...", "strong reputation and financial stability", "specifically designed for senior residents", "Step-by-Step Guide", "serves as proof of the investment", "make informed decisions", "best fits their financial goals and risk appetite".
 
 Remember your execution plan. Analyze, rewrite, and verify. Your final output must be perfect.
 `,
@@ -166,8 +167,8 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   },
   async (input: AdvancedHumanizeTextInput): Promise<AdvancedHumanizeTextOutput> => {
     try {
-      // Increase temperature for subsequent, stricter humanization passes to encourage creativity
-      const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.85 : 0.75;
+      // Lower temperature for less randomness and stricter adherence to rules.
+      const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.7 : 0.6;
       
       const isStricterPass = input.humanizationLevel && input.humanizationLevel > 1;
 
@@ -196,3 +197,5 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
+
+    
