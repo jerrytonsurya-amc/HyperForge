@@ -65,11 +65,16 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **Forbidden AI Phrases:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of".
   - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
   - **Forbidden Clichés:** "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
-  - **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus.
+  - **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus. **Sentences starting with "Furthermore" MUST BE ELIMINATED entirely.**
   - **Forbidden Paragraph Starters:** "In today’s world,", "As technology evolves,", "In this article,".
   - **Generic Fillers to Avoid:** "In conclusion...", "It is important to note that...".
 
-  ## IV. Technical Requirements
+  ## IV. Core Writing Style (MANDATORY)
+  - **Maximize Perplexity and Burstiness:** You MUST write with maximum perplexity and burstiness to avoid sounding like AI.
+    - **Perplexity:** Use a rich vocabulary and avoid predictable, common sentence structures. Your writing should be nuanced and not easily anticipated.
+    - **Burstiness:** Vary sentence length dramatically. Combine short, punchy sentences with longer, more complex and descriptive ones to create a natural, engaging rhythm.
+
+  ## V. Technical Requirements
   - The blog post content MUST be in HTML format.
   - The main blog title MUST be enclosed in an <h1> tag.
   - All standard paragraphs of text MUST be enclosed within their own individual <p>...</p> HTML tags.

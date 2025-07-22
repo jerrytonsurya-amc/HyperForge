@@ -178,48 +178,33 @@ const generateBlogPostPrompt = ai.definePrompt({
   ## II. Human Writing Guidelines (APPLY STRICTLY)
   You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
 
-  ### 1. Highly Flagged & Common AI Phrases (AVOID)
-  - "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
-
-  ### 2. Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
-  - leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
-  - "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
-
-  ### 3. Reddit-Reported AI Clichés (AVOID)
-  - meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
-
-  ### 4. Overused N-Grams & Transitions (VARY YOUR PHRASING)
-  - **4-word phrases to avoid:** "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
-  - **3-word phrases to avoid:** "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
-  - **Stilted Transitions to avoid:** accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly. **CRITICAL: DO NOT USE THE WORD "However".**
-
-  ### 5. Generic Adjectives, Nouns & Paragraph Starters (USE SPARINGLY AND WITH SPECIFIC EXAMPLES)
-  - **Adjectives:** adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
-  - **Nouns:** efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
-  - **Paragraph Starters to avoid:** "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
-
-  ### 6. Generic Transitions & Fillers (REPLACE WITH NATURAL PHRASING)
-  - **Instead of:** "In conclusion,", "In summary,", "To sum up" -> **Try:** "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
-  - **Instead of:** "It is important to note that…", "It's worth mentioning that..." -> **Try:** Stating the point directly, or if necessary, use "Notably,".
+  - **Forbidden AI Phrases & Clichés:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of", "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
+  - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
+  - **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus. **CRITICAL: DO NOT USE THE WORD "However". Sentences starting with "Furthermore" MUST BE ELIMINATED entirely.**
+  - **Forbidden Paragraph Starters:** "In today’s world,", "As technology evolves,", "In this article,".
+  - **Generic Fillers to Avoid:** "In conclusion...", "It is important to note that...".
 
 
-  ## III. Core Instructions for Content Generation
-  1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
-  2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
-  3.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
+  ## III. Core Writing Style (MANDATORY)
+  1.  **Maximize Perplexity and Burstiness:** You MUST write with maximum perplexity and burstiness to avoid sounding like AI.
+      - **Perplexity:** Use a rich vocabulary and avoid predictable, common sentence structures. Your writing should be nuanced and not easily anticipated.
+      - **Burstiness:** Vary sentence length dramatically. Combine short, punchy sentences with longer, more complex and descriptive ones to create a natural, engaging rhythm.
+  2.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
+  3.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
+  4.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
       {{#if isInformativeTone}}
       **STRICT PERSPECTIVE RULE:** For the 'Informative' tone, you MUST write from a third-person perspective (e.g., "The company provides...", "The research shows...", "Users can benefit by..."). Do NOT use first-person language like "I", "we", "our", or "my". The voice should be that of an objective, authoritative organization, not an individual.
       {{else}}
       Use authenticity boosters like personal anecdotes (e.g., "When I first tried this...") to demonstrate experience.
       {{/if}}
-  4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
-  5.  **Technical Requirements:**
+  5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
+  6.  **Technical Requirements:**
       - The blog post content MUST be in HTML format.
       - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
       - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
       - Use <ul> or <ol> for lists, with <li> tags for each list item.
-  6.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
-  7.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
+  7.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
+  8.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
 
   {{#if knowledgeBaseFileContent}}
   **PRIORITY INSTRUCTIONS from User-Provided Knowledge Base:**
@@ -266,5 +251,3 @@ const generateBlogPostFlow = ai.defineFlow(
     }
   }
 );
-
-    
