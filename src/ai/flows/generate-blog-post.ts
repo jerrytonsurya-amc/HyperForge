@@ -18,6 +18,7 @@ const GenerateBlogPostInputSchema = z.object({
   secondaryKeyword: z.string().describe('The secondary keyword for SEO.'),
   tone: z
     .enum([
+      'Conversational',
       'Informative',
       'Casual',
       'Formal',

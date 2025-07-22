@@ -18,6 +18,7 @@ const RewritePlagiarismFreeInputSchema = z.object({
   secondaryKeyword: z.string().optional().describe('The secondary keyword, to maintain if possible.'),
   tone: z
     .enum([
+      'Conversational',
       'Informative',
       'Casual',
       'Formal',

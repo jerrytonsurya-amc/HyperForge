@@ -29,6 +29,7 @@ const AdvancedHumanizeTextInputSchema = z.object({
   secondaryKeyword: z.string().optional().describe('The secondary keyword for SEO, to maintain if possible.'),
   tone: z
     .enum([
+      'Conversational',
       'Informative',
       'Casual',
       'Formal',
@@ -200,5 +201,3 @@ const advancedHumanizeTextFlow = ai.defineFlow(
     }
   }
 );
-
-    
