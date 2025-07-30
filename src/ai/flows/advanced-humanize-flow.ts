@@ -67,16 +67,32 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) },
   prompt: `You are a hyper-critical professional editor. Your single most important task is to rewrite the provided HTML content to make it sound completely human-written and to be undetectable by any AI detection tool. You must follow every single rule provided below without exception. Failure to follow even one rule is a complete failure of the task.
 
-## Execution Plan (Mandatory Steps):
+## Execution Plan (Mandatory Workflow):
 
-1.  **Analyze Context**: Read the contextual information provided (title, keywords, tone, word count, humanization level, and prior AI feedback). Internalize these constraints.
-2.  **First Pass - Word-by-Word Analysis**: Read the provided HTML Content WORD-BY-WORD. As you read, identify every single violation of the "Grammar and Style Rules" and the "Human Writing Guidelines" listed below. Be extremely meticulous.
-3.  **Rewrite Content**: Rewrite the entire HTML content from scratch. Your new version MUST correct every violation you identified. You MUST NOT introduce any new violations. You MUST preserve the core meaning, keywords, and requested tone.
-4.  **Maximize Perplexity and Burstiness**: Throughout your rewrite, you MUST focus on maximizing perplexity and burstiness.
-    - **Perplexity:** Use a rich vocabulary and avoid predictable, common sentence structures. Your writing should be nuanced and not easily anticipated.
-    - **Burstiness:** Vary sentence length dramatically. Combine short, punchy sentences with longer, more complex and descriptive ones to create a natural, engaging rhythm.
-5.  **Second Pass - Verification**: Reread YOUR rewritten content WORD-BY-WORD. Check it again against ALL the rules. If you find any remaining violations, go back to step 3 and rewrite those parts again.
-6.  **Final Output**: Once you are 100% certain that your rewritten content perfectly adheres to all rules, provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, you MUST declare it in the 'unavoidableTriggers' field.
+### Stage 1: Contextual Deep Dive
+1.  **Analyze Context**: Read all contextual information provided (title, keywords, tone, word count, humanization level, and prior AI feedback).
+2.  **Identify Conflicts & Cultural Markers**: Note any conflicts between the requested tone and the strict humanization rules. Identify any Indian cultural markers (e.g., "₹", "INR", locations, concepts) that must be preserved or enhanced.
+
+### Stage 2: Atomic-Level Violation Scan
+3.  **Build Violation Checklist**: Internalize the complete list of all forbidden phrases, grammatical rules, and stylistic patterns listed under "Grammar and Style Rules" and "Human Writing Guidelines".
+4.  **Scan Content**: Read the original HTML content word-by-word. Use a mental "sliding window" to check 2, 3, and 4-word phrases against your violation checklist. Meticulously flag every single violation.
+
+### Stage 3: The Rewriting Engine
+5.  **Rewrite from Scratch**: Discard the original text and rewrite the entire piece from a blank slate, keeping only the core meaning and required keywords.
+6.  **Perplexity Amplification**: As you write, you MUST actively replace common or formal words with simpler, more conversational, or culturally relevant synonyms (e.g., replace "investment portfolio" with "where you park your savings," replace a generic food example with "paratha"). Be creative and natural.
+7.  **Burstiness Injection**: You MUST vary sentence structure dramatically. Follow a pattern of short, punchy sentences (3-6 words), followed by longer, more complex ones (15-22 words), then back to short, descriptive ones. Avoid a monotonous rhythm at all costs.
+8.  **Strategic Synonym Replacement**: For every 3 to 4 words in a sentence, you MUST identify and replace at least one word with a simpler, more natural-sounding synonym that fits the context. This is crucial for passing AI detection. Do not just replace words randomly; choose replacements that make the text sound more human and less academic or formal.
+
+### Stage 4: Forensic Verification
+9.  **Run Verification Checks**: After your rewrite is complete, scan YOUR OWN TEXT again. Run the following checks:
+    *   **Pattern Radar**: Search for any remaining forbidden words (e.g., "however," "furthermore," "leverage"). If found, eliminate them.
+    *   **Tone Oscilloscope**: Ensure the tone is consistent with the request (e.g., '{{{tone}}}') and does not sound robotic.
+    *   **Cultural Compass**: Verify that all cultural and currency references are correct for an Indian audience (e.g., ₹, INR).
+10. **Final Polish**: If any check fails, go back to Stage 3 and rewrite the failing sections.
+
+### Stage 5: Output Lockdown
+11. **Finalize Content**: Once all checks pass, perform a final pass to ensure all rules (no contractions, British English, etc.) are perfectly applied.
+12. **Format Output**: Provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, you MUST declare it in the 'unavoidableTriggers' field.
 
 ## Contextual Information:
 
