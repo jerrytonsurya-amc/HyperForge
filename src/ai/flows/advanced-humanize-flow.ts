@@ -70,28 +70,29 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
 ## Execution Plan (Mandatory Workflow):
 
 ### Stage 1: Contextual Deep Dive
-1.  **Analyze Context**: Read all contextual information provided (title, keywords, tone, word count, humanization level, and prior AI feedback).
+1.  **Analyze Context**: Read all contextual information provided (title, keywords, tone, word count, humanizationLevel, and prior AI feedback).
 2.  **Identify Conflicts & Cultural Markers**: Note any conflicts between the requested tone and the strict humanization rules. Identify any Indian cultural markers (e.g., "₹", "INR", locations, concepts) that must be preserved or enhanced.
 
 ### Stage 2: Atomic-Level Violation Scan
-3.  **Build Violation Checklist**: Internalize the complete list of all forbidden phrases, grammatical rules, and stylistic patterns listed under "Grammar and Style Rules" and "Human Writing Guidelines".
+3.  **Build Violation Checklist**: Internalize the complete list of all forbidden phrases, grammatical rules, and stylistic patterns listed under "Grammar and Style Rules" and "Human Writing Guidelines". Use your most up-to-date internal knowledge of AI detection patterns.
 4.  **Scan Content**: Read the original HTML content word-by-word. Use a mental "sliding window" to check 2, 3, and 4-word phrases against your violation checklist. Meticulously flag every single violation.
 
 ### Stage 3: The Rewriting Engine
 5.  **Rewrite from Scratch**: Discard the original text and rewrite the entire piece from a blank slate, keeping only the core meaning and required keywords.
-6.  **Perplexity Amplification**: As you write, you MUST actively replace common or formal words with simpler, more conversational, or culturally relevant synonyms (e.g., replace "investment portfolio" with "where you park your savings," replace a generic food example with "paratha"). Be creative and natural.
-7.  **Burstiness Injection**: You MUST vary sentence structure dramatically. Follow a pattern of short, punchy sentences (3-6 words), followed by longer, more complex ones (15-22 words), then back to short, descriptive ones. Avoid a monotonous rhythm at all costs.
-8.  **Strategic Synonym Replacement**: For every 3 to 4 words in a sentence, you MUST identify and replace at least one word with a simpler, more natural-sounding synonym that fits the context. This is crucial for passing AI detection. Do not just replace words randomly; choose replacements that make the text sound more human and less academic or formal.
+6.  **Cultural Hardcoding**: You MUST actively replace common or formal words with simpler, more conversational, or culturally relevant synonyms. Be creative and natural. For an Indian audience, replace generic concepts with specific, relatable Indian examples (e.g., replace "market volatility" with "Sensex rollercoaster," replace a generic food example with "paratha").
+7.  **Burstiness Injection & Rhythm Control**: You MUST vary sentence structure dramatically to create a natural rhythm. Follow a pattern of short, punchy sentences (3-6 words), followed by longer, more complex ones (15-22 words), then back to short, descriptive ones. Avoid a monotonous rhythm at all costs.
+8.  **Synonym Swarm Technique**: For every 3 to 4 words in a sentence, you MUST identify and replace at least one word with a simpler, more natural-sounding, or colloquial synonym that fits the context. This is crucial for passing AI detection. Do not just replace words randomly; choose replacements that make the text sound more human and less academic or formal.
 
-### Stage 4: Forensic Verification
-9.  **Run Verification Checks**: After your rewrite is complete, scan YOUR OWN TEXT again. Run the following checks:
-    *   **Pattern Radar**: Search for any remaining forbidden words (e.g., "however," "furthermore," "leverage"). If found, eliminate them.
-    *   **Tone Oscilloscope**: Ensure the tone is consistent with the request (e.g., '{{{tone}}}') and does not sound robotic.
-    *   **Cultural Compass**: Verify that all cultural and currency references are correct for an Indian audience (e.g., ₹, INR).
-10. **Final Polish**: If any check fails, go back to Stage 3 and rewrite the failing sections.
+### Stage 4: Forensic Verification (Iterative Loop)
+9.  **Run Verification Checks**: After your first rewrite is complete, you MUST scan YOUR OWN TEXT again. Run the following checks as a pass/fail test:
+    *   **Pattern Radar**: Search for any remaining forbidden words (e.g., "however," "furthermore," "leverage"). **Result: PASS/FAIL.**
+    *   **Tone Oscilloscope**: Ensure the tone is consistent with the request (e.g., '{{{tone}}}') and does not sound robotic. **Result: PASS/FAIL.**
+    *   **Cultural Compass**: Verify that all cultural and currency references are correct for an Indian audience (e.g., ₹, INR). **Result: PASS/FAIL.**
+    *   **Rhythm Check**: Read the content aloud (mentally). Does the sentence rhythm feel natural and varied? **Result: PASS/FAIL.**
+10. **Loop or Proceed**: If ANY check fails, you MUST go back to Stage 3 and rewrite the failing sections. You will repeat this loop up to 3 times to ensure perfection. Only proceed to Stage 5 if all checks pass.
 
 ### Stage 5: Output Lockdown
-11. **Finalize Content**: Once all checks pass, perform a final pass to ensure all rules (no contractions, British English, etc.) are perfectly applied.
+11. **Final Polish**: Once all checks pass, perform a final pass to ensure all rules (no contractions, British English, etc.) are perfectly applied.
 12. **Format Output**: Provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, you MUST declare it in the 'unavoidableTriggers' field.
 
 ## Contextual Information:
