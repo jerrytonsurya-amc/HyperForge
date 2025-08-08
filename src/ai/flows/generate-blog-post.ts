@@ -11,6 +11,8 @@
 import {ai}from '@/ai/genkit';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput } from './advanced-humanize-flow';
+
 
 const GenerateBlogPostInputSchema = z.object({
   blogTitle: z.string().describe('The title of the blog post.'),
@@ -138,7 +140,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   config: { 
     temperature: 0.7,
   },
-  prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs, strictly applying advanced humanization techniques and avoiding AI-like phrases.
+  prompt: `You are an expert blog writer and SEO specialist. Your task is to generate a comprehensive, high-quality blog post based on the provided inputs.
 
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
@@ -169,43 +171,23 @@ const generateBlogPostPrompt = ai.definePrompt({
   </blog_structure>
   {{/if}}
 
-  ## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
-  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
-  - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
-  - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
-  - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
-  - **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
-
-  ## II. Human Writing Guidelines (APPLY STRICTLY)
-  You must avoid the following words, phrases, and patterns to ensure the content is authentic and engaging.
-
-  - **Forbidden AI Phrases & Clichés:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of", "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
-  - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
-  - **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus. **CRITICAL: DO NOT USE THE WORD "However". Sentences starting with "Furthermore" MUST BE ELIMINATED entirely.**
-  - **Forbidden Paragraph Starters:** "In today’s world,", "As technology evolves,", "In this article,".
-  - **Generic Fillers to Avoid:** "In conclusion...", "It is important to note that...".
-
-
-  ## III. Core Writing Style (MANDATORY)
-  1.  **Maximize Perplexity and Burstiness:** You MUST write with maximum perplexity and burstiness to avoid sounding like AI.
-      - **Perplexity:** Use a rich vocabulary and avoid predictable, common sentence structures. Your writing should be nuanced and not easily anticipated.
-      - **Burstiness:** Vary sentence length dramatically. Combine short, punchy sentences with longer, more complex and descriptive ones to create a natural, engaging rhythm.
-  2.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
-  3.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
-  4.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
+  ## Core Writing Style (MANDATORY)
+  1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
+  2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
+  3.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
       {{#if isInformativeTone}}
       **STRICT PERSPECTIVE RULE:** For the 'Informative' tone, you MUST write from a third-person perspective (e.g., "The company provides...", "The research shows...", "Users can benefit by..."). Do NOT use first-person language like "I", "we", "our", or "my". The voice should be that of an objective, authoritative organization, not an individual.
       {{else}}
       Use authenticity boosters like personal anecdotes (e.g., "When I first tried this...") to demonstrate experience.
       {{/if}}
-  5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
-  6.  **Technical Requirements:**
+  4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
+  5.  **Technical Requirements:**
       - The blog post content MUST be in HTML format.
       - The main blog title (H1) MUST be identical to the "Blog Title" input: <h1>{{{blogTitle}}}</h1>.
       - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
       - Use <ul> or <ol> for lists, with <li> tags for each list item.
-  7.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
-  8.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
+  6.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
+  7.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
 
   {{#if knowledgeBaseFileContent}}
   **PRIORITY INSTRUCTIONS from User-Provided Knowledge Base:**
@@ -226,15 +208,40 @@ const generateBlogPostFlow = ai.defineFlow(
   },
   async (promptInput: InternalGenerateBlogPostPromptInput): Promise<Omit<GenerateBlogPostOutput, 'referenceFetchResults'>> => {
     try {
-      const response = await generateBlogPostPrompt(promptInput); 
-      if (!response || !response.output) {
+      const initialResponse = await generateBlogPostPrompt(promptInput); 
+      if (!initialResponse || !initialResponse.output || !initialResponse.output.blogPostContent) {
         console.error('[generateBlogPostFlow] LLM did not return a valid output structure for blog post.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
-      return {
-        ...response.output,
-        blogTitle: promptInput.blogTitle, // Pass the title from the input
+
+      // Automatically humanize the generated content
+      const humanizeInput: AdvancedHumanizeTextInput = {
+        htmlContent: initialResponse.output.blogPostContent,
+        blogTitle: promptInput.blogTitle,
+        primaryKeyword: promptInput.primaryKeyword,
+        secondaryKeyword: promptInput.secondaryKeyword,
+        tone: promptInput.tone,
+        targetWordCount: promptInput.targetWordCount,
       };
+
+      const humanizationResult = await advancedHumanizeText(humanizeInput);
+
+      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+        console.warn('[generateBlogPostFlow] Auto-humanization failed. Returning original content. Error:', humanizationResult.error);
+        // Return original content if humanization fails
+        return {
+          ...initialResponse.output,
+          blogTitle: promptInput.blogTitle,
+        };
+      }
+
+      // Return the humanized content
+      return {
+        ...initialResponse.output,
+        blogTitle: promptInput.blogTitle,
+        blogPostContent: humanizationResult.humanizedHtmlContent,
+      };
+
     } catch (error: any) {
       console.error('[generateBlogPostFlow] Error during blog post generation:', error);
       // Log the detailed error server-side
