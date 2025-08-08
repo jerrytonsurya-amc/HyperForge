@@ -427,7 +427,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
   
     setIsHumanizing(true);
     const nextHumanizationLevel = humanizationLevel + 1;
-    toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background.', duration: 3000 });
+    toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background. This may take a moment.', duration: 5000 });
   
     try {
       const currentFormValues = form.getValues();
