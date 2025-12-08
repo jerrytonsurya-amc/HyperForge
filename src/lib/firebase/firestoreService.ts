@@ -519,6 +519,47 @@ export const removeWorkspaceMember = async (workspaceId: string, memberToRemoveD
   }
 };
 
+export const updateWorkspaceMemberRole = async (
+  workspaceId: string,
+  memberToUpdateDocId: string,
+  newRole: 'owner' | 'writer',
+  currentUserId: string
+): Promise<void> => {
+  const workspaceRef = doc(db, 'workspaces', workspaceId);
+  const memberToUpdateRef = doc(db, 'workspaceMembers', memberToUpdateDocId);
+  
+  try {
+    const workspaceSnap = await getDoc(workspaceRef);
+    // Check 1: Only the owner can change roles.
+    if (!workspaceSnap.exists() || workspaceSnap.data()?.ownerId !== currentUserId) {
+      throw new Error("Only the workspace owner can change member roles.");
+    }
+    
+    // If demoting an owner, ensure there's at least one other owner.
+    if (newRole === 'writer') {
+      const memberToUpdateSnap = await getDoc(memberToUpdateRef);
+      if (memberToUpdateSnap.exists() && memberToUpdateSnap.data()?.role === 'owner') {
+        const membersCollection = collection(db, 'workspaceMembers');
+        const ownerQuery = query(membersCollection, where('workspaceId', '==', workspaceId), where('role', '==', 'owner'), where('status', '==', 'active'));
+        const ownerSnapshots = await getDocs(ownerQuery);
+        if (ownerSnapshots.docs.length <= 1) {
+          throw new Error("Cannot demote the last owner. Please promote another member to owner first.");
+        }
+      }
+    }
+
+    // Proceed with the update
+    await updateDoc(memberToUpdateRef, { role: newRole });
+
+  } catch (error) {
+    console.error(`Error updating role for member ${memberToUpdateDocId}: `, error);
+    if (error instanceof Error) {
+      throw error; // Re-throw specific errors for UI feedback
+    }
+    throw new Error("Could not update member role.");
+  }
+};
+
 
 // --- Workspace Invitation Functions ---
 

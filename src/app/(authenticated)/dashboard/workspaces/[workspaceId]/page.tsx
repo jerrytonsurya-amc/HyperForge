@@ -14,10 +14,11 @@ import {
   removeWorkspaceMember,
   getWorkspaceBlogs,
   type BlogDocument as WorkspaceBlogDocument,
-  type WorkspaceMemberRole 
+  type WorkspaceMemberRole,
+  updateWorkspaceMemberRole,
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
@@ -265,6 +267,20 @@ export default function WorkspaceDetailPage() {
     },
   });
 
+    const { mutate: changeMemberRole, isPending: isChangingRole } = useMutation({
+    mutationFn: (data: { memberDocId: string, newRole: 'owner' | 'writer' }) => {
+      if (!workspaceId || !user?.uid) throw new Error("Missing required data for role change.");
+      return updateWorkspaceMemberRole(workspaceId, data.memberDocId, data.newRole, user.uid);
+    },
+    onSuccess: (_, data) => {
+      queryClient.invalidateQueries({ queryKey: ['workspaceMembers', workspaceId] });
+      toast({ title: "Role Updated", description: `Member role has been changed to ${data.newRole}.` });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Role Change Failed", description: error.message, variant: "destructive" });
+    },
+  });
+
   const handleGenerateInviteLink = (roleToAssign: WorkspaceMemberRole) => {
     setIsGeneratingLink(true);
     setInviteLink(null); // Clear previous link
@@ -436,10 +452,38 @@ export default function WorkspaceDetailPage() {
                               <p className="text-xs text-muted-foreground capitalize">{member.role}</p>
                             </div>
                             {isOwner && user?.uid !== member.userId && (
-                              <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
-                                {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
-                                <span className="sr-only">Remove member</span>
-                              </Button>
+                              <div className="flex items-center gap-2">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" size="sm" disabled={isChangingRole}>
+                                      <ChevronsUpDown className="h-4 w-4 mr-1" />
+                                      Manage Role
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    <DropdownMenuLabel>Change Role</DropdownMenuLabel>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onClick={() => changeMemberRole({ memberDocId: member.id, newRole: 'owner' })}
+                                      disabled={member.role === 'owner' || isChangingRole}
+                                    >
+                                      <UserRoundCog className="mr-2 h-4 w-4" />
+                                      <span>Promote to Owner</span>
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      onClick={() => changeMemberRole({ memberDocId: member.id, newRole: 'writer' })}
+                                      disabled={member.role === 'writer' || isChangingRole}
+                                    >
+                                      <PenSquare className="mr-2 h-4 w-4" />
+                                      <span>Demote to Writer</span>
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                                <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
+                                  {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
+                                  <span className="sr-only">Remove member</span>
+                                </Button>
+                              </div>
                             )}
                           </li>
                         ))}
