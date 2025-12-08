@@ -451,7 +451,7 @@ export default function WorkspaceDetailPage() {
                               <p className="text-sm font-medium">{member.email}</p>
                               <p className="text-xs text-muted-foreground capitalize">{member.role}</p>
                             </div>
-                            {isOwner && user?.uid !== member.userId && (
+                            {isOwner && (
                               <div className="flex items-center gap-2">
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
@@ -479,10 +479,12 @@ export default function WorkspaceDetailPage() {
                                     </DropdownMenuItem>
                                   </DropdownMenuContent>
                                 </DropdownMenu>
-                                <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
-                                  {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
-                                  <span className="sr-only">Remove member</span>
-                                </Button>
+                                {user?.uid !== member.userId && (
+                                  <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
+                                    {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
+                                    <span className="sr-only">Remove member</span>
+                                  </Button>
+                                )}
                               </div>
                             )}
                           </li>
@@ -566,3 +568,5 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
+
+    
