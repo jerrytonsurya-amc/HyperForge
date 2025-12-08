@@ -42,12 +42,12 @@ export const navItems: NavItem[] = [
     title: 'Workspaces',
     href: '/dashboard/workspaces',
     icon: Users,
-    allowedRoles: [ROLES.WRITER, ROLES.ADMIN, ROLES.REVIEWER], 
+    allowedRoles: [ROLES.REVIEWER, ROLES.ADMIN], 
   },
   {
     title: 'Compliance',
     href: '/dashboard/compliance',
     icon: ShieldCheck,
-    allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER],
+    allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER],
   },
 ];

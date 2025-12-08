@@ -174,9 +174,9 @@ export default function WorkspaceDetailPage() {
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && userRole !== ROLES.REVIEWER && userRole !== ROLES.COMPLIANCE) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.REVIEWER) {
       toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
-       router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+       router.replace('/dashboard');
     }
   }, [userRole, authLoading, router, toast]);
 
@@ -325,7 +325,7 @@ export default function WorkspaceDetailPage() {
   }, [sharedBlogs]);
 
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && userRole !== ROLES.REVIEWER && userRole !== ROLES.COMPLIANCE)) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.REVIEWER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -334,7 +334,7 @@ export default function WorkspaceDetailPage() {
   }
   
   if ((workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
-    if(userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE){
+    if(userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER){
         return (
           <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
             <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -360,7 +360,7 @@ export default function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.WRITER || userRole === ROLES.REVIEWER || userRole === ROLES.COMPLIANCE)) {
+  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER)) {
     return (
       <Card>
         <CardHeader>
@@ -568,5 +568,3 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
-
-    

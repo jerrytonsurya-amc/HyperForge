@@ -30,9 +30,9 @@ export default function CreateWorkspacePage() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN) {
       toast({ title: "Access Denied", description: "You do not have permission to create workspaces.", variant: "destructive" });
-      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : '/dashboard');
+      router.replace('/dashboard/workspaces');
     }
   }, [userRole, authLoading, router, toast]);
 
@@ -62,7 +62,7 @@ export default function CreateWorkspacePage() {
     performCreateWorkspace(values);
   };
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
+  if (authLoading || (userRole && userRole !== ROLES.ADMIN)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
