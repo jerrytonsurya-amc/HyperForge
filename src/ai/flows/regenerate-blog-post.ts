@@ -12,7 +12,6 @@
 import {ai}from '@/ai/genkit';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput } from './advanced-humanize-flow';
 
 
 const RegenerateBlogPostInputSchema = z.object({
@@ -128,7 +127,7 @@ const regeneratePrompt = ai.definePrompt({
   input: {schema: InternalRegeneratePromptInputSchema},
   output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
   config: { temperature: 0.75 },
-  prompt: `You are an expert blog writer and SEO specialist. Regenerate or significantly refine the blog post based on the provided parameters and existing content (if any).
+  prompt: `You are an expert blog writer, SEO specialist, and editor. Your task is to regenerate a comprehensive, high-quality, and human-like blog post based on the provided inputs, strictly following all rules.
 
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
@@ -164,7 +163,7 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 </blog_structure>
 {{/if}}
 
-## Core Writing Style (MANDATORY)
+## I. Core Writing & Humanization Style (MANDATORY - APPLY SIMULTANEOUSLY)
 1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
 2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section.
 3.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
@@ -173,14 +172,34 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
     {{else}}
     Use authenticity boosters like personal anecdotes (e.g., "From my testing, I found that...") to demonstrate experience.
     {{/if}}
-4.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text. Don't force keywords; cover concepts thoroughly.
-5.  **Technical Requirements:**
+4.  **Burstiness & Rhythm:** You MUST vary sentence structure dramatically. Mix short, punchy sentences (3-6 words) with longer, more complex ones (15-22 words) to create a natural, engaging rhythm. Avoid a monotonous, robotic flow.
+5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
+
+## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
+- **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
+- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+- **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. Example: "red, white and blue".
+- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
+- **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
+- **CRITICAL: DO NOT USE THE WORD "However".**
+
+## III. Forbidden Word & Phrase List (APPLY STRICTLY)
+You must AVOID the following words, phrases, and patterns:
+- **Forbidden AI Phrases:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of".
+- **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
+- **Forbidden Clichés:** "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
+- **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus.
+- **Forbidden Paragraph Starters:** "In today’s world,", "As technology evolves,", "In this article,".
+- **Generic Fillers to Avoid:** "In conclusion...", "It is important to note that...".
+
+## IV. Final Output Requirements
+1.  **Technical Format:**
     - The blog post content MUST be in HTML format.
     - The main blog title (H1) MUST be: <h1>{{{blogTitle}}}</h1>.
     - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
     - Use <ul> or <ol> for lists, with <li> tags for each list item.
-6.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
-7.  **Tone & Word Count:** Regenerate or refine the content to be in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
+2.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
+3.  **Tone & Word Count:** Regenerate or refine the content to be in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
 
 {{#if knowledgeBaseFileContent}}
 **PRIORITY INSTRUCTIONS from Knowledge Base:**
@@ -202,34 +221,14 @@ const regenerateBlogPostFlow = ai.defineFlow(
   },
   async (promptInput: InternalRegeneratePromptInput) => {
     try {
-      const initialResponse = await regeneratePrompt(promptInput);
-      if (!initialResponse || !initialResponse.output || !initialResponse.output.blogPost) {
+      // The prompt has been updated to include humanization rules, so only one AI call is needed.
+      const response = await regeneratePrompt(promptInput);
+      if (!response || !response.output || !response.output.blogPost) {
         console.error('[regenerateBlogPostFlow] LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }
-
-       // Automatically humanize the generated content
-      const humanizeInput: AdvancedHumanizeTextInput = {
-        htmlContent: initialResponse.output.blogPost,
-        blogTitle: promptInput.blogTitle,
-        primaryKeyword: promptInput.primaryKeyword,
-        secondaryKeyword: promptInput.secondaryKeyword,
-        tone: promptInput.tone,
-        targetWordCount: promptInput.targetWordCount,
-      };
-
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
-
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-        console.warn('[regenerateBlogPostFlow] Auto-humanization failed. Returning original content. Error:', humanizationResult.error);
-        return initialResponse.output;
-      }
       
-      // Return the humanized content
-      return { 
-        ...initialResponse.output,
-        blogPost: humanizationResult.humanizedHtmlContent,
-      };
+      return response.output;
 
     } catch (error: any) {
       console.error('[regenerateBlogPostFlow] Error during blog post regeneration:', error);

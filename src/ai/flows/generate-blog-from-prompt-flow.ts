@@ -10,7 +10,6 @@
 
 import {ai} from '@/ai/genkit';
 import {z} from 'zod';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput } from './advanced-humanize-flow';
 
 
 const GenerateBlogFromPromptInputSchema = z.object({
@@ -39,7 +38,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   config: { 
     temperature: 0.7,
   },
-  prompt: `You are an expert blog writer and SEO specialist. Your task is to analyze the following user prompt and generate a comprehensive, high-quality blog post based on it. You must do a deep research on the topic before writing the content.
+  prompt: `You are an expert blog writer and SEO specialist. Your task is to analyze the following user prompt and generate a comprehensive, high-quality, and human-like blog post based on it. You must do deep research on the topic and strictly apply all rules below.
 
   **User Prompt:**
   """
@@ -51,10 +50,27 @@ const generateBlogPostPrompt = ai.definePrompt({
   2.  **Deep Research:** Based on the deconstructed prompt, perform a deep, comprehensive research of the topic. Gather facts, statistics, different viewpoints, and common questions people ask.
   3.  **Determine Title:** Create a compelling, SEO-friendly blog title that accurately reflects the core topic of the prompt and your research.
   4.  **Outline Structure:** Create a logical structure for the blog post with descriptive H2 and H3 headings. Ensure comprehensive coverage of the topic based on your research.
-  5.  **Generate Content:** Write the blog post following the structure. Ensure the content is helpful, detailed, and accurate. The tone should be engaging and professional unless the prompt specifies otherwise.
+  5.  **Generate Content & Apply Rules:** Write the blog post following the structure. As you write, you MUST strictly adhere to ALL rules listed in "II. Grammar and Style Rules" and "III. Human Writing Guidelines". The goal is content that is helpful, detailed, accurate, and sounds completely human-written. The tone should be engaging and professional unless the prompt specifies otherwise.
   6.  **Generate Meta Tags:** Create an SEO-optimized meta title (50-60 characters) and a meta description (150-160 characters).
   
-  ## II. Technical Requirements
+  ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
+  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
+  - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
+  - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue".
+  - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
+  - **No Contractions:** Always use the full form of words. For example, write "you are" instead of "you're".
+  - **CRITICAL: DO NOT USE THE WORD "However".**
+
+  ## III. Human Writing Guidelines (APPLY STRICTLY)
+  You must AVOID the following words, phrases, and patterns to ensure the content is authentic and engaging.
+  - **Forbidden AI Phrases:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of".
+  - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
+  - **Forbidden Clichés:** "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
+  - **Forbidden Transitions:** accordingly, additionally, moreover, nevertheless, thus.
+  - **Forbidden Paragraph Starters:** "In today’s world,", "As technology evolves,", "In this article,".
+  - **Generic Fillers to Avoid:** "In conclusion...", "It is important to note that...".
+
+  ## IV. Technical Requirements
   - The blog post content MUST be in HTML format.
   - The main blog title MUST be enclosed in an <h1> tag.
   - All standard paragraphs of text MUST be enclosed within their own individual <p>...</p> HTML tags.
@@ -72,30 +88,14 @@ const generateBlogFromPromptFlow = ai.defineFlow(
   },
   async (promptInput: GenerateBlogFromPromptInput) => {
     try {
-      const initialResponse = await generateBlogPostPrompt(promptInput); 
-      if (!initialResponse || !initialResponse.output || !initialResponse.output.blogPostContent) {
-        console.error('[generateBlogFromPromptFlow] LLM did not return a valid initial blog structure.');
-        throw new Error('AI model did not generate the initial blog content. Please try again.');
-      }
-
-      // Automatically humanize the generated content
-      const humanizeInput: AdvancedHumanizeTextInput = {
-        htmlContent: initialResponse.output.blogPostContent,
-        blogTitle: initialResponse.output.blogTitle,
-      };
-
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-        console.warn('[generateBlogFromPromptFlow] Auto-humanization failed. Returning original content. Error:', humanizationResult.error);
-        // Return original content if humanization fails
-        return initialResponse.output;
+      // The prompt now handles humanization, so we make only one AI call.
+      const response = await generateBlogPostPrompt(promptInput); 
+      if (!response || !response.output || !response.output.blogPostContent) {
+        console.error('[generateBlogFromPromptFlow] LLM did not return a valid blog structure.');
+        throw new Error('AI model did not generate the blog content. Please try again.');
       }
       
-      // Return the humanized content along with other generated data
-      return {
-        ...initialResponse.output,
-        blogPostContent: humanizationResult.humanizedHtmlContent,
-      };
+      return response.output;
 
     } catch (error: any) {
       console.error('[generateBlogFromPromptFlow] Error during blog post generation:', error);
