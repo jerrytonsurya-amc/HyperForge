@@ -207,6 +207,20 @@ export default function WorkspaceDetailPage() {
     enabled: !!workspaceId && !!user && !authLoading,
   });
 
+  const uniqueMembers = useMemo(() => {
+    if (!members) return [];
+    const memberMap = new Map<string, WorkspaceMember>();
+    const rolePriority: WorkspaceMemberRole[] = ['owner', 'admin', 'compliance', 'reviewer', 'writer', 'editor', 'member'];
+    
+    members.forEach(member => {
+        const existing = memberMap.get(member.userId);
+        if (!existing || rolePriority.indexOf(member.role) < rolePriority.indexOf(existing.role)) {
+            memberMap.set(member.userId, member);
+        }
+    });
+    return Array.from(memberMap.values());
+  }, [members]);
+
   const { mutate: generateTokenMutation, isPending: isGeneratingTokenMutation } = useMutation({
     mutationFn: async (roleToAssign: WorkspaceMemberRole) => {
       if (!workspaceId || !user?.uid) throw new Error("Workspace or user ID is missing.");
@@ -411,11 +425,11 @@ export default function WorkspaceDetailPage() {
                 </h2>
                 {membersLoading && <div className="flex justify-center py-4"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>}
                 {membersError && <Alert variant="destructive"><AlertTitle>Error Loading Members</AlertTitle><AlertDescription>{membersError.message}</AlertDescription></Alert>}
-                {members && members.length > 0 && (
+                {uniqueMembers && uniqueMembers.length > 0 && (
                   <Card className="bg-muted/30">
                     <CardContent className="p-0">
                       <ul className="divide-y divide-border">
-                        {members.map((member) => (
+                        {uniqueMembers.map((member) => (
                           <li key={member.id} className="flex items-center justify-between p-3 sm:p-4">
                             <div>
                               <p className="text-sm font-medium">{member.email}</p>
@@ -433,7 +447,7 @@ export default function WorkspaceDetailPage() {
                     </CardContent>
                   </Card>
                 )}
-                {members && members.length === 0 && !membersLoading && (
+                {uniqueMembers && uniqueMembers.length === 0 && !membersLoading && (
                   <Card className="bg-muted/30">
                     <CardContent className="p-4 text-center">
                       <p className="text-sm text-muted-foreground">No other members in this workspace yet.</p>
