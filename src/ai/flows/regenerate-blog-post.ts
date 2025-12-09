@@ -34,7 +34,7 @@ export type RegenerateBlogPostInput = z.infer<typeof RegenerateBlogPostInputSche
 const RegenerateBlogPostOutputSchema = z.object({
   metaTitle: z.string().describe('A concise and SEO-friendly meta title (50-60 chars).'),
   metaDescription: z.string().describe('A compelling meta description (150-160 chars).'),
-  blogPost: z.string().describe('The regenerated blog post content in HTML format.'),
+  blogPostContent: z.string().describe('The regenerated blog post content in HTML format.'),
   referenceFetchResults: z.array(z.object({
     url: z.string().url(),
     htmlContent: z.string().optional(),
@@ -223,7 +223,7 @@ const regenerateBlogPostFlow = ai.defineFlow(
     try {
       // The prompt has been updated to include humanization rules, so only one AI call is needed.
       const response = await regeneratePrompt(promptInput);
-      if (!response || !response.output || !response.output.blogPost) {
+      if (!response || !response.output || !response.output.blogPostContent) {
         console.error('[regenerateBlogPostFlow] LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');
       }

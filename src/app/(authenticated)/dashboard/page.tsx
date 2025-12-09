@@ -153,6 +153,10 @@ export default function BlogPostEditor() {
       };
       const result = await generateBlogPost(inputForAI);
 
+      if (!result || typeof result.blogPostContent === 'undefined') {
+        throw new Error('AI service returned an invalid response. Missing blog content.');
+      }
+
       setGenerationResult({ ...result, blogPostContent: result.blogPostContent || "" });
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
 
