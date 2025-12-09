@@ -197,11 +197,11 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
         blogStructure: currentValues.blogStructure ?? undefined,
       };
       const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
-      setGeneratedContent(result.blogPost);
+      setGeneratedContent(result.blogPostContent);
       setGeneratedMetaTitle(result.metaTitle);
       setGeneratedMetaDescription(result.metaDescription);
       setReferenceFetchResults(result.referenceFetchResults || []);
-      if (editorRef.current) editorRef.current.innerHTML = result.blogPost;
+      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
 
       if (currentUser && currentUser.uid) {
@@ -210,7 +210,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
           await saveBlogPost(
             currentUser.uid,
             inputForAI.blogTitle,
-            result.blogPost,
+            result.blogPostContent,
             result.metaTitle,
             result.metaDescription,
             writerName,
@@ -836,3 +836,5 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     </Card>
   );
 }
+
+    
