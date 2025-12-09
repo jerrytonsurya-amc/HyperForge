@@ -123,9 +123,12 @@ export default function CompliancePage() {
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.REVIEWER].includes(userRole)) {
-      toast({ title: "Access Denied", description: "You do not have permission to access the Compliance board.", variant: "destructive" });
-      router.replace('/dashboard'); 
+    if (!authLoading && userRole) {
+      const isAllowed = userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE || userRole === ROLES.REVIEWER;
+      if (!isAllowed) {
+        toast({ title: "Access Denied", description: "You do not have permission to access the Compliance board.", variant: "destructive" });
+        router.replace('/dashboard');
+      }
     }
   }, [userRole, authLoading, router, toast]);
 
@@ -158,7 +161,9 @@ export default function CompliancePage() {
     queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', workspaceId]});
   };
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.REVIEWER].includes(userRole))) {
+  const isAllowedRole = userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE || userRole === ROLES.REVIEWER;
+
+  if (authLoading || (userRole && !isAllowedRole)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -168,7 +173,7 @@ export default function CompliancePage() {
   
   const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && blogsLoading && !pipelineBlogs && !blogsFetchError);
 
-  if (isLoading && userRole && [ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.REVIEWER].includes(userRole)) { // Retain role check for this visual loader
+  if (isLoading && isAllowedRole) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
