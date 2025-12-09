@@ -60,7 +60,6 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [isMounted, setIsMounted] = useState(false); 
-  const [showNoWorkspaceDialog, setShowNoWorkspaceDialog] = useState(false);
 
   useEffect(() => {
     setIsMounted(true); 
@@ -179,9 +178,6 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
            router.replace(DEFAULT_AUTHENTICATED_REDIRECT + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
         }
         
-        if (userRole === null && !currentInviteToken) {
-          setShowNoWorkspaceDialog(true);
-        }
       } else { 
         if (currentInviteToken) { 
           router.replace(`${DEFAULT_UNAUTHENTICATED_REDIRECT}?inviteToken=${currentInviteToken}`);
@@ -206,21 +202,6 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   return (
     <AuthContext.Provider value={{ user, loading, userRole }}>
       {children}
-      <AlertDialog open={showNoWorkspaceDialog} onOpenChange={setShowNoWorkspaceDialog}>
-          <AlertDialogContent>
-              <AlertDialogHeader>
-                  <AlertDialogTitle>No Workspace Found</AlertDialogTitle>
-                  <AlertDialogDescription>
-                      You are not in any workspace. Please reach out to jerryton.s@shriramfinance.in to get a workspace invitation URL.
-                  </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                  <AlertDialogAction onClick={() => setShowNoWorkspaceDialog(false)}>
-                      OK
-                  </AlertDialogAction>
-              </AlertDialogFooter>
-          </AlertDialogContent>
-      </AlertDialog>
     </AuthContext.Provider>
   );
 };
@@ -240,4 +221,3 @@ export const useAuth = (): AuthContextType => {
   }
   return context;
 };
-
