@@ -15,7 +15,7 @@ const RewritePlagiarismFreeInputSchema = z.object({
   htmlContent: z.string().describe('The HTML content to rewrite to be plagiarism-free.'),
   blogTitle: z.string().optional().describe('The title of the blog post, for context.'),
   primaryKeyword: z.string().optional().describe('The primary keyword, to maintain if possible.'),
-  secondaryKeyword: z.string().optional().describe('The secondary keyword, to maintain if possible.'),
+  secondaryKeyword: z.string().optional().describe('The secondary keyword, to integrate naturally.'),
   tone: z
     .enum([
       'Conversational',
@@ -25,7 +25,6 @@ const RewritePlagiarismFreeInputSchema = z.object({
       'Humorous',
       'Persuasive',
       'Technical',
-      'Storytelling',
       'Academic',
       'Empathetic',
     ])

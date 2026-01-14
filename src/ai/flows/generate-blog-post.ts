@@ -26,7 +26,6 @@ const GenerateBlogPostInputSchema = z.object({
       'Humorous',
       'Persuasive',
       'Technical',
-      'Storytelling',
       'Academic',
       'Empathetic',
     ])

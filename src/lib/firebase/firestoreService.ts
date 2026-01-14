@@ -424,7 +424,7 @@ export const getUserWorkspaces = async (userId: string): Promise<Workspace[]> =>
     const limitedWorkspaceIds = workspaceIds.slice(0, 30);
 
 
-    if (limitedWorkspaceIds.length === 0) return [];
+    if (limitedWorkspaceIds.length = 0) return [];
 
     const workspacesCollection = collection(db, 'workspaces');
     const workspaceQuery = query(workspacesCollection, where(documentId(), 'in', limitedWorkspaceIds));

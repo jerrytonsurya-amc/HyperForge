@@ -36,7 +36,6 @@ const AdvancedHumanizeTextInputSchema = z.object({
       'Humorous',
       'Persuasive',
       'Technical',
-      'Storytelling',
       'Academic',
       'Empathetic',
     ])

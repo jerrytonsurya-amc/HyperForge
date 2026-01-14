@@ -65,7 +65,7 @@ const blogReviewSchema = z.object({
   blogTitle: z.string(),
   primaryKeyword: z.string(),
   secondaryKeyword: z.string(),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
+  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']),
   targetWordCount: z.coerce.number(),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),

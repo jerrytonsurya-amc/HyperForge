@@ -19,7 +19,7 @@ const RegenerateBlogPostInputSchema = z.object({
   primaryKeyword: z.string().describe('The primary keyword for the blog post.'),
   secondaryKeyword: z.string().describe('The secondary keyword for the blog post.'),
   tone: z
-    .enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'])
+    .enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic'])
     .describe('The tone of the blog post.'),
   targetWordCount: z
     .number()

@@ -25,7 +25,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().optional(),
   primaryKeyword: z.string().optional(),
   secondaryKeyword: z.string().optional(),
-  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']).optional(),
+  tone: z.enum(['Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']).optional(),
   targetWordCount: z.coerce.number().optional(),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),

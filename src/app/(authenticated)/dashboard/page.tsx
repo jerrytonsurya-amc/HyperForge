@@ -27,7 +27,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic']),
+  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -35,7 +35,7 @@ const blogGenerationSchema = z.object({
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Storytelling', 'Academic', 'Empathetic'];
+const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic'];
 
 export default function BlogPostEditor() {
   const { toast } = useToast();
@@ -281,7 +281,7 @@ export default function BlogPostEditor() {
                     <FormItem>
                       <div className="flex items-center gap-2">
                         <FormLabel>Tone</FormLabel>
-                        <p className="text-xs text-muted-foreground">(Choose Conversational or Storytelling for EEAT)</p>
+                        <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
                       </div>
                       <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Conversational'}>
                         <FormControl>
@@ -437,7 +437,7 @@ export default function BlogPostEditor() {
                           ref={brandFileRef}
                         />
                         <Button variant="outline" size="icon" asChild className="flex-shrink-0">
-                          <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
+                           <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
                             <Upload className="h-4 w-4" />
                           </label>
                         </Button>
