@@ -60,7 +60,7 @@ export default function BlogPostEditor() {
       blogTitle: '',
       primaryKeyword: '',
       secondaryKeyword: '',
-      tone: 'Conversational',
+      tone: 'Informative',
       targetWordCount: 500,
       referenceUrls: '',
       blogStructure: '',
@@ -283,7 +283,7 @@ export default function BlogPostEditor() {
                         <FormLabel>Tone</FormLabel>
                         <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
                       </div>
-                      <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Conversational'}>
+                      <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a tone" />
@@ -471,3 +471,5 @@ export default function BlogPostEditor() {
     </div>
   );
 }
+
+    
