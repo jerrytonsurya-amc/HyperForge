@@ -8,44 +8,73 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, BookText, ArrowLeft } from 'lucide-react';
+import { Loader2, Save, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, BookText, ArrowLeft, Trash2 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getKnowledgeBaseForUser, saveKnowledgeBaseForUser } from '@/lib/firebase/firestoreService';
+import { getKnowledgeBaseById, saveKnowledgeBase, deleteKnowledgeBase } from '@/lib/firebase/firestoreService';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense } from 'react';
 
-const KnowledgeBaseEditorPage = () => {
+
+function KnowledgeBaseEditor() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const knowledgeBaseId = searchParams.get('id') || undefined;
+  const isCreatingNew = !knowledgeBaseId;
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
-  const [title, setTitle] = useState("My Knowledge Base");
+  const [title, setTitle] = useState("");
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
 
   const { data: knowledgeBase, isLoading: isLoadingData } = useQuery({
-    queryKey: ['knowledgeBase', user?.uid],
+    queryKey: ['knowledgeBase', knowledgeBaseId],
     queryFn: () => {
-      if (!user?.uid) return null;
-      return getKnowledgeBaseForUser(user.uid);
+      if (isCreatingNew || !user?.uid || !knowledgeBaseId) return null;
+      return getKnowledgeBaseById(knowledgeBaseId);
     },
-    enabled: !!user,
+    enabled: !!user && !isCreatingNew,
   });
 
   const { mutate: saveContent, isPending: isSaving } = useMutation({
     mutationFn: async (data: { title: string; content: string }) => {
       if (!user?.uid) throw new Error("User not authenticated.");
-      await saveKnowledgeBaseForUser(user.uid, data.title, data.content);
+      const savedId = await saveKnowledgeBase(user.uid, data.title, data.content, knowledgeBaseId);
+      return savedId;
     },
-    onSuccess: () => {
+    onSuccess: (savedId) => {
       toast({ title: "Knowledge Base Saved", description: "Your changes have been saved." });
-      queryClient.invalidateQueries({ queryKey: ['knowledgeBase', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['knowledgeBase', savedId] });
+      if (isCreatingNew) {
+        router.replace(`/dashboard/knowledge-base/edit?id=${savedId}`);
+      }
     },
     onError: (error: Error) => {
       toast({ title: "Save Failed", description: error.message, variant: "destructive" });
     },
   });
+
+  const { mutate: deleteContent, isPending: isDeleting } = useMutation({
+    mutationFn: async () => {
+        if (isCreatingNew || !knowledgeBaseId) return;
+        await deleteKnowledgeBase(knowledgeBaseId);
+    },
+    onSuccess: () => {
+        toast({ title: "Knowledge Base Deleted" });
+        queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+        router.push("/dashboard/knowledge-base");
+    },
+    onError: (error: Error) => {
+        toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+    }
+  });
+
 
   const updateWordCount = useCallback((htmlContent: string) => {
     if (typeof window !== 'undefined') {
@@ -57,16 +86,21 @@ const KnowledgeBaseEditorPage = () => {
   }, []);
 
   useEffect(() => {
-    if (knowledgeBase && contentEditableRef.current) {
+    if (knowledgeBase) {
         setTitle(knowledgeBase.title || "My Knowledge Base");
         const currentContent = knowledgeBase.contentHtml || "";
-        if (contentEditableRef.current.innerHTML !== currentContent) {
+        if (contentEditableRef.current && contentEditableRef.current.innerHTML !== currentContent) {
             contentEditableRef.current.innerHTML = currentContent;
         }
         setEditorContentHtml(currentContent);
         updateWordCount(currentContent);
+    } else if (isCreatingNew) {
+        setTitle("New Knowledge Base Article");
+        setEditorContentHtml("");
+        if(contentEditableRef.current) contentEditableRef.current.innerHTML = "";
+        updateWordCount("");
     }
-  }, [knowledgeBase, updateWordCount]);
+  }, [knowledgeBase, isCreatingNew, updateWordCount]);
 
   const handleEditorInput = () => {
     if (contentEditableRef.current) {
@@ -96,6 +130,12 @@ const KnowledgeBaseEditorPage = () => {
     saveContent({ title, content: editorContentHtml });
   };
   
+  const handleDelete = () => {
+    if (!isCreatingNew && window.confirm("Are you sure you want to delete this article?")) {
+        deleteContent();
+    }
+  }
+
   if (isLoadingData) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -117,7 +157,9 @@ const KnowledgeBaseEditorPage = () => {
           <div className="flex items-start gap-2">
             <BookText className="h-8 w-8 text-primary mt-1" />
             <div>
-                  <CardTitle className="font-headline text-2xl">Knowledge Base Editor</CardTitle>
+                  <CardTitle className="font-headline text-2xl">
+                    {isCreatingNew ? "Create Knowledge Base Article" : "Edit Knowledge Base"}
+                  </CardTitle>
                   <CardDescription>
                   Add or edit the content for your personal knowledge base. This information can be used by the AI to generate better content.
                   </CardDescription>
@@ -154,15 +196,28 @@ const KnowledgeBaseEditorPage = () => {
             </div>
           </div>
         </CardContent>
-        <CardFooter>
-          <Button onClick={handleManualSave} disabled={isSaving}>
+        <CardFooter className="flex justify-between">
+          <Button onClick={handleManualSave} disabled={isSaving || isDeleting}>
             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Save Knowledge Base
           </Button>
+          {!isCreatingNew && (
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting || isSaving}>
+                {isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                Delete
+            </Button>
+          )}
         </CardFooter>
       </Card>
     </>
   );
 };
 
-export default KnowledgeBaseEditorPage;
+
+export default function KnowledgeBaseEditorPage() {
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+      <KnowledgeBaseEditor />
+    </Suspense>
+  )
+}

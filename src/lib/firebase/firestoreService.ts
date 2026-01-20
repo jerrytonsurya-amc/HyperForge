@@ -757,45 +757,59 @@ export const logHumanizationEvent = async (logData: Omit<HumanizationLog, 'human
 
 // --- Knowledge Base Functions ---
 
-export const getKnowledgeBaseForUser = async (userId: string): Promise<KnowledgeBaseDocument | null> => {
+export const getKnowledgeBasesForUser = async (userId: string): Promise<KnowledgeBaseDocument[]> => {
   try {
     const kbCollection = collection(db, 'knowledgeBases');
-    const q = query(kbCollection, where('userId', '==', userId), limit(1));
+    const q = query(kbCollection, where('userId', '==', userId));
     const querySnapshot = await getDocs(q);
-    if (querySnapshot.empty) {
-      return null;
-    }
-    const doc = querySnapshot.docs[0];
-    return { id: doc.id, ...doc.data() } as KnowledgeBaseDocument;
+    const knowledgeBases: KnowledgeBaseDocument[] = [];
+    querySnapshot.forEach((doc) => {
+      knowledgeBases.push({ id: doc.id, ...doc.data() } as KnowledgeBaseDocument);
+    });
+    return knowledgeBases.sort((a, b) => b.updatedAt.seconds - a.updatedAt.seconds);
   } catch (error) {
-    console.error('Error fetching knowledge base: ', error);
+    console.error('Error fetching knowledge bases: ', error);
     throw new Error('Could not fetch knowledge base content.');
   }
 };
 
-export const saveKnowledgeBaseForUser = async (userId: string, title: string, contentHtml: string): Promise<void> => {
+export const getKnowledgeBaseById = async (knowledgeBaseId: string): Promise<KnowledgeBaseDocument | null> => {
   try {
-    const kbCollection = collection(db, 'knowledgeBases');
-    const q = query(kbCollection, where('userId', '==', userId), limit(1));
-    const querySnapshot = await getDocs(q);
+    const docRef = doc(db, 'knowledgeBases', knowledgeBaseId);
+    const docSnap = await getDoc(docRef);
 
-    if (querySnapshot.empty) {
+    if (docSnap.exists()) {
+      return { id: docSnap.id, ...docSnap.data() } as KnowledgeBaseDocument;
+    } else {
+      return null;
+    }
+  } catch (error) {
+    console.error(`Error fetching knowledge base by ID ${knowledgeBaseId}:`, error);
+    throw new Error('Could not fetch knowledge base content.');
+  }
+};
+
+export const saveKnowledgeBase = async (userId: string, title: string, contentHtml: string, knowledgeBaseId?: string): Promise<string> => {
+  try {
+    if (knowledgeBaseId && knowledgeBaseId !== 'new') {
+      // Update existing document
+      const docRef = doc(db, 'knowledgeBases', knowledgeBaseId);
+      await updateDoc(docRef, {
+        title,
+        contentHtml,
+        updatedAt: serverTimestamp() as Timestamp,
+      });
+      return knowledgeBaseId;
+    } else {
       // Create new document
-      await addDoc(kbCollection, {
+      const docRef = await addDoc(collection(db, 'knowledgeBases'), {
         userId,
         title,
         contentHtml,
         createdAt: serverTimestamp() as Timestamp,
         updatedAt: serverTimestamp() as Timestamp,
       });
-    } else {
-      // Update existing document
-      const docRef = querySnapshot.docs[0].ref;
-      await updateDoc(docRef, {
-        title,
-        contentHtml,
-        updatedAt: serverTimestamp() as Timestamp,
-      });
+      return docRef.id;
     }
   } catch (error) {
     console.error('Error saving knowledge base: ', error);
@@ -803,6 +817,15 @@ export const saveKnowledgeBaseForUser = async (userId: string, title: string, co
   }
 };
 
+export const deleteKnowledgeBase = async (knowledgeBaseId: string): Promise<void> => {
+    try {
+        const docRef = doc(db, 'knowledgeBases', knowledgeBaseId);
+        await deleteDoc(docRef);
+    } catch (error) {
+        console.error('Error deleting knowledge base: ', error);
+        throw new Error('Could not delete knowledge base.');
+    }
+};
 
 // --- Admin Functions ---
 export const getAllBlogsForAdmin = async (): Promise<BlogDocument[]> => {

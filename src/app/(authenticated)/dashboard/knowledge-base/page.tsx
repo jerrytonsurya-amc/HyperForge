@@ -2,12 +2,14 @@
 "use client";
 
 import { useAuth } from '@/contexts/AuthContext';
-import { useQuery } from '@tanstack/react-query';
-import { getKnowledgeBaseForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getKnowledgeBasesForUser, deleteKnowledgeBase, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2, PlusCircle, BookText } from 'lucide-react';
+import { Loader2, PlusCircle, BookText, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import { useToast } from '@/hooks/use-toast';
+import { useState } from 'react';
 
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 150): string => {
     if (typeof window === 'undefined' || !html) return "No content yet.";
@@ -24,18 +26,42 @@ const createSnippetFromHtml = (html: string | undefined, maxLength: number = 150
 
 export default function KnowledgeBasePage() {
     const { user } = useAuth();
+    const { toast } = useToast();
+    const queryClient = useQueryClient();
+    const [deletingId, setDeletingId] = useState<string | null>(null);
 
-    const { data: knowledgeBase, isLoading } = useQuery<KnowledgeBaseDocument | null, Error>({
-        queryKey: ['knowledgeBase', user?.uid],
+    const { data: knowledgeBases, isLoading } = useQuery<KnowledgeBaseDocument[], Error>({
+        queryKey: ['knowledgeBases', user?.uid],
         queryFn: () => {
-            if (!user?.uid) return null;
-            return getKnowledgeBaseForUser(user.uid);
+            if (!user?.uid) return [];
+            return getKnowledgeBasesForUser(user.uid);
         },
         enabled: !!user,
     });
-    
-    const editorUrl = "/dashboard/knowledge-base/edit";
 
+    const { mutate: performDelete, isPending: isDeleting } = useMutation({
+        mutationFn: async (id: string) => {
+            setDeletingId(id);
+            await deleteKnowledgeBase(id);
+        },
+        onSuccess: () => {
+            toast({ title: "Knowledge Base Deleted" });
+            queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+        },
+        onError: (error: Error) => {
+            toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+        },
+        onSettled: () => {
+            setDeletingId(null);
+        }
+    });
+
+    const handleDelete = (id: string) => {
+        if (window.confirm("Are you sure you want to delete this knowledge base article?")) {
+            performDelete(id);
+        }
+    }
+    
     if (isLoading) {
         return (
             <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -54,54 +80,57 @@ export default function KnowledgeBasePage() {
                     </h1>
                     <p className="text-muted-foreground">Your personal knowledge repository for the AI.</p>
                 </div>
-                {knowledgeBase && (
-                    <Button asChild>
-                        <Link href={editorUrl}>
-                            <PlusCircle className="mr-2 h-4 w-4" /> Open Editor
-                        </Link>
-                    </Button>
-                )}
+                <Button asChild>
+                    <Link href="/dashboard/knowledge-base/edit">
+                        <PlusCircle className="mr-2 h-4 w-4" /> Create New
+                    </Link>
+                </Button>
             </div>
 
-            {!knowledgeBase ? (
+            {!knowledgeBases || knowledgeBases.length === 0 ? (
                 <Card className="text-center">
                     <CardHeader>
                         <CardTitle>No Knowledge Base Found</CardTitle>
-                        <CardDescription>Get started by creating your knowledge base.</CardDescription>
+                        <CardDescription>Get started by creating your first knowledge base article.</CardDescription>
                     </CardHeader>
                     <CardContent>
                         <p className="text-muted-foreground">Store your notes, guidelines, and reference material for the AI to use.</p>
                     </CardContent>
                     <CardFooter className="justify-center">
                         <Button asChild>
-                            <Link href={editorUrl}>
+                            <Link href="/dashboard/knowledge-base/edit">
                                 <PlusCircle className="mr-2 h-4 w-4" /> Create Knowledge Base
                             </Link>
                         </Button>
                     </CardFooter>
                 </Card>
             ) : (
-                <div className="grid gap-6">
-                    <Card key={knowledgeBase.id} className="shadow-lg">
-                        <CardHeader>
-                            <CardTitle className="font-headline text-lg line-clamp-2">{knowledgeBase.title}</CardTitle>
-                            <CardDescription className="text-xs">
-                                Last updated: {knowledgeBase.updatedAt.toDate().toLocaleDateString()}
-                            </CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            <p className="text-sm text-muted-foreground line-clamp-4">
-                                {createSnippetFromHtml(knowledgeBase.contentHtml)}
-                            </p>
-                        </CardContent>
-                        <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
-                            <Button asChild>
-                                <Link href={editorUrl}>
-                                    Open Editor
-                                </Link>
-                            </Button>
-                        </CardFooter>
-                    </Card>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                    {knowledgeBases.map((kb) => (
+                        <Card key={kb.id} className="shadow-lg flex flex-col">
+                            <CardHeader>
+                                <CardTitle className="font-headline text-lg line-clamp-2">{kb.title}</CardTitle>
+                                <CardDescription className="text-xs">
+                                    Last updated: {kb.updatedAt.toDate().toLocaleDateString()}
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent className="flex-grow">
+                                <p className="text-sm text-muted-foreground line-clamp-4">
+                                    {createSnippetFromHtml(kb.contentHtml)}
+                                </p>
+                            </CardContent>
+                            <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
+                                <Button variant="destructive" size="sm" onClick={() => handleDelete(kb.id)} disabled={isDeleting && deletingId === kb.id}>
+                                    {isDeleting && deletingId === kb.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                </Button>
+                                <Button asChild>
+                                    <Link href={`/dashboard/knowledge-base/edit?id=${kb.id}`}>
+                                        Open Editor
+                                    </Link>
+                                </Button>
+                            </CardFooter>
+                        </Card>
+                    ))}
                 </div>
             )}
         </div>
