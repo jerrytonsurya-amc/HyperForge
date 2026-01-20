@@ -31,16 +31,6 @@ const KnowledgeBaseEditorPage = () => {
       return getKnowledgeBaseForUser(user.uid);
     },
     enabled: !!user,
-    onSuccess: (data) => {
-      if (data) {
-        setTitle(data.title || "My Knowledge Base");
-        setEditorContentHtml(data.contentHtml);
-        if (contentEditableRef.current) {
-          contentEditableRef.current.innerHTML = data.contentHtml;
-        }
-        updateWordCount(data.contentHtml);
-      }
-    },
   });
 
   const { mutate: saveContent, isPending: isSaving } = useMutation({
@@ -65,6 +55,18 @@ const KnowledgeBaseEditorPage = () => {
       setWordCount(text.trim().split(/\s+/).filter(Boolean).length);
     }
   }, []);
+
+  useEffect(() => {
+    if (knowledgeBase && contentEditableRef.current) {
+        setTitle(knowledgeBase.title || "My Knowledge Base");
+        const currentContent = knowledgeBase.contentHtml || "";
+        if (contentEditableRef.current.innerHTML !== currentContent) {
+            contentEditableRef.current.innerHTML = currentContent;
+        }
+        setEditorContentHtml(currentContent);
+        updateWordCount(currentContent);
+    }
+  }, [knowledgeBase, updateWordCount]);
 
   const handleEditorInput = () => {
     if (contentEditableRef.current) {
@@ -147,7 +149,6 @@ const KnowledgeBaseEditorPage = () => {
                   onInput={handleEditorInput}
                   className="prose prose-sm dark:prose-invert max-w-none p-4 focus:outline-none min-h-[200px]"
                   suppressContentEditableWarning={true}
-                  dangerouslySetInnerHTML={{ __html: editorContentHtml }}
                 />
               </ScrollArea>
             </div>
