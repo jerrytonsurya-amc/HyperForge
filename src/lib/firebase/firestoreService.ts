@@ -91,6 +91,7 @@ export interface HumanizationLog {
 
 export interface KnowledgeBase {
   userId: string;
+  title: string;
   contentHtml: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -772,7 +773,7 @@ export const getKnowledgeBaseForUser = async (userId: string): Promise<Knowledge
   }
 };
 
-export const saveKnowledgeBaseForUser = async (userId: string, contentHtml: string): Promise<void> => {
+export const saveKnowledgeBaseForUser = async (userId: string, title: string, contentHtml: string): Promise<void> => {
   try {
     const kbCollection = collection(db, 'knowledgeBases');
     const q = query(kbCollection, where('userId', '==', userId), limit(1));
@@ -782,6 +783,7 @@ export const saveKnowledgeBaseForUser = async (userId: string, contentHtml: stri
       // Create new document
       await addDoc(kbCollection, {
         userId,
+        title,
         contentHtml,
         createdAt: serverTimestamp() as Timestamp,
         updatedAt: serverTimestamp() as Timestamp,
@@ -790,6 +792,7 @@ export const saveKnowledgeBaseForUser = async (userId: string, contentHtml: stri
       // Update existing document
       const docRef = querySnapshot.docs[0].ref;
       await updateDoc(docRef, {
+        title,
         contentHtml,
         updatedAt: serverTimestamp() as Timestamp,
       });
