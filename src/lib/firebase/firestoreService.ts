@@ -1,6 +1,6 @@
 
 import { db } from '@/lib/firebase';
-import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue, arrayUnion, arrayRemove, limit } from 'firebase/firestore';
 
 export interface Comment {
   id: string;
@@ -87,6 +87,17 @@ export interface HumanizationLog {
   humanizationLevel: number;
   scoreBefore: number | null;
   scoreAfter: number | null;
+}
+
+export interface KnowledgeBase {
+  userId: string;
+  contentHtml: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface KnowledgeBaseDocument extends KnowledgeBase {
+  id: string;
 }
 
 
@@ -740,6 +751,52 @@ export const logHumanizationEvent = async (logData: Omit<HumanizationLog, 'human
     console.error('Error logging humanization event: ', error);
     // We don't throw an error here to prevent the UI from failing if logging fails.
     // It's a non-critical operation.
+  }
+};
+
+// --- Knowledge Base Functions ---
+
+export const getKnowledgeBaseForUser = async (userId: string): Promise<KnowledgeBaseDocument | null> => {
+  try {
+    const kbCollection = collection(db, 'knowledgeBases');
+    const q = query(kbCollection, where('userId', '==', userId), limit(1));
+    const querySnapshot = await getDocs(q);
+    if (querySnapshot.empty) {
+      return null;
+    }
+    const doc = querySnapshot.docs[0];
+    return { id: doc.id, ...doc.data() } as KnowledgeBaseDocument;
+  } catch (error) {
+    console.error('Error fetching knowledge base: ', error);
+    throw new Error('Could not fetch knowledge base content.');
+  }
+};
+
+export const saveKnowledgeBaseForUser = async (userId: string, contentHtml: string): Promise<void> => {
+  try {
+    const kbCollection = collection(db, 'knowledgeBases');
+    const q = query(kbCollection, where('userId', '==', userId), limit(1));
+    const querySnapshot = await getDocs(q);
+
+    if (querySnapshot.empty) {
+      // Create new document
+      await addDoc(kbCollection, {
+        userId,
+        contentHtml,
+        createdAt: serverTimestamp() as Timestamp,
+        updatedAt: serverTimestamp() as Timestamp,
+      });
+    } else {
+      // Update existing document
+      const docRef = querySnapshot.docs[0].ref;
+      await updateDoc(docRef, {
+        contentHtml,
+        updatedAt: serverTimestamp() as Timestamp,
+      });
+    }
+  } catch (error) {
+    console.error('Error saving knowledge base: ', error);
+    throw new Error('Could not save knowledge base content.');
   }
 };
 

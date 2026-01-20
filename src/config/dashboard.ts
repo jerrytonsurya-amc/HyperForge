@@ -6,6 +6,7 @@ import {
   Users, 
   ShieldCheck,
   TextQuote,
+  BookText,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -36,6 +37,12 @@ export const navItems: NavItem[] = [
     title: 'My Blogs',
     href: '/dashboard/blogs',
     icon: FileText,
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
+  },
+  {
+    title: 'Knowledge Base',
+    href: '/dashboard/knowledge-base',
+    icon: BookText,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {

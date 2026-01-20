@@ -36,6 +36,21 @@ service cloud.firestore {
       allow read: if request.auth != null;
     }
 
+    // Rules for 'knowledgeBases' collection
+    match /knowledgeBases/{kbId} {
+      // Only the user associated with the knowledge base can read it.
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      
+      // A user can only create a knowledge base for themselves.
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+
+      // Only the owner can update their knowledge base.
+      allow update: if request.auth != null && resource.data.userId == request.auth.uid;
+
+      // Deletion is disallowed to prevent accidental data loss.
+      allow delete: if false;
+    }
+
     // Rules for 'workspaces' collection
     match /workspaces/{workspaceId} {
       // Allow read if user is a member of the workspace (checked in backend logic).
