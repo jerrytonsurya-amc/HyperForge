@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   TextQuote,
   BookText,
+  LayoutList,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -31,6 +32,12 @@ export const navItems: NavItem[] = [
     title: 'Prompt Blog Writer',
     href: '/dashboard/prompt-writer',
     icon: TextQuote,
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
+  },
+  {
+    title: 'Bulk Generator',
+    href: '/dashboard/bulk-generator',
+    icon: LayoutList,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {
