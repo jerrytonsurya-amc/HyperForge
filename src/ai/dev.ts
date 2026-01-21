@@ -13,4 +13,5 @@ import '@/ai/flows/rewrite-plagiarism-free-flow.ts';
 import '@/ai/flows/check-blog-compliance-flow.ts';
 import '@/ai/flows/iterate-blog-post-flow.ts';
 import '@/ai/flows/check-blog-against-knowledge-base-flow.ts';
+import '@/ai/flows/analyze-blog-metrics-flow.ts';
     

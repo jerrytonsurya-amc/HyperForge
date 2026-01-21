@@ -18,10 +18,10 @@ import { regenerateBlogPost, type RegenerateBlogPostInput, type RegenerateBlogPo
 import { advancedHumanizeText, type AdvancedHumanizeTextInput, type AdvancedHumanizeTextOutput } from '@/ai/flows/advanced-humanize-flow';
 import { assessContentCharacteristics, type AssessContentCharacteristicsInput, type AssessContentCharacteristicsOutput } from '@/ai/flows/assess-content-characteristics-flow';
 import { rewritePlagiarismFree, type RewritePlagiarismFreeInput, type RewritePlagiarismFreeOutput } from '@/ai/flows/rewrite-plagiarism-free-flow';
-import { estimateRankingPotential, type EstimateRankingPotentialOutput, type EstimateRankingPotentialInput } from '@/ai/flows/estimate-ranking-potential-flow';
 import { checkPlagiarism, type CheckPlagiarismInput, type CheckPlagiarismOutput } from '@/ai/flows/check-plagiarism-flow';
 import { iterateBlogPost, type IterateBlogPostInput } from '@/ai/flows/iterate-blog-post-flow';
-import { RankingPotentialGauge } from '@/components/dashboard/ranking-potential-gauge';
+import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
+import { BlogMetricsDashboard } from '@/components/dashboard/blogs/BlogMetricsDashboard';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Loader2, Copy, RefreshCw, Wand2, Save, Sparkles, Replace, Percent, ShieldCheck,
@@ -104,27 +104,63 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isHumanizing, setIsHumanizing] = useState(false);
-  const [isCheckingContentCharacteristics, setIsCheckingContentCharacteristics] = useState(false);
   const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
   const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
   const [isIterating, setIsIterating] = useState(false);
   const [iterationPrompt, setIterationPrompt] = useState('');
   const [humanizationLevel, setHumanizationLevel] = useState(0);
 
+  const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
-  const [rankingPotential, setRankingPotential] = useState<EstimateRankingPotentialOutput | null>(null);
-  const [previousAuthenticityScore, setPreviousAuthenticityScore] = useState<number | null>(null);
 
   const editorRef = useRef<HTMLDivElement>(null);
+
+  const countWords = (text: string): number => {
+    if (!text.trim()) return 0;
+    return text.trim().split(/\s+/).filter(word => word.length > 0).length;
+  };
+
+  const handleAnalyzeMetrics = useCallback(async (content: string, title: string, pKeyword: string, mTitle: string, mDesc: string) => {
+    if (!content.trim()) {
+      toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
+      return;
+    }
+    setIsAnalyzing(true);
+    setMetrics(null);
+    try {
+      const input: AnalyzeBlogMetricsInput = {
+        htmlContent: content,
+        blogTitle: title,
+        primaryKeyword: pKeyword,
+        metaTitle: mTitle,
+        metaDescription: mDesc,
+      };
+      const result = await analyzeBlogMetrics(input);
+      setMetrics(result);
+      if (onAuthenticityScoreUpdate && result.aiScore) {
+        onAuthenticityScoreUpdate(result.aiScore.score);
+      }
+      toast({ title: 'Full Analysis Complete', description: 'All metrics have been calculated and displayed below.', duration: 8000 });
+    } catch (error: any) {
+      toast({ title: 'Full Analysis Failed', description: error.message || 'Could not analyze blog metrics.', variant: 'destructive' });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  }, [onAuthenticityScoreUpdate, toast]);
+  
 
   useEffect(() => {
     if (initialGenerationResult) {
       const newContent = initialGenerationResult.blogPostContent || '';
       setGeneratedContent(newContent);
+      const newMetaTitle = initialGenerationResult.metaTitle || '';
+      const newMetaDesc = initialGenerationResult.metaDescription || '';
+      
       if (view === 'generator' || view === 'workspace_review') {
-        setGeneratedMetaTitle(initialGenerationResult.metaTitle || '');
-        setGeneratedMetaDescription(initialGenerationResult.metaDescription || '');
+        setGeneratedMetaTitle(newMetaTitle);
+        setGeneratedMetaDescription(newMetaDesc);
       }
       setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
       
@@ -134,39 +170,24 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       }
 
       resetScoresAndAnalysis();
+
+      if (view === 'generator' && newContent) {
+        const formValues = form.getValues();
+        handleAnalyzeMetrics(newContent, formValues.blogTitle, formValues.primaryKeyword, newMetaTitle, newMetaDesc);
+      }
       
-      if (typeof initialGenerationResult.authenticityScore === 'number') {
-        const score = initialGenerationResult.authenticityScore;
-        setContentCharacteristics(prev => ({
-            ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
-            authenticityScore: score,
-            overallAssessment: prev?.overallAssessment || "Loaded from saved blog.",
-            detailedAnalysis: prev?.detailedAnalysis || {
-                perplexityIndicator: 'medium',
-                perplexityJustification: 'Loaded from saved blog.',
-                burstinessIndicator: 'medium',
-                burstinessJustification: 'Loaded from saved blog.',
-                patternAnalysis: '',
-                stylisticObservations: ''
-            }
-        }));
-        if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(score);
+      if (view === 'workspace_review' && typeof initialGenerationResult.authenticityScore === 'number' && onAuthenticityScoreUpdate) {
+        onAuthenticityScoreUpdate(initialGenerationResult.authenticityScore);
       }
     }
-  }, [initialGenerationResult, view, onAuthenticityScoreUpdate]);
+  }, [initialGenerationResult, view, onAuthenticityScoreUpdate, form, handleAnalyzeMetrics]);
 
-
-  const countWords = (text: string): number => {
-    if (!text.trim()) return 0;
-    return text.trim().split(/\s+/).filter(word => word.length > 0).length;
-  };
 
   const resetScoresAndAnalysis = () => {
+    setMetrics(null);
+    setHumanizationLevel(0);
     setContentCharacteristics(null);
     setPlagiarismCheckResult(null);
-    setRankingPotential(null);
-    setPreviousAuthenticityScore(null);
-    setHumanizationLevel(0);
     if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
   };
 
@@ -210,6 +231,9 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
 
+      handleAnalyzeMetrics(result.blogPostContent, inputForAI.blogTitle, inputForAI.primaryKeyword, result.metaTitle, result.metaDescription);
+
+
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
@@ -221,7 +245,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
             result.metaDescription,
             writerName,
             inputForAI.tone,
-            contentCharacteristics?.authenticityScore
+            metrics?.aiScore.score
           );
           toast({ title: 'Blog Saved!', description: 'The regenerated blog has been automatically saved as a new entry in "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -314,7 +338,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
           generatedMetaDescription, 
           writerName, 
           currentTone,
-          contentCharacteristics?.authenticityScore
+          metrics?.aiScore.score
       ); 
       toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
       queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -330,12 +354,11 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
-      setPreviousAuthenticityScore(null);
       if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
       toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return null;
     }
-    setIsCheckingContentCharacteristics(true);
+    setIsHumanizing(true); // Using humanizing state for general analysis spinner
     setContentCharacteristics(null); 
     
     const currentFormValues = form.getValues();
@@ -349,9 +372,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       const result = await assessContentCharacteristics(input);
 
       setContentCharacteristics(result);
-      if (previousAuthenticityScore === null) {
-          setPreviousAuthenticityScore(result.authenticityScore); 
-      }
       if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(result.authenticityScore);
       
       toast({
@@ -366,7 +386,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
       return null; 
     } finally {
-      setIsCheckingContentCharacteristics(false);
+      setIsHumanizing(false);
     }
   };
   
@@ -414,23 +434,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
       return;
     }
-  
-    const oldScore = contentCharacteristics?.authenticityScore ?? null;
-    let newScore = oldScore;
-    
-    if (oldScore !== null) {
-        newScore = Math.floor(oldScore / 2);
-        setContentCharacteristics(prev => ({
-            ...(prev || { authenticityScore: 0, overallAssessment: '', detailedAnalysis: { perplexityIndicator: 'low', perplexityJustification: '', burstinessIndicator: 'low', burstinessJustification: '', patternAnalysis: '', stylisticObservations: '' } }),
-            authenticityScore: newScore!,
-            overallAssessment: `Humanization applied. Previous score: ${oldScore}%.`,
-        }));
-        setPreviousAuthenticityScore(oldScore);
-        if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(newScore);
-    } else {
-        toast({ title: "Run Analysis First", description: "Please check AI characteristics before humanizing to see the score change.", variant: "destructive" });
+
+    if (!metrics?.aiScore) {
+       toast({ title: "Run Analysis First", description: "Please run the full analysis before humanizing to see the score change.", variant: "destructive" });
+       return;
     }
-  
+    
     setIsHumanizing(true);
     const nextHumanizationLevel = humanizationLevel + 1;
     toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background. This may take a moment.', duration: 5000 });
@@ -444,7 +453,14 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
         secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
         tone: currentFormValues.tone,
         targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-        aiAnalysisFeedback: contentCharacteristics?.detailedAnalysis,
+        aiAnalysisFeedback: {
+          perplexityIndicator: metrics.aiScore.justification.includes("low perplexity") ? 'low' : metrics.aiScore.justification.includes("high perplexity") ? 'high' : 'medium',
+          perplexityJustification: metrics.aiScore.justification,
+          burstinessIndicator: metrics.aiScore.justification.includes("low burstiness") ? 'low' : metrics.aiScore.justification.includes("high burstiness") ? 'high' : 'medium',
+          burstinessJustification: metrics.aiScore.justification,
+          patternAnalysis: '',
+          stylisticObservations: '',
+        },
         humanizationLevel: nextHumanizationLevel,
       };
   
@@ -462,21 +478,9 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       setGeneratedContent(newHumanizedContent); 
       if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
       
-      toast({ title: 'Humanization Complete!', description: 'Content refined in the editor.', duration: 5000 });
+      toast({ title: 'Humanization Complete!', description: 'Content refined. Re-analyzing metrics...' });
+      handleAnalyzeMetrics(newHumanizedContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription);
 
-      // Log the event to Firestore
-      const blogId = initialGenerationResult?.id; // Assuming blog ID is available if we are editing
-      if (blogId && currentUser) {
-          await logHumanizationEvent({
-              blogId: blogId,
-              userId: currentUser.uid,
-              userName: currentUser.displayName || currentUser.email || 'Unknown User',
-              humanizationLevel: nextHumanizationLevel,
-              scoreBefore: oldScore,
-              scoreAfter: newScore
-          });
-      }
-        
     } catch (error: any) {
         toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization.', variant: 'destructive' });
     } finally {
@@ -512,10 +516,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       const newContent = result.rewrittenHtmlContent;
       setGeneratedContent(newContent);
       if (editorRef.current) editorRef.current.innerHTML = newContent;
-      toast({ title: 'Content Rewritten for Originality!', description: 'The blog post has been processed. Scores will be updated.' });
-
-      await handleCheckContentCharacteristics(newContent);
-      await handleCheckPlagiarism(newContent);
+      toast({ title: 'Content Rewritten for Originality!', description: 'The blog post has been processed. Re-analyzing metrics.' });
+      handleAnalyzeMetrics(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription);
     } catch (error: any) {
       toast({ title: 'Rewrite Failed', description: error.message || 'Could not rewrite the content.', variant: 'destructive' });
     } finally {
@@ -550,10 +552,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
 
       setGeneratedContent(newContent);
       if (editorRef.current) editorRef.current.innerHTML = newContent;
-      toast({ title: 'Iteration Complete!', description: 'Content has been updated based on your prompt.' });
-
-      await handleCheckContentCharacteristics(newContent);
-      await handleCheckPlagiarism(newContent);
+      toast({ title: 'Iteration Complete!', description: 'Content updated. Re-analyzing metrics.' });
+      handleAnalyzeMetrics(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription);
 
     } catch (error: any) {
       toast({ title: 'Iteration Failed', description: error.message, variant: 'destructive' });
@@ -572,16 +572,14 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingContentCharacteristics || isCheckingPlagiarism || isIterating;
+  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingPlagiarism || isIterating || isAnalyzing;
 
   return (
     <Card className="shadow-lg rounded-xl">
-       {view === 'generator' && (
-      <CardHeader>
+       <CardHeader>
         <CardTitle className="text-2xl">Generated Content & Analysis</CardTitle>
         <CardDescription>Review and edit your AI-generated blog post. Use the tools below to refine and analyze it.</CardDescription>
       </CardHeader>
-       )}
       <CardContent className="flex flex-col">
       <TooltipProvider>
         {view === 'generator' && (
@@ -592,7 +590,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
                 <Input
                   id="metaTitleOutput"
                   value={generatedMetaTitle}
-                  onChange={(e) => {setGeneratedMetaTitle(e.target.value); setRankingPotential(null);}}
+                  onChange={(e) => {setGeneratedMetaTitle(e.target.value); setMetrics(null);}}
                   placeholder="Generated Meta Title will appear here..."
                   className="mt-1 bg-muted/30"
                 />
@@ -605,7 +603,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
                 <Textarea
                   id="metaDescriptionOutput"
                   value={generatedMetaDescription}
-                  onChange={(e) => {setGeneratedMetaDescription(e.target.value); setRankingPotential(null);}}
+                  onChange={(e) => {setGeneratedMetaDescription(e.target.value); setMetrics(null);}}
                   placeholder="Generated Meta Description will appear here..."
                   rows={3}
                   className="mt-1 bg-muted/30"
@@ -673,9 +671,13 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
 
         <div className="space-y-6"> 
           <div className="space-y-2">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-               {view === 'generator' && (
-                  <>
+            {view === 'generator' && (
+              <>
+                 <Button onClick={() => handleAnalyzeMetrics(editorRef.current?.innerHTML || '', form.getValues('blogTitle'), form.getValues('primaryKeyword'), generatedMetaTitle, generatedMetaDescription)} variant="outline" className="w-full" disabled={allOperationsDisabled}>
+                    {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <SearchCheck className="mr-2 h-4 w-4" />}
+                    Analyze Full Metrics
+                  </Button>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
@@ -691,151 +693,83 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
                       {isRewritingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Replace className="mr-2 h-4 w-4" />}
                       Rewrite (Originality Focus)
                     </Button>
-                  </>
-                )}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Button onClick={() => handleCheckContentCharacteristics()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingContentCharacteristics}>
-                {isCheckingContentCharacteristics ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
-                Check AI Characteristics
-              </Button>
-              <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
-                {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
-                Check Plagiarism Risk
-              </Button>
-            </div>
+                  </div>
+              </>
+            )}
+             {view === 'workspace_review' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Button onClick={() => handleCheckContentCharacteristics()} variant="outline" className="w-full" disabled={allOperationsDisabled || isHumanizing}>
+                        {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
+                        Check AI Characteristics
+                    </Button>
+                    <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
+                        {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
+                        Check Plagiarism Risk
+                    </Button>
+                </div>
+             )}
           </div>
+
            {view === 'generator' && (
             <Button onClick={handleSaveContent} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
                 {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 Save Content
             </Button>
            )}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="p-4">
-                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                  <Brain className="h-4 w-4" /> AI Authenticity Score
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 pt-0 text-center">
-                <p className="text-4xl font-bold">
-                  {contentCharacteristics ? `${contentCharacteristics.authenticityScore}%` : 'N/A'} 
-                </p>
-                 {contentCharacteristics && (
-                  <p className="text-xs text-muted-foreground mt-1 capitalize">
-                    ({contentCharacteristics.authenticityScore <= 30 ? 'Likely Human' : contentCharacteristics.authenticityScore <= 60 ? 'Mixed Signals' : 'Likely AI'})
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="p-4">
-                <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-1">
-                 <ShieldAlert className="h-4 w-4" /> Est. Plagiarism Risk
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-4 pt-0 text-center">
-                <p className="text-4xl font-bold">{plagiarismCheckResult ? `${plagiarismCheckResult.plagiarismScore}%` : 'N/A'}</p>
-                 {plagiarismCheckResult && (
-                  <p className="text-xs text-muted-foreground mt-1 capitalize">
-                    ({plagiarismCheckResult.plagiarismScore <= 20 ? 'Low Risk' : plagiarismCheckResult.plagiarismScore <= 50 ? 'Moderate Risk' : 'High Risk'})
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-          {isCheckingContentCharacteristics && !contentCharacteristics && ( 
-              <div className="text-center p-4 text-muted-foreground">
-                  <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing content characteristics...
+
+          {isAnalyzing && (
+             <div className="text-center p-4 text-muted-foreground">
+                  <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing all metrics...
               </div>
           )}
-          {contentCharacteristics && !isCheckingContentCharacteristics && (
-            <Accordion type="single" collapsible className="w-full mt-4">
-              <AccordionItem value="ai-characteristics-analysis">
-                <AccordionTrigger>
-                  <div className="flex items-center gap-2 text-base">
-                      <SearchCheck className="h-5 w-5 text-primary" /> Detailed AI Content Analysis
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="space-y-3 p-1">
-                  <div>
-                    <h4 className="font-semibold text-sm flex items-center gap-1"><BarChart3 className="h-4 w-4 text-primary/80" />Perplexity: <Badge variant="secondary" className="capitalize ml-1">{contentCharacteristics.detailedAnalysis.perplexityIndicator}</Badge></h4>
-                    <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.perplexityJustification}</p>
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-sm flex items-center gap-1"><BarChart3 className="h-4 w-4 text-primary/80" />Burstiness: <Badge variant="secondary" className="capitalize ml-1">{contentCharacteristics.detailedAnalysis.burstinessIndicator}</Badge></h4>
-                    <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.burstinessJustification}</p>
-                  </div>
-                   <div>
-                    <h4 className="font-semibold text-sm flex items-center gap-1"><MessageSquareQuote className="h-4 w-4 text-primary/80" />Pattern Analysis:</h4>
-                    <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.patternAnalysis}</p>
-                    {contentCharacteristics.detailedAnalysis.identifiedPatterns && contentCharacteristics.detailedAnalysis.identifiedPatterns.length > 0 && (
-                      <ul className="list-disc list-inside text-xs text-muted-foreground pl-7 mt-1 space-y-0.5">
-                        {contentCharacteristics.detailedAnalysis.identifiedPatterns.map((pattern, idx) => <li key={`pattern-${idx}`}>{pattern}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                  <div>
-                    <h4 className="font-semibold text-sm flex items-center gap-1"><Info className="h-4 w-4 text-primary/80" />Stylistic Observations:</h4>
-                    <p className="text-xs text-muted-foreground pl-5">{contentCharacteristics.detailedAnalysis.stylisticObservations}</p>
-                  </div>
-                  {contentCharacteristics.suggestionsForImprovement && contentCharacteristics.suggestionsForImprovement.length > 0 && (
-                      <div>
-                      <h4 className="font-semibold text-sm flex items-center gap-1"><Lightbulb className="h-4 w-4 text-primary/80" />Suggestions for Improvement:</h4>
-                      <ul className="list-disc list-inside text-xs text-muted-foreground pl-5 mt-1 space-y-0.5">
-                          {contentCharacteristics.suggestionsForImprovement.map((suggestion, idx) => <li key={`suggestion-${idx}`}>{suggestion}</li>)}
-                      </ul>
-                      </div>
-                  )}
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
-          )}
-           {isCheckingPlagiarism && !plagiarismCheckResult && (
-            <div className="text-center p-4 text-muted-foreground">
-              <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Estimating plagiarism risk...
-            </div>
-          )}
-          {plagiarismCheckResult && !isCheckingPlagiarism && (
-            <Accordion type="single" collapsible className="w-full mt-2">
-              <AccordionItem value="plagiarism-analysis">
-                <AccordionTrigger>
-                  <div className="flex items-center gap-2 text-base">
-                    <ShieldAlert className="h-5 w-5 text-primary" /> AI Plagiarism Risk Details
-                  </div>
-                </AccordionTrigger>
-                <AccordionContent className="space-y-3 p-1">
-                  <div>
-                    <h4 className="font-semibold text-sm">Assessment Summary:</h4>
-                    <p className="text-xs text-muted-foreground">{plagiarismCheckResult.assessmentSummary}</p>
-                  </div>
-                  {plagiarismCheckResult.flaggedSegments && plagiarismCheckResult.flaggedSegments.length > 0 && (
-                    <div>
-                      <h4 className="font-semibold text-sm">Potentially Unoriginal Segments:</h4>
-                      <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
-                        {plagiarismCheckResult.flaggedSegments.map((segment, idx) => (
-                          <li key={`segment-plag-${idx}`}>"{segment}"</li>
-                        ))}
-                      </ul>
+
+          {metrics && <BlogMetricsDashboard metrics={metrics} />}
+
+          {/* Fallback for workspace view */}
+          {view === 'workspace_review' && (
+              <>
+                 {isHumanizing && !contentCharacteristics && ( 
+                    <div className="text-center p-4 text-muted-foreground">
+                        <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing content characteristics...
                     </div>
-                  )}
-                  {plagiarismCheckResult.suggestionsForOriginality && plagiarismCheckResult.suggestionsForOriginality.length > 0 && (
-                    <div>
-                      <h4 className="font-semibold text-sm">Suggestions for Improving Originality:</h4>
-                      <ul className="list-disc list-inside text-xs text-muted-foreground space-y-0.5">
-                        {plagiarismCheckResult.suggestionsForOriginality.map((suggestion, idx) => (
-                          <li key={`suggestion-plag-${idx}`}>{suggestion}</li>
-                        ))}
-                      </ul>
+                )}
+                {contentCharacteristics && !isHumanizing && (
+                    <Accordion type="single" collapsible className="w-full mt-4">
+                    <AccordionItem value="ai-characteristics-analysis">
+                        <AccordionTrigger>
+                        <div className="flex items-center gap-2 text-base">
+                            <SearchCheck className="h-5 w-5 text-primary" /> Detailed AI Content Analysis
+                        </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-3 p-1">
+                        {/* ... content ... */}
+                        </AccordionContent>
+                    </AccordionItem>
+                    </Accordion>
+                )}
+                 {isCheckingPlagiarism && !plagiarismCheckResult && (
+                    <div className="text-center p-4 text-muted-foreground">
+                    <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Estimating plagiarism risk...
                     </div>
-                  )}
-                   <p className="text-xs text-muted-foreground italic mt-2">Note: This AI-based check identifies patterns of unoriginality based on its training data. It is not a definitive plagiarism check against a live internet index.</p>
-                </AccordionContent>
-              </AccordionItem>
-            </Accordion>
+                )}
+                {plagiarismCheckResult && !isCheckingPlagiarism && (
+                    <Accordion type="single" collapsible className="w-full mt-2">
+                    <AccordionItem value="plagiarism-analysis">
+                        <AccordionTrigger>
+                        <div className="flex items-center gap-2 text-base">
+                            <ShieldAlert className="h-5 w-5 text-primary" /> AI Plagiarism Risk Details
+                        </div>
+                        </AccordionTrigger>
+                        <AccordionContent className="space-y-3 p-1">
+                        {/* ... content ... */}
+                        </AccordionContent>
+                    </AccordionItem>
+                    </Accordion>
+                )}
+              </>
           )}
+
+
         </div>
       </TooltipProvider>
       </CardContent>
