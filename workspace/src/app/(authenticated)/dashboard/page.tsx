@@ -140,9 +140,16 @@ export default function BlogPostEditor() {
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
     setGenerationResult(null); // Clear previous results
+
+    if (!currentUser || !currentUser.uid) {
+        toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
+        setIsGenerating(false);
+        return;
+    }
     
     try {
       const inputForAI: GenerateBlogPostInput = {
+        userId: currentUser.uid,
         ...values,
         knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
         brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
