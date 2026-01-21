@@ -60,16 +60,17 @@ export default function BulkGeneratorPage() {
           const worksheet = workbook.Sheets[sheetName];
           const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
           
-          if (json.length === 0) {
-            toast({ title: "Empty CSV", description: "The uploaded CSV file is empty.", variant: "destructive" });
+          if (json.length <= 1) {
+            toast({ title: "Empty CSV", description: "The CSV must contain a header row and at least one title.", variant: "destructive" });
             setIsParsingCsv(false);
             return;
           }
 
-          const titles = json.map(row => (row as any)[0]).filter(title => typeof title === 'string' && title.trim() !== '');
+          // Slice(1) to skip the header row
+          const titles = json.slice(1).map(row => (row as any)[0]).filter(title => typeof title === 'string' && title.trim() !== '');
           
           if (titles.length === 0) {
-            toast({ title: "No Titles Found", description: "Could not find any blog titles in the first column of the CSV.", variant: "destructive" });
+            toast({ title: "No Titles Found", description: "Could not find any blog titles after the header row in the CSV.", variant: "destructive" });
             setIsParsingCsv(false);
             return;
           }
@@ -187,7 +188,7 @@ export default function BulkGeneratorPage() {
                         disabled={allOperationsDisabled}
                         />
                         <p className="text-sm text-muted-foreground">
-                          Your .csv file should have one column containing the blog titles you want to generate.
+                          Your .csv file should have one column containing the blog titles you want to generate, with the first row as a header.
                         </p>
                     </div>
                     
