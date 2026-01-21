@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview A simple async function for fetching and extracting HTML content from a URL.

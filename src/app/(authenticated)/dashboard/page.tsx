@@ -160,6 +160,10 @@ export default function BlogPostEditor() {
       setGenerationResult({ ...result, blogPostContent: result.blogPostContent || "" });
       toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
 
+      result.referenceFetchResults?.forEach(fetchAttempt => {
+        if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
+      });
+
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
@@ -471,5 +475,3 @@ export default function BlogPostEditor() {
     </div>
   );
 }
-
-    
