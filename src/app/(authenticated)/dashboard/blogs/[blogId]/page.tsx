@@ -14,16 +14,18 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save, Trash2, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent } from '@/lib/firebase/firestoreService';
+import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent, getKnowledgeBasesForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { checkBlogCompliance, type CheckBlogComplianceInput, type CheckBlogComplianceOutput, type FlaggedComplianceSection } from '@/ai/flows/check-blog-compliance-flow';
+import { checkBlogAgainstKnowledgeBase, type CheckBlogAgainstKnowledgeBaseInput, type CheckBlogAgainstKnowledgeBaseOutput } from '@/ai/flows/check-blog-against-knowledge-base-flow';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, DialogClose } from "@/components/ui/dialog";
 import { Timestamp } from 'firebase/firestore';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -132,6 +134,9 @@ export default function EditBlogPage() {
   const [isCommentDialogOpen, setIsCommentDialogOpen] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
 
+  const [selectedKbId, setSelectedKbId] = useState<string>('');
+  const [isReviewingWithKb, setIsReviewingWithKb] = useState(false);
+
   const form = useForm<BlogReviewFormValues>({
     resolver: zodResolver(blogReviewSchema),
     defaultValues: {
@@ -141,6 +146,15 @@ export default function EditBlogPage() {
       tone: 'Informative',
       targetWordCount: 0,
     },
+  });
+
+  const { data: knowledgeBases, isLoading: knowledgeBasesLoading } = useQuery<KnowledgeBaseDocument[], Error>({
+    queryKey: ['knowledgeBases', user?.uid],
+    queryFn: () => {
+        if (!user?.uid) return [];
+        return getKnowledgeBasesForUser(user.uid);
+    },
+    enabled: !!user && isWorkspaceView,
   });
 
 
@@ -584,6 +598,55 @@ export default function EditBlogPage() {
     }
   };
 
+  const handleKbReview = async () => {
+    if (!selectedKbId) {
+        toast({ title: "No Knowledge Base selected", variant: "destructive" });
+        return;
+    }
+    const selectedKb = knowledgeBases?.find(kb => kb.id === selectedKbId);
+    if (!selectedKb) {
+        toast({ title: "Could not find selected Knowledge Base", variant: "destructive" });
+        return;
+    }
+
+    setIsReviewingWithKb(true);
+    toast({ title: "Starting AI Review...", description: "Comparing blog against the selected knowledge base." });
+
+    try {
+        const input: CheckBlogAgainstKnowledgeBaseInput = {
+            blogHtmlContent: editorContentHtml,
+            knowledgeBaseContent: selectedKb.contentHtml,
+            blogTitle: title
+        };
+        const result: CheckBlogAgainstKnowledgeBaseOutput = await checkBlogAgainstKnowledgeBase(input);
+
+        if (result.isCompliant) {
+            toast({ title: "Review Complete", description: "No compliance issues found against the knowledge base.", variant: "default" });
+        } else {
+            let highlightedContent = editorContentHtml;
+            result.flaggedSentences.forEach(sentence => {
+                const highlight = `<span class="highlight-error">${sentence}</span>`;
+                highlightedContent = highlightedContent.replaceAll(sentence, highlight);
+            });
+            setEditorContentHtml(highlightedContent);
+            if (contentEditableRef.current) {
+                contentEditableRef.current.innerHTML = highlightedContent;
+            }
+            toast({
+                title: "Compliance Issues Found",
+                description: result.summaryOfFindings,
+                variant: "destructive",
+                duration: 8000
+            });
+        }
+
+    } catch (error: any) {
+        toast({ title: "AI Review Failed", description: error.message, variant: "destructive" });
+    } finally {
+        setIsReviewingWithKb(false);
+    }
+  };
+
   // Commenting Logic
   useEffect(() => {
     const handleSelectionChange = () => {
@@ -672,7 +735,7 @@ export default function EditBlogPage() {
   const isContentLockedByReviewStatus = (isWorkspaceView && (currentReviewStatus === 'approved' || currentReviewStatus === 'rejected'));
   const isStrictlyComplianceLocked = isComplianceView && currentComplianceStatus === 'compliant';
   
-  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus;
+  const allOperationsDisabled = isSaving || isAutoSaving || isChangingStatus || isCheckingCompliance || isChangingComplianceStatus || isReviewingWithKb;
   const contentEditingDisabled = allOperationsDisabled || isContentLockedByReviewStatus || isStrictlyComplianceLocked;
   const complianceToolsDisabled = contentEditingDisabled;
 
@@ -732,7 +795,7 @@ export default function EditBlogPage() {
           </div>
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
             {isWorkspaceView && user && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex items-center gap-2">
                 <Button
                   onClick={handleApprove}
                   disabled={allOperationsDisabled || currentReviewStatus === 'approved'}
@@ -752,6 +815,29 @@ export default function EditBlogPage() {
                   {isChangingStatus ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ThumbsDown className="mr-2 h-4 w-4" />}
                   Reject
                 </Button>
+                <div className="flex items-center gap-2 border-l-2 border-muted pl-4 ml-2">
+                  <Select value={selectedKbId} onValueChange={setSelectedKbId} disabled={knowledgeBasesLoading || isReviewingWithKb}>
+                      <SelectTrigger className="w-[200px]">
+                          <SelectValue placeholder="Select Knowledge Base..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                          {knowledgeBasesLoading ? (
+                              <SelectItem value="loading" disabled>Loading KBs...</SelectItem>
+                          ) : (
+                              knowledgeBases?.map(kb => (
+                                  <SelectItem key={kb.id} value={kb.id}>{kb.title}</SelectItem>
+                              ))
+                          )}
+                          {(!knowledgeBases || knowledgeBases.length === 0) && !knowledgeBasesLoading && (
+                              <SelectItem value="no-kb" disabled>No knowledge bases found</SelectItem>
+                          )}
+                      </SelectContent>
+                  </Select>
+                  <Button onClick={handleKbReview} disabled={!selectedKbId || isReviewingWithKb || allOperationsDisabled}>
+                      {isReviewingWithKb ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+                      Review
+                  </Button>
+                </div>
               </div>
             )}
              {isComplianceView && user && (
@@ -895,13 +981,13 @@ export default function EditBlogPage() {
                               <li key={index} className="mb-2 p-3 border rounded-md bg-muted/50">
                                 {section.ruleViolated && (
                                   <p className="mb-1">
-                                    <strong className="font-semibold text-primary">Rule Violated: </strong>
+                                    <strong className="font-semibold text-primary">Rule Violated: </strong> 
                                     <span>{section.ruleViolated}</span>
                                   </p>
                                 )}
                                 {section.citationVerificationNotes && (
                                   <p className="text-sm">
-                                      <strong className="font-semibold">Rule Citation: </strong>
+                                      <strong className="font-semibold">Rule Citation: </strong> 
                                       {section.citationVerificationNotes.toLowerCase().includes("confirmed") || section.citationVerificationNotes.toLowerCase().includes("verified") || section.citationVerificationNotes.toLowerCase().includes("correctly") ? (
                                           <>Confirmed ✅ <span className="text-muted-foreground">({section.citationVerificationNotes})</span></>
                                       ) : (

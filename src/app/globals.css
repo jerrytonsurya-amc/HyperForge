@@ -130,4 +130,12 @@ body {
   .prose-sm a:hover {
     @apply underline; /* Optional: Add underline back on hover */
   }
+
+  .highlight-error {
+    background-color: hsla(var(--destructive) / 0.2);
+    text-decoration: underline;
+    text-decoration-color: hsl(var(--destructive));
+    text-decoration-style: wavy;
+    text-decoration-skip-ink: none;
+  }
 }
