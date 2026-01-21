@@ -500,9 +500,9 @@ export default function BlogPostEditor() {
                         onChange={handleFileChange}
                         disabled={allOperationsDisabled}
                         />
-                        <FormDescription>
-                        A .csv file with one column containing blog titles.
-                        </FormDescription>
+                        <p className="text-sm text-muted-foreground">
+                          A .csv file with one column containing blog titles.
+                        </p>
                     </div>
                     
                     {isParsingCsv && <p className="text-sm text-muted-foreground flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Parsing CSV...</p>}
