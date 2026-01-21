@@ -36,7 +36,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   input: {schema: GenerateBlogFromPromptInputSchema},
   output: {schema: GenerateBlogFromPromptOutputSchema},
   config: { 
-    temperature: 0.7,
+    temperature: 0,
   },
   prompt: `You are an expert blog writer and SEO specialist. Your task is to analyze the following user prompt and generate a comprehensive, high-quality, and human-like blog post based on it. You must do deep research on the topic and strictly apply all rules below.
 
@@ -54,7 +54,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   6.  **Generate Meta Tags:** Create an SEO-optimized meta title (50-60 characters) and a meta description (150-160 characters).
   
   ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
-  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
+  - **Webscrape the url added in the Reference URLs for Research:** Get the information and use it as a brain and write the content
+  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
   - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
   - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue".
   - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").

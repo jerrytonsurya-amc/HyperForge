@@ -12,9 +12,11 @@
 import {ai}from '@/ai/genkit';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
+import { saveScrapedContent } from '@/lib/firebase/firestoreService';
 
 
 const RegenerateBlogPostInputSchema = z.object({
+  userId: z.string().describe('The ID of the user generating the blog.'),
   blogTitle: z.string().describe('The title of the blog post.'),
   primaryKeyword: z.string().describe('The primary keyword for the blog post.'),
   secondaryKeyword: z.string().describe('The secondary keyword for the blog post.'),
@@ -43,7 +45,7 @@ const RegenerateBlogPostOutputSchema = z.object({
 });
 export type RegenerateBlogPostOutput = z.infer<typeof RegenerateBlogPostOutputSchema>;
 
-const InternalRegeneratePromptInputSchema = RegenerateBlogPostInputSchema.extend({
+const InternalRegeneratePromptInputSchema = RegenerateBlogPostInputSchema.omit({ userId: true }).extend({
   scrapedReferenceStructures: z.string().optional().describe('Combined text content from reference URLs.'),
   existingHtmlContent: z.string().optional().describe('The existing HTML content of the blog post to regenerate or refine (if available).'),
   isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.')
@@ -84,6 +86,8 @@ export async function regenerateBlogPost(
       });
       const results = await Promise.all(fetchPromises);
       
+      const savePromises: Promise<any>[] = [];
+
       results.forEach(result => {
         referenceFetchResults.push(result);
         if (result.htmlContent && !result.error) {
@@ -96,7 +100,13 @@ export async function regenerateBlogPost(
               textContent = textContent.substring(0, 4000) + "... (content truncated)";
           }
           accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
+          
+          savePromises.push(saveScrapedContent(input.userId, result.url, result.htmlContent));
         }
+      });
+      
+      await Promise.all(savePromises).catch(err => {
+        console.warn('Warning: Saving one or more scraped content to Firebase failed.', err);
       });
     }
     
@@ -184,7 +194,6 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 - **CRITICAL: DO NOT USE THE WORD "However".**
 
 ## III. Forbidden Word & Phrase List (APPLY STRICTLY)
-You must AVOID the following words, phrases, and patterns:
 - **Forbidden AI Phrases:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of".
 - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
 - **Forbidden Clichés:** "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".

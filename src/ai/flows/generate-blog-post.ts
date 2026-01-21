@@ -11,9 +11,11 @@
 import {ai}from '@/ai/genkit';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
+import { saveScrapedContent } from '@/lib/firebase/firestoreService';
 
 
 const GenerateBlogPostInputSchema = z.object({
+  userId: z.string().describe('The ID of the user generating the blog.'),
   blogTitle: z.string().describe('The title of the blog post.'),
   primaryKeyword: z.string().describe('The primary keyword for SEO.'),
   secondaryKeyword: z.string().describe('The secondary keyword for SEO.'),
@@ -39,7 +41,7 @@ const GenerateBlogPostInputSchema = z.object({
 
 export type GenerateBlogPostInput = z.infer<typeof GenerateBlogPostInputSchema>;
 
-const InternalGenerateBlogPostPromptInputSchema = GenerateBlogPostInputSchema.extend({
+const InternalGenerateBlogPostPromptInputSchema = GenerateBlogPostInputSchema.omit({ userId: true }).extend({
   scrapedReferenceStructures: z.string().optional().describe('Combined text content scraped from reference URLs for structural inspiration.'),
   isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.')
 });
@@ -92,6 +94,8 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
       });
       const results = await Promise.all(fetchPromises);
       
+      const savePromises: Promise<any>[] = [];
+
       results.forEach(result => {
         referenceFetchResults.push(result);
         if (result.htmlContent && !result.error) {
@@ -105,7 +109,13 @@ export async function generateBlogPost(input: GenerateBlogPostInput): Promise<Ge
               textContent = textContent.substring(0, 4000) + "... (content truncated)";
           }
           accumulatedScrapedHtml += `Content from ${result.url}:\n${textContent}\n\n`;
+
+          savePromises.push(saveScrapedContent(input.userId, result.url, result.htmlContent));
         }
+      });
+
+      await Promise.all(savePromises).catch(err => {
+        console.warn('Warning: Saving one or more scraped content to Firebase failed.', err);
       });
     }
 
@@ -182,7 +192,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
 
   ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
-  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
+  - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
   - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
   - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. Example: "red, white and blue".
   - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.

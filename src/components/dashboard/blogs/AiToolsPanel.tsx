@@ -184,7 +184,13 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     resetScoresAndAnalysis();
     setReferenceFetchResults([]);
     try {
+      if (!currentUser?.uid) {
+        toast({ title: 'Not Authenticated', description: 'Please log in to regenerate.', variant: 'destructive' });
+        setIsRegenerating(false);
+        return;
+      }
       const inputForAI = {
+        userId: currentUser.uid,
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
         secondaryKeyword: currentValues.secondaryKeyword,

@@ -101,6 +101,14 @@ export interface KnowledgeBaseDocument extends KnowledgeBase {
   id: string;
 }
 
+export interface ContentResearch {
+  id?: string;
+  userId: string;
+  sourceUrl: string;
+  scrapedHtml: string;
+  createdAt: Timestamp;
+}
+
 
 // Function to save a new blog post (personal initially)
 export const saveBlogPost = async (
@@ -825,6 +833,22 @@ export const deleteKnowledgeBase = async (knowledgeBaseId: string): Promise<void
         console.error('Error deleting knowledge base: ', error);
         throw new Error('Could not delete knowledge base.');
     }
+};
+
+// --- Content Research Functions ---
+export const saveScrapedContent = async (userId: string, sourceUrl: string, scrapedHtml: string): Promise<string> => {
+  try {
+    const docRef = await addDoc(collection(db, 'contentResearch'), {
+      userId,
+      sourceUrl,
+      scrapedHtml,
+      createdAt: serverTimestamp() as Timestamp,
+    });
+    return docRef.id;
+  } catch (error) {
+    console.error('Error saving scraped content: ', error);
+    throw new Error('Could not save scraped content to Firebase.');
+  }
 };
 
 // --- Admin Functions ---
