@@ -36,6 +36,18 @@ service cloud.firestore {
       allow read: if request.auth != null;
     }
 
+    // Rules for 'contentResearch' collection
+    match /contentResearch/{researchId} {
+      // A user can only read their own research documents.
+      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      
+      // A user can only create a research document for themselves.
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+
+      // Update and delete are disallowed to maintain an immutable log.
+      allow update, delete: if false;
+    }
+
     // Rules for 'knowledgeBases' collection
     match /knowledgeBases/{kbId} {
       // Only the user associated with the knowledge base can read it.
