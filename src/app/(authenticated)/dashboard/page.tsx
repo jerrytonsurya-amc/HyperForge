@@ -12,12 +12,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
-import { saveBlogPost } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, getKnowledgeBasesForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import React, { useState, useRef, useEffect } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Loader2, Wand2, FileCheck, ListChecks, Upload, Info,
+  Loader2, Wand2, FileCheck, ListChecks, Upload, Info, BookText
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter } from 'next/navigation';
@@ -31,6 +31,7 @@ const blogGenerationSchema = z.object({
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
+  knowledgeBaseId: z.string().optional(),
 });
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
@@ -46,14 +47,6 @@ export default function BlogPostEditor() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
 
-  const [knowledgeFileName, setKnowledgeFileName] = useState('');
-  const [knowledgeFileContent, setKnowledgeFileContent] = useState<string | null>(null);
-  const [brandGuidelinesFileName, setBrandGuidelinesFileName] = useState('');
-  const [brandGuidelinesFileContent, setBrandGuidelinesFileContent] = useState<string | null>(null);
-
-  const knowledgeFileRef = useRef<HTMLInputElement>(null);
-  const brandFileRef = useRef<HTMLInputElement>(null);
-
   const form = useForm<BlogGenerationFormValues>({
     resolver: zodResolver(blogGenerationSchema),
     defaultValues: {
@@ -64,7 +57,17 @@ export default function BlogPostEditor() {
       targetWordCount: 500,
       referenceUrls: '',
       blogStructure: '',
+      knowledgeBaseId: 'none',
     },
+  });
+  
+  const { data: knowledgeBases, isLoading: isLoadingKnowledgeBases } = useQuery<KnowledgeBaseDocument[], Error>({
+    queryKey: ['knowledgeBases', currentUser?.uid],
+    queryFn: () => {
+      if (!currentUser?.uid) return [];
+      return getKnowledgeBasesForUser(currentUser.uid);
+    },
+    enabled: !!currentUser,
   });
 
   useEffect(() => {
@@ -73,67 +76,6 @@ export default function BlogPostEditor() {
     }
   }, [userRole, authLoading, router]);
 
-  const readFileContent = (file: File, setContent: (content: string | null) => void, setFileName: (name: string) => void) => {
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        toast({ title: 'File Too Large', description: 'Please upload a .txt file smaller than 5MB.', variant: 'destructive' });
-        setContent(null);
-        setFileName('');
-        if (setContent === setKnowledgeFileContent && knowledgeFileRef.current) {
-            knowledgeFileRef.current.value = '';
-        } else if (setContent === setBrandGuidelinesFileContent && brandFileRef.current) {
-            brandFileRef.current.value = '';
-        }
-        return;
-      }
-      if (file.type !== 'text/plain') {
-        toast({ title: 'Invalid File Type', description: 'Please upload a .txt file.', variant: 'destructive' });
-        setContent(null);
-        setFileName('');
-         if (setContent === setKnowledgeFileContent && knowledgeFileRef.current) {
-            knowledgeFileRef.current.value = '';
-        } else if (setContent === setBrandGuidelinesFileContent && brandFileRef.current) {
-            brandFileRef.current.value = '';
-        }
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        setContent(e.target?.result as string);
-        setFileName(file.name);
-        toast({ title: 'File Loaded', description: `${file.name} has been loaded.` });
-      };
-      reader.onerror = () => {
-        toast({ title: 'File Read Error', description: `Could not read ${file.name}.`, variant: 'destructive' });
-        setContent(null);
-        setFileName('');
-      };
-      reader.readAsText(file);
-    } else {
-      setContent(null);
-      setFileName('');
-    }
-  };
-
-  const handleKnowledgeFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      readFileContent(file, setKnowledgeFileContent, setKnowledgeFileName);
-    } else {
-      setKnowledgeFileContent(null);
-      setKnowledgeFileName('');
-    }
-  };
-
-  const handleBrandGuidelinesFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      readFileContent(file, setBrandGuidelinesFileContent, setBrandGuidelinesFileName);
-    } else {
-      setBrandGuidelinesFileContent(null);
-      setBrandGuidelinesFileName('');
-    }
-  };
 
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
@@ -144,6 +86,9 @@ export default function BlogPostEditor() {
         setIsGenerating(false);
         return;
     }
+    
+    const selectedKb = knowledgeBases?.find(kb => kb.id === values.knowledgeBaseId);
+    const knowledgeBaseContent = selectedKb ? selectedKb.contentHtml : null;
 
     try {
       const inputForAI: GenerateBlogPostInput = {
@@ -154,8 +99,7 @@ export default function BlogPostEditor() {
         tone: values.tone,
         targetWordCount: Number(values.targetWordCount),
         referenceUrls: values.referenceUrls,
-        knowledgeBaseFileContent: knowledgeFileContent ?? undefined,
-        brandGuidelinesFileContent: brandGuidelinesFileContent ?? undefined,
+        knowledgeBaseFileContent: knowledgeBaseContent ?? undefined,
         blogStructure: values.blogStructure ?? undefined,
       };
       const result = await generateBlogPost(inputForAI);
@@ -387,82 +331,40 @@ export default function BlogPostEditor() {
                     )}
                 />
               </div>
+              
+                <FormField
+                    control={form.control}
+                    name="knowledgeBaseId"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel className="flex items-center gap-2"><BookText className="h-5 w-5 text-primary" /> Knowledge Base (Optional)</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingKnowledgeBases}>
+                            <FormControl>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Select a knowledge base to use as a brain" />
+                            </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                            <SelectItem value="none">None</SelectItem>
+                            {isLoadingKnowledgeBases ? (
+                                <SelectItem value="loading" disabled>Loading...</SelectItem>
+                            ) : (
+                                knowledgeBases?.map((kb) => (
+                                <SelectItem key={kb.id} value={kb.id}>
+                                    {kb.title}
+                                </SelectItem>
+                                ))
+                            )}
+                            </SelectContent>
+                        </Select>
+                        <FormDescription>
+                            The AI will use the selected article as a primary source of information.
+                        </FormDescription>
+                        <FormMessage />
+                        </FormItem>
+                    )}
+                />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Card className="shadow-md">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <FileCheck className="h-5 w-5 text-primary" />
-                      Knowledge Base
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Upload a .txt file with specific SEO instructions or content guidelines.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Input
-                          id="knowledgeFile"
-                          type="file"
-                          accept=".txt"
-                          className="hidden"
-                          onChange={handleKnowledgeFileChange}
-                          ref={knowledgeFileRef}
-                        />
-                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
-                          <label htmlFor="knowledgeFile" className="cursor-pointer flex items-center justify-center w-full h-full">
-                            <Upload className="h-4 w-4" />
-                          </label>
-                        </Button>
-                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={knowledgeFileName || 'No file chosen'}>
-                          {knowledgeFileName || 'No file chosen'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Max 5MB. For SEO instructions, keywords, or content guidelines.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="shadow-md">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-lg flex items-center gap-2">
-                      <ListChecks className="h-5 w-5 text-primary" />
-                      Brand Guidelines
-                    </CardTitle>
-                    <CardDescription className="text-xs">
-                      Upload a .txt file with compliance rules, do's & don'ts for your brand.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="pt-2">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Input
-                          id="brandFile"
-                          type="file"
-                          accept=".txt"
-                          className="hidden"
-                          onChange={handleBrandGuidelinesFileChange}
-                          ref={brandFileRef}
-                        />
-                        <Button variant="outline" size="icon" asChild className="flex-shrink-0">
-                           <label htmlFor="brandFile" className="cursor-pointer flex items-center justify-center w-full h-full">
-                            <Upload className="h-4 w-4" />
-                          </label>
-                        </Button>
-                        <span className="text-xs text-muted-foreground flex-1 min-w-0 truncate" title={brandGuidelinesFileName || 'No file chosen'}>
-                          {brandGuidelinesFileName || 'No file chosen'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Max 5MB. For compliance, brand voice, or other specific requirements.
-                      </p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
               <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
                 {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
                 Generate Blog

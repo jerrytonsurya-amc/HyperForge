@@ -34,8 +34,7 @@ const GenerateBlogPostInputSchema = z.object({
     .describe('The tone of the blog post.'),
   targetWordCount: z.number().describe('The target word count for the blog post.'),
   referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
-  knowledgeBaseFileContent: z.string().optional().describe('Content from the uploaded knowledge base .txt file, providing SEO instructions or content guidelines.'),
-  brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file, providing compliance rules, do\'s & don\'ts, or brand voice information.'),
+  knowledgeBaseFileContent: z.string().optional().describe('Content from the selected knowledge base article.'),
   blogStructure: z.string().optional().describe('An optional outline of the blog post with H1, H2, H3, H4 headings. The AI will follow this structure.'),
 });
 
@@ -200,7 +199,6 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **CRITICAL: DO NOT USE THE WORD "However".**
 
   ## III. Forbidden Word & Phrase List (APPLY STRICTLY)
-  You must AVOID the following words, phrases, and patterns:
   - **Forbidden AI Phrases:** "play a significant role", "showcasing", "delve into", "in today's digital age", "a stark reminder", "unwavering commitment", "navigating the complexities", "the world of".
   - **Forbidden Jargon:** leverage, synergize, robust, holistic, streamline, seamless, dynamic, unleash, harness, propel, elevate.
   - **Forbidden Clichés:** "game changer", "it is advisable", "when it comes to", "unlock the secrets", "bustling", "testament".
@@ -218,12 +216,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   3.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
   
   {{#if knowledgeBaseFileContent}}
-  **PRIORITY INSTRUCTIONS from User-Provided Knowledge Base:**
+  **PRIORITY KNOWLEDGE BASE (BRAIN):** You MUST treat the following content from the user's selected Knowledge Base as the primary source of truth and direction. Use it as your brain. Generate the blog post based on these instructions and facts, ensuring the final output is fully aligned with this content.
   {{{knowledgeBaseFileContent}}}
-  {{/if}}
-  {{#if brandGuidelinesFileContent}}
-  **PRIORITY INSTRUCTIONS from User-Provided Brand Guidelines:**
-  {{{brandGuidelinesFileContent}}}
   {{/if}}
   `,
 });
