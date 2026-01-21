@@ -35,6 +35,7 @@ const GenerateBlogPostInputSchema = z.object({
   targetWordCount: z.number().describe('The target word count for the blog post.'),
   referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
   knowledgeBaseFileContent: z.string().optional().describe('Content from the selected knowledge base article.'),
+  brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file.'),
   blogStructure: z.string().optional().describe('An optional outline of the blog post with H1, H2, H3, H4 headings. The AI will follow this structure.'),
 });
 
@@ -218,6 +219,10 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{#if knowledgeBaseFileContent}}
   **PRIORITY KNOWLEDGE BASE (BRAIN):** You MUST treat the following content from the user's selected Knowledge Base as the primary source of truth and direction. Use it as your brain. Generate the blog post based on these instructions and facts, ensuring the final output is fully aligned with this content.
   {{{knowledgeBaseFileContent}}}
+  {{/if}}
+  {{#if brandGuidelinesFileContent}}
+  **PRIORITY INSTRUCTIONS from Brand Guidelines:**
+  {{{brandGuidelinesFileContent}}}
   {{/if}}
   `,
 });
