@@ -59,8 +59,8 @@ service cloud.firestore {
       // Only the owner can update their knowledge base.
       allow update: if request.auth != null && resource.data.userId == request.auth.uid;
 
-      // Deletion is disallowed to prevent accidental data loss.
-      allow delete: if false;
+      // Only the owner of the knowledge base article can delete it.
+      allow delete: if request.auth != null && resource.data.userId == request.auth.uid;
     }
 
     // Rules for 'workspaces' collection
