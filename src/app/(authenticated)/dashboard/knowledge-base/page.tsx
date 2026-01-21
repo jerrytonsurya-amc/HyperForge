@@ -121,7 +121,8 @@ export default function KnowledgeBasePage() {
                             </CardContent>
                             <CardFooter className="flex justify-end gap-2 mt-auto pt-4">
                                 <Button variant="destructive" size="sm" onClick={() => handleDelete(kb.id)} disabled={isDeleting && deletingId === kb.id}>
-                                    {isDeleting && deletingId === kb.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                    {isDeleting && deletingId === kb.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                                    Delete
                                 </Button>
                                 <Button asChild>
                                     <Link href={`/dashboard/knowledge-base/edit?id=${kb.id}`}>
