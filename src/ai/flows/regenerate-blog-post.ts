@@ -211,7 +211,7 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 3.  **Tone & Word Count:** Regenerate or refine the content to be in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
 
 {{#if knowledgeBaseFileContent}}
-**PRIORITY INSTRUCTIONS from Knowledge Base:**
+**PRIORITY KNOWLEDGE BASE (BRAIN):** You MUST treat the following content from the user's selected Knowledge Base as the primary source of truth and direction. Use it as your brain. Generate the blog post based on these instructions and facts, ensuring the final output is fully aligned with this content.
 {{{knowledgeBaseFileContent}}}
 {{/if}}
 {{#if brandGuidelinesFileContent}}
