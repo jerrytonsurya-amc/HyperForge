@@ -34,6 +34,7 @@ export default function BulkGeneratorPage() {
   const [bulkProgress, setBulkProgress] = useState({ total: 0, current: 0, title: '' });
   const [bulkResults, setBulkResults] = useState<{ title: string; blogId?: string; error?: string; }[]>([]);
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
+  const [targetWordCount, setTargetWordCount] = useState<number>(500);
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
@@ -157,6 +158,10 @@ export default function BulkGeneratorPage() {
         toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
         return;
     }
+    if (targetWordCount < 50) {
+      toast({ title: 'Invalid Word Count', description: 'Target word count must be at least 50.', variant: 'destructive'});
+      return;
+    }
 
     setIsBulkGenerating(true);
     setBulkResults([]);
@@ -168,7 +173,7 @@ export default function BulkGeneratorPage() {
         setBulkProgress({ total: csvTitles.length, current: i + 1, title });
         
         try {
-            const result = await generateBlogFromPrompt({ prompt: title });
+            const result = await generateBlogFromPrompt({ prompt: title, targetWordCount });
             const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
             const blogId = await saveBlogPost(
                 currentUser.uid,
@@ -252,6 +257,19 @@ export default function BulkGeneratorPage() {
                         <p className="text-sm text-muted-foreground">
                           Your .csv file should have one column with a header row, followed by the blog titles to generate.
                         </p>
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="targetWordCount">Target Word Count per Article</Label>
+                        <Input
+                        id="targetWordCount"
+                        type="number"
+                        value={targetWordCount}
+                        onChange={(e) => setTargetWordCount(Number(e.target.value))}
+                        placeholder="e.g., 500"
+                        min={50}
+                        disabled={allOperationsDisabled}
+                        />
                     </div>
                     
                     {isParsingCsv && <p className="text-sm text-muted-foreground flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Parsing CSV...</p>}

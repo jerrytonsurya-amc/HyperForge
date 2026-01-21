@@ -14,6 +14,7 @@ import {z}from 'zod';
 
 const GenerateBlogFromPromptInputSchema = z.object({
   prompt: z.string().describe('A detailed prompt from the user describing the blog post to be generated.'),
+  targetWordCount: z.number().optional().describe('The approximate target word count for the blog post.'),
 });
 
 export type GenerateBlogFromPromptInput = z.infer<typeof GenerateBlogFromPromptInputSchema>;
@@ -44,6 +45,9 @@ const generateBlogPostPrompt = ai.definePrompt({
   """
   {{{prompt}}}
   """
+  {{#if targetWordCount}}
+  **Target Word Count:** Approximately {{{targetWordCount}}} words.
+  {{/if}}
 
   ## I. Execution Plan (Mandatory Steps):
   1.  **Deconstruct Prompt:** Analyze the user's prompt to extract the core topic, intended audience, desired tone, key entities or keywords, and any specific structural requests (e.g., "include a section on...").
