@@ -10,7 +10,7 @@ import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getUserWorkspaces, assignBlogToWorkspace, type Workspace } from '@/lib/firebase/firestoreService';
 import { generateBlogFromPrompt } from '@/ai/flows/generate-blog-from-prompt-flow';
 import React, { useState, useEffect } from 'react';
-import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
+import { useQueryClient, useQuery } from '@tanstack/react-query';
 import {
   Loader2, Wand2, LayoutList, Send
 } from 'lucide-react';
@@ -48,59 +48,9 @@ export default function BulkGeneratorPage() {
       if (!currentUser?.uid) return [];
       return getUserWorkspaces(currentUser.uid);
     },
-    enabled: !!currentUser && !isBulkGenerating && bulkResults.length > 0,
+    enabled: !!currentUser,
   });
 
-  const { mutate: sendToWorkspace, isPending: isSendingToWorkspace } = useMutation({
-    mutationFn: async (workspaceId: string) => {
-      const generatedBlogIds = bulkResults.filter(r => r.blogId).map(r => r.blogId!);
-      if (generatedBlogIds.length === 0) {
-        throw new Error("No successfully generated blogs to send.");
-      }
-      if (!currentUser?.uid) {
-        throw new Error("User not authenticated.");
-      }
-
-      const promises = generatedBlogIds.map(blogId =>
-        assignBlogToWorkspace(blogId, workspaceId, currentUser!.uid)
-      );
-
-      await Promise.all(promises);
-      return generatedBlogIds.length;
-    },
-    onSuccess: (count) => {
-      toast({
-        title: "Blogs Sent to Review",
-        description: `${count} blog(s) have been sent to the selected workspace.`
-      });
-      queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser?.uid] });
-      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', selectedWorkspaceId] });
-      setBulkResults([]);
-      setCsvTitles([]);
-      if (document.getElementById('csvUpload')) {
-        (document.getElementById('csvUpload') as HTMLInputElement).value = '';
-      }
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Failed to Send Blogs",
-        description: error.message,
-        variant: "destructive"
-      });
-    },
-  });
-
-  const handleSendToReview = () => {
-    if (!selectedWorkspaceId) {
-      toast({
-        title: "No Workspace Selected",
-        description: "Please select a workspace to send the blogs for review.",
-        variant: "destructive"
-      });
-      return;
-    }
-    sendToWorkspace(selectedWorkspaceId);
-  };
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -158,6 +108,10 @@ export default function BulkGeneratorPage() {
         toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
         return;
     }
+    if (!selectedWorkspaceId) {
+        toast({ title: "Workspace Required", description: "Please select a workspace before generating blogs.", variant: "destructive" });
+        return;
+    }
     if (targetWordCount < 50) {
       toast({ title: 'Invalid Word Count', description: 'Target word count must be at least 50.', variant: 'destructive'});
       return;
@@ -175,6 +129,8 @@ export default function BulkGeneratorPage() {
         try {
             const result = await generateBlogFromPrompt({ prompt: title, targetWordCount });
             const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
+            
+            // 1. Save the blog post as a personal draft
             const blogId = await saveBlogPost(
                 currentUser.uid,
                 result.blogTitle,
@@ -184,9 +140,15 @@ export default function BulkGeneratorPage() {
                 writerName,
                 undefined
             );
+
+            // 2. Immediately assign it to the selected workspace
+            await assignBlogToWorkspace(blogId, selectedWorkspaceId, currentUser.uid);
+
             results.push({ title: result.blogTitle, blogId });
             setBulkResults([...results]);
-            queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
+            
+            // Invalidate workspace blogs query as we add to it
+            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', selectedWorkspaceId] });
 
         } catch (error: any) {
             results.push({ title, error: error.message || 'Failed to generate or save.' });
@@ -194,8 +156,11 @@ export default function BulkGeneratorPage() {
         }
     }
 
+    // Invalidate user's personal blogs at the end
+    queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
+    
     setIsBulkGenerating(false);
-    toast({ title: "Bulk Generation Complete", description: "Finished generating all blogs from the CSV." });
+    toast({ title: "Bulk Generation Complete", description: `Finished generating and sending ${results.length} blogs to the workspace.` });
   };
 
 
@@ -233,7 +198,7 @@ export default function BulkGeneratorPage() {
     );
   }
 
-  const allOperationsDisabled = isBulkGenerating || isParsingCsv || isSendingToWorkspace;
+  const allOperationsDisabled = isBulkGenerating || isParsingCsv;
   const successfullyGeneratedCount = bulkResults.filter(r => r.blogId).length;
 
   return (
@@ -241,10 +206,36 @@ export default function BulkGeneratorPage() {
         <Card className="shadow-lg rounded-xl">
             <CardHeader>
                 <CardTitle className="text-2xl flex items-center gap-2"><LayoutList className="h-6 w-6 text-primary" /> Bulk Blog Generator</CardTitle>
-                <CardDescription>Upload a .csv file with blog titles to generate multiple posts at once.</CardDescription>
+                <CardDescription>Upload a .csv file with blog titles to generate posts and send them directly to a workspace for review.</CardDescription>
             </CardHeader>
             <CardContent>
                 <div className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="workspace-select">Target Workspace</Label>
+                        <Select
+                            value={selectedWorkspaceId}
+                            onValueChange={setSelectedWorkspaceId}
+                            disabled={allOperationsDisabled || isLoadingWorkspaces}
+                        >
+                            <SelectTrigger id="workspace-select" className="w-full">
+                            <SelectValue placeholder={isLoadingWorkspaces ? "Loading workspaces..." : "Select a workspace to send blogs to"} />
+                            </SelectTrigger>
+                            <SelectContent>
+                            {!isLoadingWorkspaces && workspaces?.map((ws) => (
+                                <SelectItem key={ws.id} value={ws.id}>
+                                {ws.name}
+                                </SelectItem>
+                            ))}
+                             {!isLoadingWorkspaces && (!workspaces || workspaces.length === 0) && (
+                                <SelectItem value="no-ws" disabled>No workspaces found</SelectItem>
+                            )}
+                            </SelectContent>
+                        </Select>
+                         <p className="text-sm text-muted-foreground">
+                          Generated blogs will be automatically sent here for review.
+                        </p>
+                    </div>
+
                     <div className="space-y-2">
                         <Label htmlFor="csvUpload">Upload CSV File</Label>
                         <Input
@@ -276,13 +267,13 @@ export default function BulkGeneratorPage() {
 
                     {csvTitles.length > 0 && !isBulkGenerating && (
                         <div className="text-sm text-muted-foreground p-2 bg-muted rounded-md">
-                        Found {csvTitles.length} titles. Ready to generate.
+                        Found {csvTitles.length} titles. Ready to generate for the selected workspace.
                         </div>
                     )}
 
-                    <Button onClick={handleBulkGenerate} className="w-full" disabled={allOperationsDisabled || csvTitles.length === 0}>
+                    <Button onClick={handleBulkGenerate} className="w-full" disabled={allOperationsDisabled || csvTitles.length === 0 || !selectedWorkspaceId}>
                         {isBulkGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                        Generate All Blogs
+                        Generate & Send to Workspace
                     </Button>
                     
                     {isBulkGenerating && (
@@ -316,44 +307,10 @@ export default function BulkGeneratorPage() {
                         </div>
                     )}
                 </div>
-
-                {successfullyGeneratedCount > 0 && !isBulkGenerating && (
-                  <div className="mt-6 pt-6 border-t">
-                    <h3 className="text-lg font-semibold mb-2">Send to Workspace for Review</h3>
-                    <p className="text-sm text-muted-foreground mb-4">
-                      You have {successfullyGeneratedCount} newly generated blogs. Select a workspace to send them all for review.
-                    </p>
-                    <div className="flex flex-col sm:flex-row items-center gap-2">
-                      <Select
-                        value={selectedWorkspaceId}
-                        onValueChange={setSelectedWorkspaceId}
-                        disabled={allOperationsDisabled || isLoadingWorkspaces}
-                      >
-                        <SelectTrigger className="flex-1">
-                          <SelectValue placeholder={isLoadingWorkspaces ? "Loading workspaces..." : "Select a workspace"} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {!isLoadingWorkspaces && workspaces?.map((ws) => (
-                            <SelectItem key={ws.id} value={ws.id}>
-                              {ws.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        onClick={handleSendToReview}
-                        className="w-full sm:w-auto"
-                        disabled={allOperationsDisabled || !selectedWorkspaceId}
-                      >
-                        {isSendingToWorkspace ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                        Send to Review
-                      </Button>
-                    </div>
-                  </div>
-                )}
-
             </CardContent>
         </Card>
     </div>
   );
 }
+
+    
