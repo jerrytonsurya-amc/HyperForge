@@ -27,7 +27,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']),
+  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -36,7 +36,7 @@ const blogGenerationSchema = z.object({
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic'];
+const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'];
 
 export default function BlogPostEditor() {
   const { toast } = useToast();

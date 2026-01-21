@@ -38,6 +38,7 @@ const AdvancedHumanizeTextInputSchema = z.object({
       'Technical',
       'Academic',
       'Empathetic',
+      'Storytelling',
     ])
     .optional()
     .describe('The desired tone of the humanized text. If not provided, will try to match existing or use a general engaging tone. This will override some general humanization rules if they conflict (e.g. a "Formal" tone will override a general instruction for "conversational" style).'),

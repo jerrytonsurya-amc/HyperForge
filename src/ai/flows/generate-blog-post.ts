@@ -30,6 +30,7 @@ const GenerateBlogPostInputSchema = z.object({
       'Technical',
       'Academic',
       'Empathetic',
+      'Storytelling',
     ])
     .describe('The tone of the blog post.'),
   targetWordCount: z.number().describe('The target word count for the blog post.'),

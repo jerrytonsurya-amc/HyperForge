@@ -27,6 +27,7 @@ const RewritePlagiarismFreeInputSchema = z.object({
       'Technical',
       'Academic',
       'Empathetic',
+      'Storytelling',
     ])
     .optional()
     .describe('The desired tone of the rewritten text. If not provided, will try to match existing or use a neutral tone.'),
