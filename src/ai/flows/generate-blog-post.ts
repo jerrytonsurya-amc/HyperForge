@@ -154,7 +154,7 @@ const generateBlogPostPrompt = ai.definePrompt({
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
-  Target Word Count: Approximately {{{targetWordCount}}} words.
+  Target Word Count: Approximately {{{targetWordCount}}} words. You MUST strictly adhere to this word count.
   Tone: {{{tone}}}
 
   {{#if referenceUrls}}
@@ -191,6 +191,7 @@ const generateBlogPostPrompt = ai.definePrompt({
       {{/if}}
   4.  **Burstiness & Rhythm:** You MUST vary sentence structure dramatically. Mix short, punchy sentences (3-6 words) with longer, more complex ones (15-22 words) to create a natural, engaging rhythm. Avoid a monotonous, robotic flow.
   5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
+  6.  **Mandatory FAQ Section:** At the end of the article, you MUST include a section with an \`<h2>Frequently Asked Questions (FAQ)</h2>\` heading. Generate 5-10 relevant questions and their concise answers based on the topic.
 
   ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
   - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.

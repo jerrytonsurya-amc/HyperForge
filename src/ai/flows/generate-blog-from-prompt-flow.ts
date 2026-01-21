@@ -46,16 +46,17 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{{prompt}}}
   """
   {{#if targetWordCount}}
-  **Target Word Count:** Approximately {{{targetWordCount}}} words.
+  **Target Word Count:** Approximately {{{targetWordCount}}} words. You MUST strictly adhere to this word count.
   {{/if}}
 
   ## I. Execution Plan (Mandatory Steps):
-  1.  **Deconstruct Prompt:** Analyze the user's prompt to extract the core topic, intended audience, desired tone, key entities or keywords, and any specific structural requests (e.g., "include a section on...").
-  2.  **Deep Research:** Based on the deconstructed prompt, perform a deep, comprehensive research of the topic. Gather facts, statistics, different viewpoints, and common questions people ask.
+  1.  **Analyze Prompt & Identify Keyword**: Deconstruct the user's prompt to understand the core topic, intended audience, desired tone, and critically, **identify the main primary keyword** from the prompt.
+  2.  **Deep Research:** Based on the deconstructed prompt and identified keyword, perform a deep, comprehensive research of the topic. Gather facts, statistics, different viewpoints, and common questions people ask.
   3.  **Determine Title:** Create a compelling, SEO-friendly blog title that accurately reflects the core topic of the prompt and your research.
-  4.  **Outline Structure:** Create a logical structure for the blog post with descriptive H2 and H3 headings. Ensure comprehensive coverage of the topic based on your research.
-  5.  **Generate Content & Apply Rules:** Write the blog post following the structure. As you write, you MUST strictly adhere to ALL rules listed in "II. Grammar and Style Rules" and "III. Human Writing Guidelines". The goal is content that is helpful, detailed, accurate, and sounds completely human-written. The tone should be engaging and professional unless the prompt specifies otherwise.
-  6.  **Generate Meta Tags:** Create an SEO-optimized meta title (50-60 characters) and a meta description (150-160 characters).
+  4.  **Outline Structure with FAQ:** Create a logical structure for the blog post with descriptive H2 and H3 headings. Ensure comprehensive coverage. The outline MUST conclude with a "Frequently Asked Questions (FAQ)" section.
+  5.  **Generate SEO-Optimized Content:** Write the blog post following the structure. As you write, you MUST strictly adhere to ALL rules listed in "II. Grammar and Style Rules" and "III. Human Writing Guidelines". You MUST also adhere to the target word count. The content must be SEO-optimized around the primary keyword you identified.
+  6.  **Generate FAQ Section:** After the main body of the article, create a final section with an \`<h2>Frequently Asked Questions (FAQ)</h2>\` heading. Under it, generate between 5 and 10 relevant questions based on the article's topic, each followed by a concise answer.
+  7.  **Generate Meta Tags:** Create an SEO-optimized meta title (50-60 characters) and a meta description (150-160 characters).
   
   ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
   - **Webscrape the url added in the Reference URLs for Research:** Get the information and use it as a brain and write the content
