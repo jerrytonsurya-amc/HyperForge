@@ -181,14 +181,20 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     resetScoresAndAnalysis();
     setReferenceFetchResults([]);
     try {
+      if (!currentUser?.uid) {
+        toast({ title: 'Not Authenticated', description: 'Please log in to regenerate.', variant: 'destructive' });
+        setIsRegenerating(false);
+        return;
+      }
       const inputForAI = {
+        userId: currentUser.uid,
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
         secondaryKeyword: currentValues.secondaryKeyword,
         tone: currentValues.tone,
         targetWordCount: Number(currentValues.targetWordCount), 
         referenceUrls: currentValues.referenceUrls,
-        knowledgeBaseFileContent: undefined, // These are handled in the parent component for generation
+        knowledgeBaseFileContent: undefined,
         brandGuidelinesFileContent: undefined,
         existingHtmlContent: editorRef.current?.innerHTML || undefined,
         blogStructure: currentValues.blogStructure ?? undefined,
@@ -817,5 +823,3 @@ export function AiToolsPanel({ form, view, initialGenerationResult }: AiToolsPan
     </Card>
   );
 }
-
-    
