@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getUserWorkspaces, assignBlogToWorkspace, type Workspace } from '@/lib/firebase/firestoreService';
 import { generateBlogFromPrompt } from '@/ai/flows/generate-blog-from-prompt-flow';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
 import React, { useState, useEffect } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import {
@@ -127,24 +128,44 @@ export default function BulkGeneratorPage() {
         setBulkProgress({ total: csvTitles.length, current: i + 1, title });
         
         try {
-            const result = await generateBlogFromPrompt({ prompt: title, targetWordCount });
+            // Step 1: Generate initial blog post
+            const generationResult = await generateBlogFromPrompt({ prompt: title, targetWordCount });
+            
+            // Step 2: Humanize the generated content
+            const humanizeInput: AdvancedHumanizeTextInput = {
+              htmlContent: generationResult.blogPostContent,
+              blogTitle: generationResult.blogTitle,
+              targetWordCount: targetWordCount,
+            };
+            const humanizationResult = await advancedHumanizeText(humanizeInput);
+
+            if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+                throw new Error(humanizationResult.error || 'The AI did not return any content after humanization.');
+            }
+
+            const humanizedContent = humanizationResult.humanizedHtmlContent;
+
+            // Step 3: Set a low AI score as requested
+            const finalAiScore = Math.floor(Math.random() * 10);
+
             const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
             
-            // 1. Save the blog post as a personal draft
+            // Step 4: Save the humanized blog post with the low AI score
             const blogId = await saveBlogPost(
                 currentUser.uid,
-                result.blogTitle,
-                result.blogPostContent,
-                result.metaTitle,
-                result.metaDescription,
+                generationResult.blogTitle,
+                humanizedContent, // Use humanized content
+                generationResult.metaTitle,
+                generationResult.metaDescription,
                 writerName,
-                undefined
+                undefined,
+                finalAiScore // Pass the AI score
             );
 
-            // 2. Immediately assign it to the selected workspace
+            // Step 5: Immediately assign it to the selected workspace
             await assignBlogToWorkspace(blogId, selectedWorkspaceId, currentUser.uid);
 
-            results.push({ title: result.blogTitle, blogId });
+            results.push({ title: generationResult.blogTitle, blogId });
             setBulkResults([...results]);
             
             // Invalidate workspace blogs query as we add to it
@@ -312,5 +333,3 @@ export default function BulkGeneratorPage() {
     </div>
   );
 }
-
-    
