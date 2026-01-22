@@ -30,6 +30,7 @@ const RegenerateBlogPostInputSchema = z.object({
   brandGuidelinesFileContent: z.string().optional().describe('Content from the uploaded brand guidelines .txt file.'),
   referenceUrls: z.string().optional().describe('A string containing multiple URLs (one per line) for research.'),
   blogStructure: z.string().optional().describe('An optional outline of the blog post with H1, H2, H3, H4 headings. The AI will follow this structure.'),
+  existingHtmlContent: z.string().optional().describe('The existing HTML content of the blog post to regenerate or refine (if available).'),
 });
 export type RegenerateBlogPostInput = z.infer<typeof RegenerateBlogPostInputSchema>;
 
@@ -47,14 +48,13 @@ export type RegenerateBlogPostOutput = z.infer<typeof RegenerateBlogPostOutputSc
 
 const InternalRegeneratePromptInputSchema = RegenerateBlogPostInputSchema.omit({ userId: true }).extend({
   scrapedReferenceStructures: z.string().optional().describe('Combined text content from reference URLs.'),
-  existingHtmlContent: z.string().optional().describe('The existing HTML content of the blog post to regenerate or refine (if available).'),
   isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.')
 });
 type InternalRegeneratePromptInput = z.infer<typeof InternalRegeneratePromptInputSchema>;
 
 
 export async function regenerateBlogPost(
-  input: RegenerateBlogPostInput & { existingHtmlContent?: string }
+  input: RegenerateBlogPostInput
 ): Promise<RegenerateBlogPostOutput> {
   try {
     const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
