@@ -70,14 +70,15 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
 ## CRITICAL HUMANIZATION RULES (Mandatory):
 1.  **Eliminate Forbidden Words**: You MUST eliminate ALL words and phrases from the "Forbidden Word & Phrase Lists" below.
 2.  **Vary Sentence Length**: VARY sentence length dramatically. Mix very short sentences (3-7 words) with longer ones (20-30 words).
-3.  **Add Personal Touches**: Add personal touches like contractions (e.g., "you're", "it's"), colloquialisms, occasional fragments, and conversational asides.
+3.  **Add Personal Touches**: Use contractions (e.g., "you're", "it's") and colloquialisms where appropriate.
 4.  **Use Natural Language**: Use unexpected word choices and natural transitions instead of formal connectors.
 5.  **Break Patterns**: Break up rigid structural patterns. Avoid perfectly balanced lists and formulaic paragraphs.
 6.  **Include Imperfections**: Include human-like imperfections. Start sentences with "And" or "But". Use dashes for interruptions.
 7.  **Add Unpredictability**: Add human unpredictability through personal observations and casual tone shifts.
 8.  **Avoid Jargon**: Avoid all corporate jargon, academic formality, and business speak.
-9.  **Conversational Style**: Write as if you are explaining something to a friend, not writing a formal report.
+9.  **Natural Style**: Write in a natural, flowing style. Avoid a stiff, robotic, or overly formal tone.
 10. **Maximize Perplexity & Burstiness**: Aim to make the text feel spontaneous and natural, maximizing perplexity and burstiness.
+11. **No Questions**: Do not use rhetorical questions or ask direct questions to the reader. The text must be declarative or narrative.
 
 ## Contextual Information:
 
