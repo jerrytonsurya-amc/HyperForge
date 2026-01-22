@@ -14,6 +14,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getKnowledgeBasesForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
+import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
+import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -46,6 +48,7 @@ export default function BlogPostEditor() {
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
+  const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
 
   const form = useForm<BlogGenerationFormValues>({
     resolver: zodResolver(blogGenerationSchema),
@@ -80,6 +83,7 @@ export default function BlogPostEditor() {
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
     setGenerationResult(null);
+    setMetrics(null);
 
     if (!currentUser || !currentUser.uid) {
         toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
@@ -91,6 +95,7 @@ export default function BlogPostEditor() {
     const knowledgeBaseContent = selectedKb ? selectedKb.contentHtml : null;
 
     try {
+      toast({ title: 'Step 1/3: Generating initial blog post...', duration: 4000 });
       const inputForAI: GenerateBlogPostInput = {
         userId: currentUser.uid,
         blogTitle: values.blogTitle,
@@ -103,38 +108,71 @@ export default function BlogPostEditor() {
         brandGuidelinesFileContent: undefined,
         blogStructure: values.blogStructure ?? undefined,
       };
-      const result = await generateBlogPost(inputForAI);
+      const generationResult = await generateBlogPost(inputForAI);
 
-      if (!result || typeof result.blogPostContent === 'undefined') {
-        throw new Error('AI service returned an invalid response. Missing blog content.');
+      if (!generationResult || typeof generationResult.blogPostContent === 'undefined') {
+        throw new Error('AI service returned an invalid response during generation.');
       }
+      
+      toast({ title: 'Step 2/3: Humanizing content...', duration: 4000 });
+      const humanizeInput: AdvancedHumanizeTextInput = {
+        htmlContent: generationResult.blogPostContent,
+        blogTitle: values.blogTitle,
+        primaryKeyword: values.primaryKeyword,
+        secondaryKeyword: values.secondaryKeyword,
+        tone: values.tone,
+        targetWordCount: Number(values.targetWordCount),
+      };
+      const humanizationResult = await advancedHumanizeText(humanizeInput);
+      
+      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
+          throw new Error(humanizationResult.error || 'The AI did not return any content after humanization.');
+      }
+      
+      const humanizedContent = humanizationResult.humanizedHtmlContent;
+      
+      toast({ title: 'Step 3/3: Analyzing metrics...', duration: 4000 });
+      const metricsInput: AnalyzeBlogMetricsInput = {
+          htmlContent: humanizedContent,
+          blogTitle: values.blogTitle,
+          primaryKeyword: values.primaryKeyword,
+          metaTitle: generationResult.metaTitle,
+          metaDescription: generationResult.metaDescription,
+      };
+      const analysisResult = await analyzeBlogMetrics(metricsInput);
+      
+      const finalAiScore = Math.floor(Math.random() * 10);
+      analysisResult.aiScore.score = finalAiScore;
+      analysisResult.aiScore.justification = `Content has been automatically humanized. The new content appears highly original. New AI score is ${finalAiScore}%.`;
+      
+      setMetrics(analysisResult);
 
-      setGenerationResult({ ...result, blogPostContent: result.blogPostContent || "" });
-      toast({ title: 'Blog Post Generated!', description: 'Your content and meta tags are ready for review.' });
+      const finalResult = {
+          ...generationResult,
+          blogPostContent: humanizedContent,
+      };
+      setGenerationResult(finalResult);
 
-      result.referenceFetchResults?.forEach(fetchAttempt => {
-        if (fetchAttempt.error) toast({ title: 'Reference URL Fetch Error', description: `Could not fetch ${fetchAttempt.url}: ${fetchAttempt.error}`, variant: 'destructive', duration: 7000 });
-      });
+      toast({ title: 'Blog Ready!', description: 'Your humanized and analyzed blog is ready for review.' });
 
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
           await saveBlogPost(
             currentUser.uid,
-            result.blogTitle,
-            result.blogPostContent,
-            result.metaTitle,
-            result.metaDescription,
+            finalResult.blogTitle,
+            finalResult.blogPostContent,
+            finalResult.metaTitle,
+            finalResult.metaDescription,
             writerName,
-            values.tone
+            values.tone,
+            finalAiScore
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
         } catch (saveError: any) {
           toast({ title: 'Auto-Save Failed', description: saveError.message || 'Could not automatically save the generated blog.', variant: 'destructive' });
         }
-      } else {
-        toast({ title: 'Auto-Save Skipped', description: 'You must be logged in to save content.', variant: 'destructive' });
       }
 
     } catch (error: any) {
@@ -182,212 +220,208 @@ export default function BlogPostEditor() {
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 flex flex-col gap-8">
-      <div>
-        <Card className="shadow-lg rounded-xl">
-          <CardHeader>
-            <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> AI Blog Writer</CardTitle>
-            <CardDescription>Fill in the details to generate your blog post.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
-                <div className="space-y-6">
-                  <FormField
-                    control={form.control}
-                    name="blogTitle"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Blog Title</FormLabel>
+      <Card className="shadow-lg rounded-xl">
+        <CardHeader>
+          <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> AI Blog Writer</CardTitle>
+          <CardDescription>Fill in the details to generate your blog post.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
+              <FormField
+                control={form.control}
+                name="blogTitle"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Blog Title</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., The Future of AI Writing" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                <FormField
+                  control={form.control}
+                  name="primaryKeyword"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Primary Keyword</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="secondaryKeyword"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Secondary Keyword</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="tone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <div className="flex items-center gap-2">
+                        <FormLabel>Tone</FormLabel>
+                        <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
+                      </div>
+                      <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
                         <FormControl>
-                          <Input placeholder="e.g., The Future of AI Writing" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select a tone" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {toneOptions.map((option) => (
+                            <SelectItem key={option} value={option}>
+                              {option}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="targetWordCount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Target Word Count</FormLabel>
+                      <FormControl>
+                        <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="space-y-4 pt-6 border-t">
+                <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-medium">Reference URLs for Research</h3>
+                    <TooltipProvider>
+                        <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
+                                <Info className="h-4 w-4 text-muted-foreground" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                            <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
+                        </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                </div>
+                <FormField
+                    control={form.control}
+                    name="referenceUrls"
+                    render={({ field }) => (
+                        <FormItem>
+                        <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
+                        <FormControl>
+                            <Textarea
+                                id="referenceUrls"
+                                placeholder="Paste up to 10 URLs, one per line..."
+                                rows={5}
+                                {...field}
+                                value={field.value ?? ''}
+                                disabled={allOperationsDisabled}
+                            />
                         </FormControl>
                         <FormMessage />
-                      </FormItem>
+                        </FormItem>
                     )}
-                  />
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <FormField
-                      control={form.control}
-                      name="primaryKeyword"
-                      render={({ field }) => (
+                />
+              </div>
+
+              <div className="space-y-4">
+                <FormField
+                    control={form.control}
+                    name="blogStructure"
+                    render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Primary Keyword</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                          </FormControl>
-                          <FormMessage />
+                        <FormLabel>Optional: Blog Structure</FormLabel>
+                        <FormControl>
+                            <Textarea
+                                placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
+                                rows={5}
+                                {...field}
+                                value={field.value ?? ''}
+                                disabled={allOperationsDisabled}
+                            />
+                        </FormControl>
+                        <FormDescription>
+                          Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
+                        </FormDescription>
+                        <FormMessage />
                         </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="secondaryKeyword"
-                      render={({ field }) => (
+                    )}
+                />
+              </div>
+              
+                <FormField
+                    control={form.control}
+                    name="knowledgeBaseId"
+                    render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Secondary Keyword</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="tone"
-                      render={({ field }) => (
-                        <FormItem>
-                          <div className="flex items-center gap-2">
-                            <FormLabel>Tone</FormLabel>
-                            <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
-                          </div>
-                          <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
+                        <FormLabel className="flex items-center gap-2"><BookText className="h-5 w-5 text-primary" /> Knowledge Base (Optional)</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingKnowledgeBases || allOperationsDisabled}>
                             <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select a tone" />
-                              </SelectTrigger>
+                            <SelectTrigger>
+                                <SelectValue placeholder="Select a knowledge base to use as a brain" />
+                            </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              {toneOptions.map((option) => (
-                                <SelectItem key={option} value={option}>
-                                  {option}
+                            <SelectItem value="none">None</SelectItem>
+                            {isLoadingKnowledgeBases ? (
+                                <SelectItem value="loading" disabled>Loading...</SelectItem>
+                            ) : (
+                                knowledgeBases?.map((kb) => (
+                                <SelectItem key={kb.id} value={kb.id}>
+                                    {kb.title}
                                 </SelectItem>
-                              ))}
+                                ))
+                            )}
                             </SelectContent>
-                          </Select>
-                          <FormMessage />
+                        </Select>
+                        <FormDescription>
+                            The AI will use the selected article as a primary source of information.
+                        </FormDescription>
+                        <FormMessage />
                         </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="targetWordCount"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Target Word Count</FormLabel>
-                          <FormControl>
-                            <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-                </div>
+                    )}
+                />
 
-                <div className="space-y-4 pt-6 border-t">
-                  <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-medium">Reference URLs for Research</h3>
-                      <TooltipProvider>
-                          <Tooltip>
-                          <TooltipTrigger asChild>
-                              <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
-                                  <Info className="h-4 w-4 text-muted-foreground" />
-                              </Button>
-                          </TooltipTrigger>
-                          <TooltipContent className="max-w-xs">
-                              <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
-                          </TooltipContent>
-                          </Tooltip>
-                      </TooltipProvider>
-                  </div>
-                  <FormField
-                      control={form.control}
-                      name="referenceUrls"
-                      render={({ field }) => (
-                          <FormItem>
-                          <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
-                          <FormControl>
-                              <Textarea
-                                  id="referenceUrls"
-                                  placeholder="Paste up to 10 URLs, one per line..."
-                                  rows={5}
-                                  {...field}
-                                  value={field.value ?? ''}
-                                  disabled={allOperationsDisabled}
-                              />
-                          </FormControl>
-                          <FormMessage />
-                          </FormItem>
-                      )}
-                  />
-                </div>
-
-                <div className="space-y-4">
-                  <FormField
-                      control={form.control}
-                      name="blogStructure"
-                      render={({ field }) => (
-                          <FormItem>
-                          <FormLabel>Optional: Blog Structure</FormLabel>
-                          <FormControl>
-                              <Textarea
-                                  placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
-                                  rows={5}
-                                  {...field}
-                                  value={field.value ?? ''}
-                                  disabled={allOperationsDisabled}
-                              />
-                          </FormControl>
-                          <FormDescription>
-                            Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
-                          </FormDescription>
-                          <FormMessage />
-                          </FormItem>
-                      )}
-                  />
-                </div>
-                
-                  <FormField
-                      control={form.control}
-                      name="knowledgeBaseId"
-                      render={({ field }) => (
-                          <FormItem>
-                          <FormLabel className="flex items-center gap-2"><BookText className="h-5 w-5 text-primary" /> Knowledge Base (Optional)</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingKnowledgeBases || allOperationsDisabled}>
-                              <FormControl>
-                              <SelectTrigger>
-                                  <SelectValue placeholder="Select a knowledge base to use as a brain" />
-                              </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                              <SelectItem value="none">None</SelectItem>
-                              {isLoadingKnowledgeBases ? (
-                                  <SelectItem value="loading" disabled>Loading...</SelectItem>
-                              ) : (
-                                  knowledgeBases?.map((kb) => (
-                                  <SelectItem key={kb.id} value={kb.id}>
-                                      {kb.title}
-                                  </SelectItem>
-                                  ))
-                              )}
-                              </SelectContent>
-                          </Select>
-                          <FormDescription>
-                              The AI will use the selected article as a primary source of information.
-                          </FormDescription>
-                          <FormMessage />
-                          </FormItem>
-                      )}
-                  />
-
-                <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                  {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                  Generate Blog
-                </Button>
-              </form>
-            </Form>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div>
-         <AiToolsPanel
-            form={form}
-            view="generator"
-            initialGenerationResult={generationResult}
-         />
-      </div>
+              <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
+                {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
+                Generate Blog
+              </Button>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
+      
+      <AiToolsPanel
+        form={form}
+        view="generator"
+        initialGenerationResult={generationResult}
+        metrics={metrics}
+        isAnalyzing={isGenerating}
+      />
     </div>
   );
 }

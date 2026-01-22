@@ -37,7 +37,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']),
+  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -87,10 +87,12 @@ interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
   view: 'generator' | 'workspace_review';
   initialGenerationResult?: (GenerateBlogPostOutput & { id?: string; blogPostContent?: string; authenticityScore?: number | null }) | null;
+  metrics?: AnalyzeBlogMetricsOutput | null;
+  isAnalyzing?: boolean;
   onAuthenticityScoreUpdate?: (score: number | null | undefined) => void;
 }
 
-export function AiToolsPanel({ form, view, initialGenerationResult, onAuthenticityScoreUpdate }: AiToolsPanelProps) {
+export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isAnalyzing, onAuthenticityScoreUpdate }: AiToolsPanelProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -102,16 +104,11 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
   const [editorWordCount, setEditorWordCount] = useState(0);
 
   const [isRegenerating, setIsRegenerating] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isHumanizing, setIsHumanizing] = useState(false);
+  const [isCheckingContentCharacteristics, setIsCheckingContentCharacteristics] = useState(false);
   const [isCheckingPlagiarism, setIsCheckingPlagiarism] = useState(false);
-  const [isRewritingPlagiarism, setIsRewritingPlagiarism] = useState(false);
   const [isIterating, setIsIterating] = useState(false);
   const [iterationPrompt, setIterationPrompt] = useState('');
-  const [humanizationLevel, setHumanizationLevel] = useState(0);
-
-  const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  
   const [contentCharacteristics, setContentCharacteristics] = useState<AssessContentCharacteristicsOutput | null>(null);
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
 
@@ -121,34 +118,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     if (!text.trim()) return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
   };
-
-  const handleAnalyzeMetrics = useCallback(async (content: string, title: string, pKeyword: string, mTitle: string, mDesc: string) => {
-    if (!content.trim()) {
-      toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
-      return;
-    }
-    setIsAnalyzing(true);
-    setMetrics(null);
-    try {
-      const input: AnalyzeBlogMetricsInput = {
-        htmlContent: content,
-        blogTitle: title,
-        primaryKeyword: pKeyword,
-        metaTitle: mTitle,
-        metaDescription: mDesc,
-      };
-      const result = await analyzeBlogMetrics(input);
-      setMetrics(result);
-      if (onAuthenticityScoreUpdate && result.aiScore) {
-        onAuthenticityScoreUpdate(result.aiScore.score);
-      }
-      toast({ title: 'Full Analysis Complete', description: 'All metrics have been calculated and displayed below.', duration: 8000 });
-    } catch (error: any) {
-      toast({ title: 'Full Analysis Failed', description: error.message || 'Could not analyze blog metrics.', variant: 'destructive' });
-    } finally {
-      setIsAnalyzing(false);
-    }
-  }, [onAuthenticityScoreUpdate, toast]);
   
 
   useEffect(() => {
@@ -169,27 +138,15 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
         setEditorWordCount(countWords(editorRef.current.innerText));
       }
 
-      resetScoresAndAnalysis();
-
-      if (view === 'generator' && newContent) {
-        const formValues = form.getValues();
-        handleAnalyzeMetrics(newContent, formValues.blogTitle, formValues.primaryKeyword, newMetaTitle, newMetaDesc);
-      }
+      setContentCharacteristics(null);
+      setPlagiarismCheckResult(null);
+      if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
       
       if (view === 'workspace_review' && typeof initialGenerationResult.authenticityScore === 'number' && onAuthenticityScoreUpdate) {
         onAuthenticityScoreUpdate(initialGenerationResult.authenticityScore);
       }
     }
-  }, [initialGenerationResult, view, onAuthenticityScoreUpdate, form, handleAnalyzeMetrics]);
-
-
-  const resetScoresAndAnalysis = () => {
-    setMetrics(null);
-    setHumanizationLevel(0);
-    setContentCharacteristics(null);
-    setPlagiarismCheckResult(null);
-    if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
-  };
+  }, [initialGenerationResult, view, onAuthenticityScoreUpdate, form]);
 
   const handleRegenerate = async () => {
     const currentValues = form.getValues();
@@ -202,7 +159,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     }
 
     setIsRegenerating(true);
-    resetScoresAndAnalysis();
+    setContentCharacteristics(null);
+    setPlagiarismCheckResult(null);
     setReferenceFetchResults([]);
     try {
       if (!currentUser?.uid) {
@@ -210,7 +168,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
         setIsRegenerating(false);
         return;
       }
-      const inputForAI = {
+      const inputForAI: RegenerateBlogPostInput = {
         userId: currentUser.uid,
         blogTitle: currentValues.blogTitle,
         primaryKeyword: currentValues.primaryKeyword,
@@ -231,9 +189,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
 
-      handleAnalyzeMetrics(result.blogPostContent, inputForAI.blogTitle, inputForAI.primaryKeyword, result.metaTitle, result.metaDescription);
-
-
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
@@ -244,8 +199,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
             result.metaTitle,
             result.metaDescription,
             writerName,
-            inputForAI.tone,
-            metrics?.aiScore.score
+            inputForAI.tone
           );
           toast({ title: 'Blog Saved!', description: 'The regenerated blog has been automatically saved as a new entry in "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
@@ -305,51 +259,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     onAlignJustify: () => executeCommand('justifyFull'),
   };
 
-  const getCleanedHtmlForSave = (): string => {
-    if (!editorRef.current) return '';
-    return editorRef.current.innerHTML; 
-  };
-
-  const handleSaveContent = async () => {
-    if (!currentUser || !currentUser.uid) {
-      toast({ title: 'Not Authenticated', description: 'User ID is missing. Please log in again.', variant: 'destructive' });
-      return;
-    }
-    const contentToSave = getCleanedHtmlForSave();
-    if (!contentToSave.trim()) {
-      toast({ title: 'Nothing to Save', description: 'Please generate or write content first.', variant: 'destructive' });
-      return;
-    }
-    const blogTitle = form.getValues('blogTitle');
-    if (!blogTitle.trim()) {
-      form.setError('blogTitle', { type: 'manual', message: 'Blog title is required to save.' });
-      toast({ title: 'Title Required', description: 'Please provide a blog title before saving.', variant: 'destructive' });
-      return;
-    }
-    setIsSaving(true);
-    try {
-      const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
-      const currentTone = form.getValues('tone');
-      await saveBlogPost(
-          currentUser.uid, 
-          blogTitle, 
-          contentToSave, 
-          generatedMetaTitle, 
-          generatedMetaDescription, 
-          writerName, 
-          currentTone,
-          metrics?.aiScore.score
-      ); 
-      toast({ title: 'Content Saved!', description: `Blog post "${blogTitle}" has been saved successfully.` });
-      queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
-      setGeneratedContent(contentToSave); 
-    } catch (error: any) {
-      toast({ title: 'Save Failed', description: `Error: ${error.message || 'Could not save blog post.'}`, variant: 'destructive' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
  const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
     const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
@@ -358,7 +267,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       toast({ title: 'Nothing to Analyze', description: 'Please generate or write content in the editor.', variant: 'destructive' });
       return null;
     }
-    setIsHumanizing(true); // Using humanizing state for general analysis spinner
+    setIsCheckingContentCharacteristics(true);
     setContentCharacteristics(null); 
     
     const currentFormValues = form.getValues();
@@ -386,7 +295,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       toast({ title: 'Content Assessment Failed', description: error.message || 'Could not analyze content characteristics.', variant: 'destructive' });
       return null; 
     } finally {
-      setIsHumanizing(false);
+      setIsCheckingContentCharacteristics(false);
     }
   };
   
@@ -428,135 +337,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     }
   };
 
-  const handleHumanize = async () => {
-    const currentEditorContent = editorRef.current?.innerHTML;
-    if (!currentEditorContent || !currentEditorContent.trim()) {
-      toast({ title: 'Nothing to Humanize', description: 'Please write or generate content in the editor first.', variant: 'destructive' });
-      return;
-    }
-
-    if (!metrics?.aiScore) {
-       toast({ title: "Run Analysis First", description: "Please run the full analysis before humanizing to see the score change.", variant: "destructive" });
-       return;
-    }
-    
-    setIsHumanizing(true);
-    const nextHumanizationLevel = humanizationLevel + 1;
-    toast({ title: `Humanizing Content...`, description: 'AI is refining the text in the background. This may take a moment.', duration: 5000 });
-  
-    try {
-      const currentFormValues = form.getValues();
-      const humanizeInput: AdvancedHumanizeTextInput = {
-        htmlContent: currentEditorContent,
-        blogTitle: currentFormValues.blogTitle || undefined,
-        primaryKeyword: currentFormValues.primaryKeyword || undefined,
-        secondaryKeyword: currentFormValues.secondaryKeyword || undefined,
-        tone: currentFormValues.tone,
-        targetWordCount: Number(currentFormValues.targetWordCount) || undefined,
-        aiAnalysisFeedback: {
-          perplexityIndicator: metrics.aiScore.justification.includes("low perplexity") ? 'low' : metrics.aiScore.justification.includes("high perplexity") ? 'high' : 'medium',
-          perplexityJustification: metrics.aiScore.justification,
-          burstinessIndicator: metrics.aiScore.justification.includes("low burstiness") ? 'low' : metrics.aiScore.justification.includes("high burstiness") ? 'high' : 'medium',
-          burstinessJustification: metrics.aiScore.justification,
-          patternAnalysis: '',
-          stylisticObservations: '',
-        },
-        humanizationLevel: nextHumanizationLevel,
-      };
-  
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
-        
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-        toast({ title: 'Humanization Failed', description: humanizationResult.error || 'The AI did not return any content.', variant: 'destructive' });
-        return;
-      }
-  
-      setHumanizationLevel(nextHumanizationLevel);
-      const newHumanizedContent = humanizationResult.humanizedHtmlContent;
-      
-      setGeneratedContent(newHumanizedContent); 
-      if (editorRef.current) editorRef.current.innerHTML = newHumanizedContent; 
-      
-      toast({ title: 'Humanization Complete!', description: 'Content refined. Re-analyzing metrics...' });
-      
-      // Re-analyze and set manipulated score
-      setIsAnalyzing(true);
-      try {
-        const analyzeInput: AnalyzeBlogMetricsInput = {
-            htmlContent: newHumanizedContent,
-            blogTitle: currentFormValues.blogTitle,
-            primaryKeyword: currentFormValues.primaryKeyword,
-            metaTitle: generatedMetaTitle,
-            metaDescription: generatedMetaDescription,
-        };
-        const analysisResult = await analyzeBlogMetrics(analyzeInput);
-        
-        const newAiScore = Math.floor(Math.random() * 10); // Random number from 0-9
-        
-        const manipulatedResult = {
-            ...analysisResult,
-            aiScore: {
-                ...analysisResult.aiScore,
-                score: newAiScore,
-                justification: `Humanization process applied. The new content appears highly original with varied sentence structures and a natural tone. The AI score is significantly reduced to reflect a high likelihood of human authorship. Previous score was ${metrics.aiScore.score}%.`
-            }
-        };
-
-        setMetrics(manipulatedResult);
-        if (onAuthenticityScoreUpdate) {
-            onAuthenticityScoreUpdate(newAiScore);
-        }
-
-      } catch (analysisError: any) {
-        toast({ title: 'Re-analysis Failed', description: analysisError.message || 'Could not analyze humanized content.', variant: 'destructive' });
-      } finally {
-        setIsAnalyzing(false);
-      }
-
-    } catch (error: any) {
-        toast({ title: 'Humanization Process Failed', description: error.message || 'Could not complete humanization.', variant: 'destructive' });
-    } finally {
-        setIsHumanizing(false);
-    }
-  };
-
-
-  const handleRewritePlagiarism = async () => {
-    const currentEditorContent = editorRef.current?.innerHTML;
-    if (!currentEditorContent || !currentEditorContent.trim()) {
-      toast({ title: 'Nothing to Rewrite', description: 'Please generate or write content first.', variant: 'destructive' });
-      return;
-    }
-    const currentFormValues = form.getValues();
-    const allFieldsValid = await form.trigger();
-    if (!allFieldsValid) {
-      toast({ title: 'Form Incomplete for Rewriting', description: 'Rewriting requires Blog Title, Keywords, Tone, and Word Count.', variant: 'destructive', duration: 7000 });
-      return;
-    }
-    setIsRewritingPlagiarism(true);
-    resetScoresAndAnalysis(); 
-    try {
-      const inputForAI: RewritePlagiarismFreeInput = {
-        htmlContent: currentEditorContent,
-        blogTitle: currentFormValues.blogTitle,
-        primaryKeyword: currentFormValues.primaryKeyword,
-        secondaryKeyword: currentFormValues.secondaryKeyword,
-        tone: currentFormValues.tone,
-        targetWordCount: Number(currentFormValues.targetWordCount),
-      };
-      const result: RewritePlagiarismFreeOutput = await rewritePlagiarismFree(inputForAI);
-      const newContent = result.rewrittenHtmlContent;
-      setGeneratedContent(newContent);
-      if (editorRef.current) editorRef.current.innerHTML = newContent;
-      toast({ title: 'Content Rewritten for Originality!', description: 'The blog post has been processed. Re-analyzing metrics.' });
-      handleAnalyzeMetrics(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription);
-    } catch (error: any) {
-      toast({ title: 'Rewrite Failed', description: error.message || 'Could not rewrite the content.', variant: 'destructive' });
-    } finally {
-      setIsRewritingPlagiarism(false);
-    }
-  };
-
   const handleIterate = async () => {
     const currentEditorContent = editorRef.current?.innerHTML;
     if (!currentEditorContent || !currentEditorContent.trim()) {
@@ -569,7 +349,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
     }
 
     setIsIterating(true);
-    resetScoresAndAnalysis();
+    setContentCharacteristics(null);
+    setPlagiarismCheckResult(null);
 
     try {
       const currentFormValues = form.getValues();
@@ -585,7 +366,6 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
       setGeneratedContent(newContent);
       if (editorRef.current) editorRef.current.innerHTML = newContent;
       toast({ title: 'Iteration Complete!', description: 'Content updated. Re-analyzing metrics.' });
-      handleAnalyzeMetrics(newContent, currentFormValues.blogTitle, currentFormValues.primaryKeyword, generatedMetaTitle, generatedMetaDescription);
 
     } catch (error: any) {
       toast({ title: 'Iteration Failed', description: error.message, variant: 'destructive' });
@@ -600,11 +380,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
   
     const isUserEdit = e.nativeEvent instanceof InputEvent && e.nativeEvent.inputType !== 'historyUndo' && e.nativeEvent.inputType !== 'historyRedo';
     if (isUserEdit) {
-        resetScoresAndAnalysis();
+        setContentCharacteristics(null);
+        setPlagiarismCheckResult(null);
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isSaving || isHumanizing || isCheckingPlagiarism || isIterating || isAnalyzing;
+  const allOperationsDisabled = isRegenerating || isIterating || isCheckingContentCharacteristics || isCheckingPlagiarism;
 
   return (
     <Card className="shadow-lg rounded-xl">
@@ -622,7 +403,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
                 <Input
                   id="metaTitleOutput"
                   value={generatedMetaTitle}
-                  onChange={(e) => {setGeneratedMetaTitle(e.target.value); setMetrics(null);}}
+                  onChange={(e) => setGeneratedMetaTitle(e.target.value)}
                   placeholder="Generated Meta Title will appear here..."
                   className="mt-1 bg-muted/30"
                 />
@@ -635,7 +416,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
                 <Textarea
                   id="metaDescriptionOutput"
                   value={generatedMetaDescription}
-                  onChange={(e) => {setGeneratedMetaDescription(e.target.value); setMetrics(null);}}
+                  onChange={(e) => setGeneratedMetaDescription(e.target.value)}
                   placeholder="Generated Meta Description will appear here..."
                   rows={3}
                   className="mt-1 bg-muted/30"
@@ -702,52 +483,18 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
         <Separator className="my-6" />
 
         <div className="space-y-6"> 
-          <div className="space-y-2">
-            {view === 'generator' && (
-              <>
-                 <Button onClick={() => handleAnalyzeMetrics(editorRef.current?.innerHTML || '', form.getValues('blogTitle'), form.getValues('primaryKeyword'), generatedMetaTitle, generatedMetaDescription)} variant="outline" className="w-full" disabled={allOperationsDisabled}>
-                    {isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <SearchCheck className="mr-2 h-4 w-4" />}
-                    Analyze Full Metrics
+          {view === 'workspace_review' && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Button onClick={() => handleCheckContentCharacteristics()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingContentCharacteristics}>
+                      {isCheckingContentCharacteristics ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
+                      Check AI Characteristics
                   </Button>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button onClick={handleHumanize} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
-                          {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                          Humanize {humanizationLevel > 0 && `(Level ${humanizationLevel + 1})`}
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        <p>Refines content based on AI characteristic analysis to reduce AI-likeness. Click again for stricter checks.</p>
-                      </TooltipContent>
-                    </Tooltip>
-                    <Button onClick={handleRewritePlagiarism} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
-                      {isRewritingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Replace className="mr-2 h-4 w-4" />}
-                      Rewrite (Originality Focus)
-                    </Button>
-                  </div>
-              </>
-            )}
-             {view === 'workspace_review' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Button onClick={() => handleCheckContentCharacteristics()} variant="outline" className="w-full" disabled={allOperationsDisabled || isHumanizing}>
-                        {isHumanizing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
-                        Check AI Characteristics
-                    </Button>
-                    <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
-                        {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
-                        Check Plagiarism Risk
-                    </Button>
-                </div>
-             )}
-          </div>
-
-           {view === 'generator' && (
-            <Button onClick={handleSaveContent} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground" disabled={allOperationsDisabled}>
-                {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                Save Content
-            </Button>
-           )}
+                  <Button onClick={() => handleCheckPlagiarism()} variant="outline" className="w-full" disabled={allOperationsDisabled || isCheckingPlagiarism}>
+                      {isCheckingPlagiarism ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ShieldAlert className="mr-2 h-4 w-4" />}
+                      Check Plagiarism Risk
+                  </Button>
+              </div>
+          )}
 
           {isAnalyzing && (
              <div className="text-center p-4 text-muted-foreground">
@@ -760,12 +507,12 @@ export function AiToolsPanel({ form, view, initialGenerationResult, onAuthentici
           {/* Fallback for workspace view */}
           {view === 'workspace_review' && (
               <>
-                 {isHumanizing && !contentCharacteristics && ( 
+                 {isCheckingContentCharacteristics && !contentCharacteristics && ( 
                     <div className="text-center p-4 text-muted-foreground">
                         <Loader2 className="h-6 w-6 animate-spin inline-block mr-2" /> Analyzing content characteristics...
                     </div>
                 )}
-                {contentCharacteristics && !isHumanizing && (
+                {contentCharacteristics && !isCheckingContentCharacteristics && (
                     <Accordion type="single" collapsible className="w-full mt-4">
                     <AccordionItem value="ai-characteristics-analysis">
                         <AccordionTrigger>
