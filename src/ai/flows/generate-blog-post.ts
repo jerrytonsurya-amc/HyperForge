@@ -198,7 +198,6 @@ const generateBlogPostPrompt = ai.definePrompt({
   - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
   - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. Example: "red, white and blue".
   - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
-  - **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
   - **CRITICAL: DO NOT USE THE WORD "However".**
 
   ## III. Forbidden Word & Phrase List (APPLY STRICTLY)

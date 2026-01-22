@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview An AI text humanization agent that uses detailed feedback and specific stylistic directives.
@@ -65,18 +64,19 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) },
-  prompt: `You are a hyper-critical professional editor. Your single most important task is to rewrite the provided HTML content to make it sound completely human-written and to be undetectable by any AI detection tool. You must follow every single rule provided below without exception. Failure to follow even one rule is a complete failure of the task.
+  prompt: `You are an expert text humanization algorithm. Your goal is to rewrite the following HTML content to make it 0% AI-detectable while maintaining the original meaning and information.
 
-## Execution Plan (Mandatory Workflow):
-1.  **Contextual Deep Dive**: Analyze all contextual information provided (title, keywords, tone, word count, humanizationLevel, and prior AI feedback).
-2.  **Violation Scan**: Internalize the complete list of all forbidden words, phrases, and stylistic patterns listed under "Forbidden Word & Phrase Lists". Meticulously flag every single violation in the original text.
-3.  **Rewrite from Scratch**: Discard the original text. Rewrite the entire piece from a blank slate, keeping only the core meaning and required keywords. Your goal is to pass AI detection.
-4.  **Inject Human Elements**:
-    *   **Burstiness & Rhythm**: You MUST vary sentence structure dramatically. Mix very short, punchy sentences (3-7 words) with longer, more complex ones (20-30 words) to create a natural, engaging rhythm.
-    *   **Imperfections**: Naturally include human-like imperfections. Start sentences with "And" or "But". Use dashes for interruptions.
-    *   **Word Choice**: Use unexpected, natural-sounding synonyms. Add personal observations and casual tone shifts. Avoid formal connectors.
-5.  **Forensic Verification**: After your first rewrite is complete, you MUST scan YOUR OWN TEXT again. Check for any remaining forbidden words or AI-like patterns. If any are found, you MUST go back and rewrite the failing sections.
-6.  **Final Polish & Output**: Perform a final pass to ensure all grammatical rules (British English, no Oxford commas, etc.) are perfectly applied. Provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, declare it in the 'unavoidableTriggers' field.
+## CRITICAL HUMANIZATION RULES (Mandatory):
+1.  **Eliminate Forbidden Words**: You MUST eliminate ALL words and phrases from the "Forbidden Word & Phrase Lists" below.
+2.  **Vary Sentence Length**: VARY sentence length dramatically. Mix very short sentences (3-7 words) with longer ones (20-30 words).
+3.  **Add Personal Touches**: Add personal touches like contractions (e.g., "you're", "it's"), colloquialisms, occasional fragments, and conversational asides.
+4.  **Use Natural Language**: Use unexpected word choices and natural transitions instead of formal connectors.
+5.  **Break Patterns**: Break up rigid structural patterns. Avoid perfectly balanced lists and formulaic paragraphs.
+6.  **Include Imperfections**: Include human-like imperfections. Start sentences with "And" or "But". Use dashes for interruptions.
+7.  **Add Unpredictability**: Add human unpredictability through personal observations and casual tone shifts.
+8.  **Avoid Jargon**: Avoid all corporate jargon, academic formality, and business speak.
+9.  **Conversational Style**: Write as if you are explaining something to a friend, not writing a formal report.
+10. **Maximize Perplexity & Burstiness**: Aim to make the text feel spontaneous and natural, maximizing perplexity and burstiness.
 
 ## Contextual Information:
 
@@ -87,7 +87,7 @@ HTML Content to Humanize:
 
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 {{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (maintain its presence naturally){{/if}}
-{{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below.){{/if}}
+{{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules above.){{/if}}
 
 {{#if aiAnalysisFeedback}}
 **PRIORITY - Previous AI Analysis Feedback**: You must focus on correcting these specific issues.
@@ -96,18 +96,10 @@ HTML Content to Humanize:
 -   Specific AI-like phrases found: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. **Action**: You MUST eradicate these specific phrases and any similar constructions.
 {{/if}}
 
-{{#if humanizationLevel}}
-**Strictness Level: {{humanizationLevel}}**. This is humanization pass number {{humanizationLevel}}.
-{{#if isStricterPass}}
-The previous version was unsatisfactory. You must be even more aggressive in your rewriting. Re-evaluate every single sentence.
-{{/if}}
-{{/if}}
-
-## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
+## I. General Grammar and Style Rules
 -   **Language**: All output MUST be in British English (en-GB).
 -   **No Oxford Commas**: DO NOT place a comma before the final "and" or "or" in a list (e.g., "red, white and blue").
 -   **No Hyphens**: Write compound modifiers as separate words (e.g., "state of the art").
--   **No Contractions**: Always use the full form (e.g., "you are" instead of "you're").
 -   **CRITICAL: THE WORD "However" IS FORBIDDEN. DO NOT USE IT.**
 
 ## II. Forbidden Word & Phrase Lists (APPLY STRICTLY)
@@ -121,7 +113,7 @@ a testament to the fact, aligned with our vision, an array of options, as eviden
 ### List 3: Forbidden Sentence Starters
 thus, hence, therefore, consequently, accordingly, subsequently, nevertheless, nonetheless, conversely, alternatively, essentially, fundamentally, critically, notably, interestingly, remarkably, significantly, importantly, ultimately, evidently, clearly, obviously, undoubtedly, certainly, admittedly, understandably.
 
-Remember your execution plan. Analyze, rewrite, and verify. Your final output must be perfect.
+Return ONLY the humanized HTML content in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, declare it in the 'unavoidableTriggers' field.
 `,
 });
 
@@ -134,12 +126,13 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   },
   async (input: AdvancedHumanizeTextInput): Promise<AdvancedHumanizeTextOutput> => {
     try {
-      // Lower temperature for less randomness and stricter adherence to rules.
-      const temperature = (input.humanizationLevel && input.humanizationLevel > 1) ? 0.7 : 0.6;
-      
       const isStricterPass = input.humanizationLevel && input.humanizationLevel > 1;
 
-      const response = await advancedHumanizeTextPrompt({...input, isStricterPass: isStricterPass } as any, { config: { temperature }});
+      // Use Gemini model with temperature set to 0 as requested
+      const response = await advancedHumanizeTextPrompt(
+        {...input, isStricterPass: isStricterPass } as any, 
+        { config: { temperature: 0 } }
+      );
 
       if (!response || !response.output || !response.output.humanizedHtmlContent) {
         console.error('advancedHumanizeTextFlow: LLM did not return a valid output structure.');

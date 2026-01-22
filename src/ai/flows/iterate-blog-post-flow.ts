@@ -9,7 +9,7 @@
  */
 
 import {ai}from '@/ai/genkit';
-import {z}from 'zod';
+import {z}from 'genkit';
 
 const IterateBlogPostInputSchema = z.object({
   htmlContent: z.string().describe('The current HTML content of the blog post to iterate on.'),
@@ -41,7 +41,6 @@ const iterateBlogPostPrompt = ai.definePrompt({
 - **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
 - **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
 - **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
-- **No Contractions:** Always use the full form of words (e.g., "you are" instead of "you're").
 - **Forbidden Words:** Do not use the word "However". Find a better transition.
 
 Context (if provided):
