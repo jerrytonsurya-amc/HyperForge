@@ -180,8 +180,8 @@ export default function BlogPostEditor() {
   const allOperationsDisabled = isGenerating;
 
   return (
-    <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
-      <div className="lg:col-span-1 flex flex-col gap-8">
+    <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 flex flex-col gap-8">
+      <div>
         <Card className="shadow-lg rounded-xl">
           <CardHeader>
             <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> AI Blog Writer</CardTitle>
@@ -378,7 +378,7 @@ export default function BlogPostEditor() {
         </Card>
       </div>
 
-      <div className="lg:col-span-2">
+      <div>
          <AiToolsPanel
             form={form}
             view="generator"
