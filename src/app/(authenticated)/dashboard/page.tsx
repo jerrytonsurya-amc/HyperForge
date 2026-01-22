@@ -100,6 +100,7 @@ export default function BlogPostEditor() {
         targetWordCount: Number(values.targetWordCount),
         referenceUrls: values.referenceUrls,
         knowledgeBaseFileContent: knowledgeBaseContent ?? undefined,
+        brandGuidelinesFileContent: undefined,
         blogStructure: values.blogStructure ?? undefined,
       };
       const result = await generateBlogPost(inputForAI);
@@ -204,72 +205,74 @@ export default function BlogPostEditor() {
                       </FormItem>
                     )}
                   />
-                  <FormField
-                    control={form.control}
-                    name="primaryKeyword"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Primary Keyword</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="secondaryKeyword"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Secondary Keyword</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="tone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <div className="flex items-center gap-2">
-                          <FormLabel>Tone</FormLabel>
-                          <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
-                        </div>
-                        <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <FormField
+                      control={form.control}
+                      name="primaryKeyword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Primary Keyword</FormLabel>
                           <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select a tone" />
-                            </SelectTrigger>
+                            <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
                           </FormControl>
-                          <SelectContent>
-                            {toneOptions.map((option) => (
-                              <SelectItem key={option} value={option}>
-                                {option}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={form.control}
-                    name="targetWordCount"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Target Word Count</FormLabel>
-                        <FormControl>
-                          <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="secondaryKeyword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Secondary Keyword</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="tone"
+                      render={({ field }) => (
+                        <FormItem>
+                          <div className="flex items-center gap-2">
+                            <FormLabel>Tone</FormLabel>
+                            <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
+                          </div>
+                          <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select a tone" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {toneOptions.map((option) => (
+                                <SelectItem key={option} value={option}>
+                                  {option}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="targetWordCount"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Target Word Count</FormLabel>
+                          <FormControl>
+                            <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
                 </div>
 
                 <div className="space-y-4 pt-6 border-t">
