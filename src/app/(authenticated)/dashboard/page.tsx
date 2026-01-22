@@ -273,10 +273,7 @@ export default function BlogPostEditor() {
                   name="tone"
                   render={({ field }) => (
                     <FormItem>
-                      <div className="flex items-center gap-2">
-                        <FormLabel>Tone</FormLabel>
-                        <p className="text-xs text-muted-foreground">(Choose Conversational or Casual for EEAT)</p>
-                      </div>
+                      <FormLabel>Tone</FormLabel>
                       <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
                         <FormControl>
                           <SelectTrigger>
@@ -421,6 +418,7 @@ export default function BlogPostEditor() {
         initialGenerationResult={generationResult}
         metrics={metrics}
         isAnalyzing={isGenerating}
+        onAuthenticityScoreUpdate={() => {}}
       />
     </div>
   );
