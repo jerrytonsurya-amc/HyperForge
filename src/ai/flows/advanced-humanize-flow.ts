@@ -68,32 +68,15 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   prompt: `You are a hyper-critical professional editor. Your single most important task is to rewrite the provided HTML content to make it sound completely human-written and to be undetectable by any AI detection tool. You must follow every single rule provided below without exception. Failure to follow even one rule is a complete failure of the task.
 
 ## Execution Plan (Mandatory Workflow):
-
-### Stage 1: Contextual Deep Dive
-1.  **Analyze Context**: Read all contextual information provided (title, keywords, tone, word count, humanizationLevel, and prior AI feedback).
-2.  **Identify Conflicts & Cultural Markers**: Note any conflicts between the requested tone and the strict humanization rules. Identify any Indian cultural markers (e.g., "₹", "INR", locations, concepts) that must be preserved or enhanced.
-
-### Stage 2: Atomic-Level Violation Scan
-3.  **Build Violation Checklist**: Internalize the complete list of all forbidden phrases, grammatical rules, and stylistic patterns listed under "Grammar and Style Rules" and "Human Writing Guidelines". Use your most up-to-date internal knowledge of AI detection patterns.
-4.  **Scan Content**: Read the original HTML content word-by-word. Use a mental "sliding window" to check 2, 3, and 4-word phrases against your violation checklist. Meticulously flag every single violation.
-
-### Stage 3: The Rewriting Engine
-5.  **Rewrite from Scratch**: Discard the original text and rewrite the entire piece from a blank slate, keeping only the core meaning and required keywords.
-6.  **Cultural Hardcoding**: You MUST actively replace common or formal words with simpler, more conversational, or culturally relevant synonyms. Be creative and natural. For an Indian audience, replace generic concepts with specific, relatable Indian examples (e.g., replace "market volatility" with "Sensex rollercoaster," replace a generic food example with "paratha").
-7.  **Burstiness Injection & Rhythm Control**: You MUST vary sentence structure dramatically to create a natural rhythm. Follow a pattern of short, punchy sentences (3-6 words), followed by longer, more complex ones (15-22 words), then back to short, descriptive ones. Avoid a monotonous rhythm at all costs.
-8.  **Synonym Swarm Technique**: For every 3 to 4 words in a sentence, you MUST identify and replace at least one word with a simpler, more natural-sounding, or colloquial synonym that fits the context. This is crucial for passing AI detection. Do not just replace words randomly; choose replacements that make the text sound more human and less academic or formal.
-
-### Stage 4: Forensic Verification (Iterative Loop)
-9.  **Run Verification Checks**: After your first rewrite is complete, you MUST scan YOUR OWN TEXT again. Run the following checks as a pass/fail test:
-    *   **Pattern Radar**: Search for any remaining forbidden words (e.g., "however," "furthermore," "leverage"). **Result: PASS/FAIL.**
-    *   **Tone Oscilloscope**: Ensure the tone is consistent with the request (e.g., '{{{tone}}}') and does not sound robotic. **Result: PASS/FAIL.**
-    *   **Cultural Compass**: Verify that all cultural and currency references are correct for an Indian audience (e.g., ₹, INR). **Result: PASS/FAIL.**
-    *   **Rhythm Check**: Read the content aloud (mentally). Does the sentence rhythm feel natural and varied? **Result: PASS/FAIL.**
-10. **Loop or Proceed**: If ANY check fails, you MUST go back to Stage 3 and rewrite the failing sections. You will repeat this loop up to 3 times to ensure perfection. Only proceed to Stage 5 if all checks pass.
-
-### Stage 5: Output Lockdown
-11. **Final Polish**: Once all checks pass, perform a final pass to ensure all rules (no contractions, British English, etc.) are perfectly applied.
-12. **Format Output**: Provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, you MUST declare it in the 'unavoidableTriggers' field.
+1.  **Contextual Deep Dive**: Analyze all contextual information provided (title, keywords, tone, word count, humanizationLevel, and prior AI feedback).
+2.  **Violation Scan**: Internalize the complete list of all forbidden words, phrases, and stylistic patterns listed under "Forbidden Word & Phrase Lists". Meticulously flag every single violation in the original text.
+3.  **Rewrite from Scratch**: Discard the original text. Rewrite the entire piece from a blank slate, keeping only the core meaning and required keywords. Your goal is to pass AI detection.
+4.  **Inject Human Elements**:
+    *   **Burstiness & Rhythm**: You MUST vary sentence structure dramatically. Mix very short, punchy sentences (3-7 words) with longer, more complex ones (20-30 words) to create a natural, engaging rhythm.
+    *   **Imperfections**: Naturally include human-like imperfections. Start sentences with "And" or "But". Use dashes for interruptions.
+    *   **Word Choice**: Use unexpected, natural-sounding synonyms. Add personal observations and casual tone shifts. Avoid formal connectors.
+5.  **Forensic Verification**: After your first rewrite is complete, you MUST scan YOUR OWN TEXT again. Check for any remaining forbidden words or AI-like patterns. If any are found, you MUST go back and rewrite the failing sections.
+6.  **Final Polish & Output**: Perform a final pass to ensure all grammatical rules (British English, no Oxford commas, etc.) are perfectly applied. Provide the final HTML in the specified JSON format. If you were forced to keep a forbidden word to preserve the core meaning, declare it in the 'unavoidableTriggers' field.
 
 ## Contextual Information:
 
@@ -104,76 +87,39 @@ HTML Content to Humanize:
 
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 {{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (maintain its presence naturally){{/if}}
-{{#if secondaryKeyword}}Secondary Keyword: {{{secondaryKeyword}}} (maintain its presence naturally){{/if}}
 {{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules below.){{/if}}
-{{#if targetWordCount}}Target WordCount: Approximately {{{targetWordCount}}} words{{/if}}
 
 {{#if aiAnalysisFeedback}}
-**PRIORITY - Previous AI Analysis Feedback**: You must focus meticulously on correcting these specific issues from a prior analysis. This is your most important guide.
-
--   Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. Reason: "{{aiAnalysisFeedback.perplexityJustification}}". **Action**: If perplexity was 'low' or 'medium', you MUST drastically increase it. Use more complex and varied sentence structures, less predictable vocabulary, and nuanced phrasing.
--   Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. Reason: "{{aiAnalysisfeedback.burstinessJustification}}". **Action**: If burstiness was 'low' or 'medium', you MUST dramatically increase it. Mix very short, punchy sentences with longer, more descriptive ones. Avoid uniform sentence lengths at all costs.
--   General patterns observed: "{{aiAnalysisFeedback.patternAnalysis}}". **Action**: You MUST eliminate these patterns.
+**PRIORITY - Previous AI Analysis Feedback**: You must focus on correcting these specific issues.
+-   Perplexity was '{{aiAnalysisFeedback.perplexityIndicator}}'. Reason: "{{aiAnalysisFeedback.perplexityJustification}}". **Action**: If perplexity was low/medium, you MUST drastically increase it.
+-   Burstiness was '{{aiAnalysisFeedback.burstinessIndicator}}'. Reason: "{{aiAnalysisFeedback.burstinessJustification}}". **Action**: If burstiness was low/medium, you MUST dramatically increase it.
 -   Specific AI-like phrases found: {{#each aiAnalysisFeedback.identifiedPatterns}}"{{{this}}}" {{/each}}. **Action**: You MUST eradicate these specific phrases and any similar constructions.
--   Other stylistic notes: "{{aiAnalysisFeedback.stylisticObservations}}". **Action**: You MUST incorporate changes to address these notes.
 {{/if}}
 
 {{#if humanizationLevel}}
 **Strictness Level: {{humanizationLevel}}**. This is humanization pass number {{humanizationLevel}}.
 {{#if isStricterPass}}
-The previous version was unsatisfactory. You must be even more aggressive in your rewriting. Re-evaluate every single sentence. Do not be conservative. If a sentence is merely "acceptable," rewrite it to be "exceptional."
+The previous version was unsatisfactory. You must be even more aggressive in your rewriting. Re-evaluate every single sentence.
 {{/if}}
 {{/if}}
 
 ## I. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
-
--   **Currency and Cultural Context**: All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
--   **Language**: All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
--   **No Oxford Commas**: YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict, non-negotiable rule.
--   **No Hyphens**: Avoid using hyphens. Write compound modifiers as separate words (e.g., "state of the art" not "state-of-the-art").
--   **No Contractions**: Always use the full form of words. For example, write "you are" instead of "you're", "it is" instead of "it's", and "do not" instead of "don't".
-
-## II. Human Writing Guidelines (APPLY STRICTLY - WORD-FOR-WORD CHECK)
-
-You must AVOID the following words, phrases, and patterns. This is not a suggestion.
-
-### 1. ABSOLUTELY FORBIDDEN AI Phrases
--   "play a significant role in shaping", "showcasing", "remarked", "aligns", "aims to explore", "today’s fast-paced world", "notable works include", "surpassing", "tragically", "impacting", "objective study aimed", "research needed to understand", "despite facing", "today’s digital age", "expressed excitement", "provide a valuable insight", "left an indelible mark", "an unwavering commitment", "open a new avenue", "a stark reminder".
-
-### 2. FORBIDDEN Corporate & Marketing Jargon (REPLACE WITH SIMPLER TERMS)
--   leverage, synergize, robust, holistic, streamline, seamless, dynamic, delve into, explore, unleash, harness, propel, elevate, cultivate, revolutionize, game-changing, cutting-edge, breakthrough.
--   "seamless collaboration", "one single source of truth", "plugging revenue leak", "delivering even more value", "Data-Driven Decisions", "robust reporting capabilities".
-
-### 3. FORBIDDEN Reddit-Reported AI Clichés
--   meticulous, navigating, complexities, realm, understanding, dive/delving, delve, shall, tailored, underpins, everchanging, ever-evolving, "the world of", embark, journey, hey, "game changer", "designed to enhance", "it is advisable", daunting, "when it comes to", amongst, "unlock/unveil the secrets", tapestry, bustling, testament, metropolis, fancy, "navigate all the noise", "Let’s dive in and figure it out", "spinning several plates at once", "the kind that's-supposed to fit everyone".
-
-### 4. FORBIDDEN Overused N-Grams & Transitions
--   **4-word phrases to avoid**: "in the face of", "at the same time", "in the realm of", "valuable insights into the", "plays a crucial role", "with the help of", "underscores the importance of", "in the form of".
--   **3-word phrases to avoid**: "the importance of", "in order to", "insights into the", "one of the", "be able to", "the fact that", "understanding of the".
--   **Stilted Transitions to avoid**: accordingly, additionally, arguably, certainly, consequently, hence, indeed, moreover, nevertheless, nonetheless, notwithstanding, thus, undoubtedly.
+-   **Language**: All output MUST be in British English (en-GB).
+-   **No Oxford Commas**: DO NOT place a comma before the final "and" or "or" in a list (e.g., "red, white and blue").
+-   **No Hyphens**: Write compound modifiers as separate words (e.g., "state of the art").
+-   **No Contractions**: Always use the full form (e.g., "you are" instead of "you're").
 -   **CRITICAL: THE WORD "However" IS FORBIDDEN. DO NOT USE IT.**
--   **CRITICAL: Sentences starting with "Furthermore" MUST BE ELIMINATED entirely.**
 
-### 5. FORBIDDEN Generic Adjectives, Nouns & Paragraph Starters
--   **Adjectives**: adept, commendable, dynamic, efficient, ever-evolving, exciting, exemplary, innovative, invaluable, robust, seamless, synergistic, thought-provoking, transformative, utmost, vibrant, vital.
--   **Nouns**: efficiency, innovation, integration, landscape, optimization, tapestry, transformation.
--   **Paragraph Starters**: "In today’s world,", "In the era of,", "In recent times,", "As technology evolves,", "With the rise of,", "Today,", "Currently,", "In this article,".
+## II. Forbidden Word & Phrase Lists (APPLY STRICTLY)
 
-### 6. FORBIDDEN Generic Transitions & Fillers
--   **Instead of**: "In conclusion,", "In summary,", "To sum up" -> **Try**: "So what’s the takeaway?", "All in all,", or just a natural concluding thought.
--   **Instead of**: "It is important to note that…", "It's worth mentioning that..." -> **Try**: Stating the point directly, or if necessary, use "Notably,".
+### List 1: Single Words to Avoid
+apparently, supposedly, evidently, seemingly, ostensibly, admittedly, arguably, conceivably, potentially, presumably, theoretically, virtually, practically, effectively, essentially, fundamentally, inherently, predominantly, primarily, principally, roughly, approximately, actionable, bandwidth, benchmark, best-in-class, capitalize, deliverable, disruptive, double-click, drill-down, incentivize, iterate, monetize, onboard, operationalize, prioritize, productize, reimagine, repurpose, strategize, stakeholder, scalability, sustainability, touchpoint, transparency, utilize, value-add, verticals, visibility, workflow, synergy, alignment, deployment, engagement, implementation, methodology, proactive, reactive, redefine, reinvent, rethink, transformational, next-generation, world-class, industry-leading, market-leading, future-proof, mission-critical, aforementioned, ascertain, behoove, burgeoning, captivating, compelling, culminate, elucidate, encapsulate, endeavor, enriching, enthralling, epitomize, exponential, formidable, groundbreaking, illuminate, immersive, indispensable, insightful, intriguing, labyrinth, monumental, mosaic, myriad, odyssey, panorama, perplexing, pinnacle, poignant, quintessential, resonate, riveting, steadfast, symbiotic, treasure, unparalleled, unprecedented, unveiling, venturing, vibrant, voyage, zenith, beacon, catalyst, nexus, epitome, embodiment, testament, manifestation, confluence, dichotomy, juxtaposition, adaptive, advantageous, beneficial, collaborative, consequential, contemporary, critical, cutting-edge, distinctive, effectual, emergent, empowering, enriching, expansive, exponential, far-reaching, forward-thinking, foundational, fruitful, game-changing, groundbreaking, holistic, impactful, indispensable, influential, informative, insightful, instrumental, integrative, meaningful, momentous, noteworthy, optimal, overarching, pervasive, phenomenal, pioneering, practical, pragmatic, proactive, productive, proficient, progressive, prominent, pronounced, revolutionary, rigorous, sophisticated, state-of-the-art, strategic, streamlined, substantial, sustainable, systematic, tangible, thorough, trailblazing, transformational, unparalleled, unprecedented, versatile, well-established, accelerate, accommodate, accomplish, achieve, advance, advocate, amplify, analyze, ascertain, capitalize, characterize, collaborate, commence, complement, comprehend, comprise, configure, constitute, construct, contemplate, contribute, cultivate, delineate, depict, derive, designate, determine, discern, distinguish, elucidate, empower, enable, encompass, endeavor, engage, enhance, enumerate, envision, establish, evaluate, examine, execute, exhibit, expedite, explore, extrapolate, facilitate, formulate, foster, function, generate, harness, identify, illuminate, implement, incorporate, indicate, initiate, innovate, integrate, interpret, investigate, leverage, manifest, maximize, mitigate, navigate, necessitate, optimize, orchestrate, originate, perceive, perpetuate, pinpoint, possess, precipitate, procure, proliferate, propagate, propel, quantify, realize, recognize, redefine, refine, represent, revolutionize, scrutinize, spearhead, stipulate, streamline, substantiate, synthesize, systematize, transcend, transform, underscore, undertake, unveil, utilize, validate, visualize, warrant, accordingly, considerably, critically, decidedly, demonstrably, distinctly, effectively, efficiently, eminently, especially, evidently, exceedingly, exceptionally, exclusively, extensively, extraordinarily, fundamentally, immensely, increasingly, inherently, intrinsically, markedly, meaningfully, monumentally, notably, ostensibly, overwhelmingly, particularly, predominantly, profoundly, progressively, prominently, quantifiably, remarkably, significantly, substantially, tangibly, tremendously, undeniably, unequivocally, uniquely, unmistakably, unprecedentedly, vastly.
 
-### 7. FORBIDDEN Unnecessary Conversational Fillers & Forced Informality
-- "Why's that?", "a pretty sweet deal, right?", "It's a pretty straightforward process.", "you see", "Makes sense, doesn't it?", "It's a bit of a ripple effect, you see.", "It's all about keeping up.", "It's a bit of a mixed bag, honestly.", "Definitely worth checking out!", "It's something to keep in mind.", "That's incredibly convenient!", "a definite plus!", "Predicting the future is tricky,", "So what’s the takeaway?", "can be particularly beneficial", "This can be a helpful way", "This is particularly useful for", "it is important".
+### List 2: Phrases to Avoid
+a testament to the fact, aligned with our vision, an array of options, as evidenced by the, at the cutting edge, at the intersection of, bears witness to the, break new ground in, brings into sharp focus, by virtue of the, calls into question the, cannot be underestimated, centers around the concept, characterized by a high degree, comes as no surprise, contributes significantly to the, creates a framework for, demonstrates a clear understanding, embodies the essence of, enables us to better understand, epitomizes the notion of, establishes a foundation for, exemplifies the principles of, exhibits a remarkable degree, falls within the realm, forms the backbone of, further underscores the importance, gains traction in the, garners significant attention from, gives rise to questions, has emerged as a, has gained considerable momentum, has garnered widespread attention, has profound implications for, holds great promise for, illuminates the path toward, in an increasingly complex, in no small measure, is predicated on the, is synonymous with quality, lays the groundwork for, lies at the heart, lies at the intersection, makes it abundantly clear, merits careful consideration by, occupies a central position, offers a compelling case, opens up new possibilities, paints a vivid picture, points to the conclusion, presents a unique opportunity, provides a comprehensive overview, provides critical insights into, raises the question of, represents a significant departure, represents a turning point, resonates deeply with audiences, serves as a cornerstone, serves as a gateway, serves as a powerful reminder, sets the stage for, shines a spotlight on, speaks to the broader, stands at the forefront, stands in sharp contrast, strikes a balance between, takes center stage in, throws light on the, underlines the significance of, warrants further investigation into, with this in mind, in the context of, on the basis of, plays an integral role, serves as a catalyst, with respect to the.
 
-### 8. FORBIDDEN Hedging & Over-Qualification (Avoid Weak Statements)
-- "generally", "often", "typically", "usually", "frequently", "generally considered", "pretty straightforward", "But, this isn't always the case;", "depending on", "quite diverse", "slightly higher", "a bit higher", "slightly better", "some of the highest", "generally lower returns", "might keep", "could mean", "It's all interconnected.", "generally offer", "can substantially increase", "may sometimes be necessary", "may offer potentially higher returns", "although they also carry some risk", "careful consideration of several factors", "generally provide", "could be 7.5% or more", "usually offer", "generally a little higher", "can avail of", "might also consider", "can provide higher returns".
-
-### 9. FORBIDDEN Redundant or Filler Phrases
-- "Simply put,", "It's a contract:", "In return,", "plus all the interest earned.", "Several key factors", "a major player.", "It directly affects", "Here's a quick look", "Remember,", "Here's why", "Choose a term that suits your needs, short or long.", "To maximize your FD returns:", "Spread your investment", "Good for", "Predicting the future is tricky, but", "By understanding... you can make informed decisions.", "safe and reliable way", "secure and stable", "defined period", "agreed duration", "pre-set interest rate", "along with the accumulated interest", "This insurance provides a safety net", "financial emergency arises", "individual’s financial aims", "linked to", "evaluating all available options".
-
-### 10. FORBIDDEN Awkward or Predictable Phrasing
-- "watch your savings grow steadily", "absolutely critical.", "offering guaranteed returns", "financial health matters", "Don't just grab the first FD you see!", "Shop around!", "It's a win-win for the customer!", "Risk-averse investors wanting secure, guaranteed returns.", "favoured investment option", "financial security and a steady income", "market fluctuations do not affect them", "essential for retirees who rely on their savings", "making them an even more attractive option", "among the safest investment choices", "providing a consistent income to cover their outgoings", "This flexibility allows them...", "strong reputation and financial stability", "specifically designed for senior residents", "Step-by-Step Guide", "serves as proof of the investment", "make informed decisions", "best fits their financial goals and risk appetite", "favoured investment avenue", "safe method to grow savings", "assured returns", "instrumental in sound financial planning", "This article examines the various advantages", "regarded as one of the safest investment routes", "appealing to investors who prefer lower risk", "fulfil these criteria", "unaffected by market volatility", "predictable return", "supplement their income", "minimal paperwork", "designed to meet the requirements", "substantially increase investment returns", "providing a more significant income", "ensures a straightforward transfer", "avoiding complex legal processes", "provides reassurance", "best fits their financial circumstances and objectives", "potentially higher returns", "should an urgent need for funds arise", "convenient way to access funds", "subject to tax", "avail of some tax advantages", "helps to lower their tax obligation", "increase their net earnings", "each with different features and benefits", "the most common type", "specifically for senior citizens", "more generous interest rate", "suitable for those who", "steady income stream", "depends on individual financial needs and objectives", "factors to bear in mind", "how easily you might need to access the money", "Choose a reputable bank", "sound financial backing", "ensure the investment is safe", "Carefully read the terms", "Suggestions for Getting the Most", "think about the following", "provides flexibility", "potentially higher interest rates", "find the best rates available", "Make use of the better interest rates", "think about investing", "better returns and government backing", "lower overall returns", "absolutely essential", "favoured option", "similar or improved returns", "As mentioned", "backed by the government", "suitable for those who require", "can provide higher returns... but they also involve some risk", "viewed as safe investments", "secure and dependable investment option", "more attractive interest rates", "stable income and financial security".
+### List 3: Forbidden Sentence Starters
+thus, hence, therefore, consequently, accordingly, subsequently, nevertheless, nonetheless, conversely, alternatively, essentially, fundamentally, critically, notably, interestingly, remarkably, significantly, importantly, ultimately, evidently, clearly, obviously, undoubtedly, certainly, admittedly, understandably.
 
 Remember your execution plan. Analyze, rewrite, and verify. Your final output must be perfect.
 `,

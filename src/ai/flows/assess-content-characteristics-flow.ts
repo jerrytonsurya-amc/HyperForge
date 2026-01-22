@@ -50,8 +50,8 @@ const assessContentPrompt = ai.definePrompt({
   name: 'assessContentCharacteristicsPrompt',
   input: {schema: AssessContentCharacteristicsInputSchema},
   output: {schema: AssessContentCharacteristicsOutputSchema},
-  config: { temperature: 0.4 }, // Slightly increased temperature for more nuanced scoring
-  prompt: `You are an AI Detection Specialist, a discerning linguistic analyst. Your primary function is to identify characteristics of AI-generated text versus human-written text. Provide a balanced assessment.
+  config: { temperature: 0.2 }, // Lower temperature for more deterministic analysis
+  prompt: `You are an AI Detection Specialist, a discerning linguistic analyst. Your primary function is to identify characteristics of AI-generated text versus human-written text. Provide a balanced and critical assessment.
 
 Analyze the provided HTML Content based on the principles of perplexity, burstiness, pattern recognition, and statistical textual analysis.
 
@@ -66,33 +66,28 @@ HTML Content to Analyze:
 
 Analysis Instructions:
 1.  **Authenticity Score (0-100)**: Provide a score reflecting the likelihood of AI generation.
-    *   0-10: Appears almost certainly human-written. Exhibits profound linguistic variation, unique personal voice, deep original insights, natural idiomatic language, and high perplexity/burstiness.
-    *   11-30: Strong human signals. Likely human-written with high originality, good perplexity/burstiness, and few, if any, AI-like patterns.
-    *   31-50: Mixed signals or potentially well-edited AI. May show some human-like qualities but also some AI indicators (e.g., moderate predictability, some uniformity in sentence structure). Could also be human text that is very formal or structured.
-    *   51-70: Likely AI-assisted or AI-generated with some human editing. Several AI indicators such as moderate to low perplexity or burstiness, or noticeable AI phrasing patterns.
-    *   71-90: Very likely AI-generated. Shows multiple, clear indicators such as low perplexity, low burstiness, common AI sentence structures, repetitive transitions, generic statements, or lack of nuanced expression.
-    *   91-100: Overwhelmingly AI-generated characteristics. Exhibits strong and pervasive patterns of predictability, uniformity, lack of nuanced expression, and textbook AI phrasing. Unedited LLM output often falls here.
+    *   0-10: Almost certainly human. Exhibits profound linguistic variation, a unique voice, and high perplexity/burstiness.
+    *   11-30: Strong human signals. High originality, good perplexity/burstiness, and few AI-like patterns.
+    *   31-50: Mixed signals. May show some human qualities but also some AI indicators (e.g., moderate predictability). Could be well-edited AI or very formal human text.
+    *   51-70: Likely AI-assisted. Several AI indicators such as moderate to low perplexity or burstiness.
+    *   71-90: Very likely AI-generated. Shows multiple, clear indicators like low perplexity, low burstiness, common AI sentence structures, and generic statements.
+    *   91-100: Overwhelmingly AI-generated. Exhibits strong and pervasive patterns of predictability and uniformity.
 
-2.  **Overall Assessment**: Summarize your reasoning for the authenticity score, directly linking it to your findings in the detailed analysis. Maintain a balanced and analytical tone. Explain *why* the score was given, referencing specific findings.
+2.  **Overall Assessment**: Summarize your reasoning for the authenticity score, directly linking it to your findings in the detailed analysis.
 
 3.  **Detailed Analysis**: This section is CRUCIAL. Provide an objective analysis.
     *   **Perplexity**:
-        *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. 'Low' perplexity (highly predictable text, common in AI) is a strong signal of AI generation. 'High' perplexity suggests more human-like unpredictability.
+        *   'perplexityIndicator': Assess if the text has 'low', 'medium', or 'high' perplexity. 'Low' perplexity (highly predictable text) is a strong signal of AI generation.
         *   'perplexityJustification': Detail *why* the text's predictability (or lack thereof) contributes to the assessment, with specific examples.
     *   **Burstiness**:
-        *   'burstinessIndicator': Assess if text has 'low', 'medium', or 'high' burstiness. 'Low' burstiness (uniform sentence lengths and structures, common in AI) is a strong signal of AI generation. 'High' burstiness suggests more human-like sentence variety.
-        *   'burstinessJustification': Detail *why* the sentence structure variation (or lack thereof) contributes to the assessment, with specific examples.
+        *   'burstinessIndicator': Assess if text has 'low', 'medium', or 'high' burstiness. 'Low' burstiness (uniform sentence lengths) is a strong signal of AI generation.
+        *   'burstinessJustification': Detail *why* the sentence structure variation contributes to the assessment, with examples.
     *   **Pattern Recognition**:
-        *   'patternAnalysis': Describe:
-            *   *Common AI patterns*: Overuse of certain transition words (e.g., 'Furthermore', 'Moreover', 'In addition', 'However', 'Therefore', 'It is important to note', 'In conclusion', 'Delving deeper'). Excessively formal or consistently neutral tone. Repetitive sentence starters. Generic, vague statements.
-            *   *Human-like patterns*: Unique phrasing, personal anecdotes (if appropriate for context), idiosyncratic style, rhetorical questions, natural-sounding contractions, or humor.
-        *   'identifiedPatterns': List specific examples of such patterns if found.
-    *   **Stylistic Observations**: Focus on:
-        *   **Vocabulary & Phrasing**: Is it rich and precise yet natural, or does it lean on common AI-preferred terms, overly simplistic language, or slightly awkward/unidiomatic phrasing? Does it show a unique voice?
-        *   **Originality & Depth**: Does it present ideas freshly and with insight, or rehash common knowledge superficially?
-        *   **Short Text Handling**: For very short texts (e.g., under 75 words), acknowledge that analysis is less definitive, but still assess based on observable characteristics.
+        *   'patternAnalysis': Describe common AI patterns (e.g., overuse of transitions like 'Furthermore', 'Moreover', 'In conclusion'; generic statements) vs. human-like patterns (e.g., unique phrasing, personal anecdotes, rhetorical questions).
+        *   'identifiedPatterns': List specific examples of any such patterns found.
+    *   **Stylistic Observations**: Focus on vocabulary, originality, and depth. Does it show a unique voice or rehash common knowledge?
 
-4.  **Suggestions for Improvement**: If the content scores as significantly AI-generated (e.g., score > 60), provide 2-4 specific, actionable suggestions to make it sound more human-like. If it appears human-like or has mixed signals with no clear path for improvement (e.g., score <= 60), this can be empty or "Content exhibits a mix of characteristics; consider manual review for specific stylistic goals."
+4.  **Suggestions for Improvement**: If the content scores as significantly AI-generated (score > 60), provide 2-4 specific, actionable suggestions. Otherwise, this can be empty.
 
 Your goal is to provide an informed estimate based on the textual evidence. Ensure your output strictly adheres to the JSON schema.
 `,
