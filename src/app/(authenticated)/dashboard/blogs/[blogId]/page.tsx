@@ -67,7 +67,7 @@ const blogReviewSchema = z.object({
   blogTitle: z.string(),
   primaryKeyword: z.string(),
   secondaryKeyword: z.string(),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic']),
+  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number(),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -314,7 +314,7 @@ export default function EditBlogPage() {
         if (saveStatus === "saved") setSaveStatus("idle");
       }, 2000);
     }
-  }, [blogId, user, initialBlogData, saveStatus, queryClient, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
+  }, [blogId, user, initialBlogData, queryClient, isWorkspaceView, isComplianceView, blogAuthorId, toast]);
 
 
   const debouncedSave = useCallback(debounce(performSave, 2000), [performSave]);

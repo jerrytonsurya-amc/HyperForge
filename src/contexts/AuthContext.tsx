@@ -82,7 +82,6 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
           
           const effectiveRole = determineEffectiveRole(rolesFromWorkspaces);
           setUserRole(effectiveRole);
-          console.log(`User ${currentUser.uid} effective role set to: ${effectiveRole}`);
 
         } catch (error) {
           console.error("Error fetching user roles:", error);

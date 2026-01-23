@@ -229,9 +229,7 @@ export default function WorkspaceDetailPage() {
       if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
         throw new Error("A valid role (reviewer, compliance, editor, member, writer) must be specified for the invite link.");
       }
-      console.log(`[Page] Generating token for workspace ${workspaceId}, owner ${user.uid}, role ${roleToAssign}`);
       if (!workspaceId || !user.uid || !roleToAssign) { // Stricter check
-        console.error("Missing one of workspaceId, user.uid, or roleToAssign", { workspaceId, userId: user.uid, roleToAssign });
         throw new Error("Critical: Missing parameter for token generation.");
       }
       return generateWorkspaceInvitationToken(workspaceId, user.uid, roleToAssign);
@@ -268,7 +266,7 @@ export default function WorkspaceDetailPage() {
   });
 
     const { mutate: changeMemberRole, isPending: isChangingRole } = useMutation({
-    mutationFn: (data: { memberDocId: string, newRole: 'owner' | 'writer' }) => {
+    mutationFn: (data: { memberDocId: string, newRole: WorkspaceMemberRole }) => {
       if (!workspaceId || !user?.uid) throw new Error("Missing required data for role change.");
       return updateWorkspaceMemberRole(workspaceId, data.memberDocId, data.newRole, user.uid);
     },
@@ -387,6 +385,8 @@ export default function WorkspaceDetailPage() {
 
   const actualIsGenerating = isGeneratingLink || isGeneratingTokenMutation;
   const isOwner = user?.uid === workspace.ownerId;
+  const availableRoles: WorkspaceMemberRole[] = ['writer', 'reviewer', 'compliance', 'admin', 'owner'];
+
 
   return (
     <AlertDialog open={!!memberToRemove} onOpenChange={(open) => !open && setMemberToRemove(null)}>
@@ -451,7 +451,7 @@ export default function WorkspaceDetailPage() {
                               <p className="text-sm font-medium">{member.email}</p>
                               <p className="text-xs text-muted-foreground capitalize">{member.role}</p>
                             </div>
-                            {isOwner && (
+                            {isOwner && user?.uid !== member.userId && (
                               <div className="flex items-center gap-2">
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
@@ -463,28 +463,23 @@ export default function WorkspaceDetailPage() {
                                   <DropdownMenuContent align="end">
                                     <DropdownMenuLabel>Change Role</DropdownMenuLabel>
                                     <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                      onClick={() => changeMemberRole({ memberDocId: member.id, newRole: 'owner' })}
-                                      disabled={member.role === 'owner' || isChangingRole}
-                                    >
-                                      <UserRoundCog className="mr-2 h-4 w-4" />
-                                      <span>Promote to Owner</span>
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      onClick={() => changeMemberRole({ memberDocId: member.id, newRole: 'writer' })}
-                                      disabled={member.role === 'writer' || isChangingRole}
-                                    >
-                                      <PenSquare className="mr-2 h-4 w-4" />
-                                      <span>Demote to Writer</span>
-                                    </DropdownMenuItem>
+                                    {availableRoles.map(role => (
+                                      <DropdownMenuItem
+                                        key={role}
+                                        onClick={() => changeMemberRole({ memberDocId: member.id, newRole: role })}
+                                        disabled={member.role === role || isChangingRole}
+                                        className="capitalize"
+                                      >
+                                        <UserRoundCog className="mr-2 h-4 w-4" />
+                                        <span>{role}</span>
+                                      </DropdownMenuItem>
+                                    ))}
                                   </DropdownMenuContent>
                                 </DropdownMenu>
-                                {user?.uid !== member.userId && (
-                                  <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
-                                    {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
-                                    <span className="sr-only">Remove member</span>
-                                  </Button>
-                                )}
+                                <Button variant="ghost" size="icon" onClick={() => setMemberToRemove(member)} disabled={isRemovingMember && memberToRemove?.id === member.id}>
+                                  {isRemovingMember && memberToRemove?.id === member.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <UserX className="h-4 w-4 text-destructive" />}
+                                  <span className="sr-only">Remove member</span>
+                                </Button>
                               </div>
                             )}
                           </li>
