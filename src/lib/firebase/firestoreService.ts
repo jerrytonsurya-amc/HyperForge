@@ -91,6 +91,7 @@ export interface HumanizationLog {
 
 export interface KnowledgeBase {
   userId: string;
+  workspaceId: string;
   title: string;
   contentHtml: string;
   createdAt: Timestamp;
@@ -747,10 +748,11 @@ export const logHumanizationEvent = async (logData: Omit<HumanizationLog, 'human
 
 // --- Knowledge Base Functions ---
 
-export const getKnowledgeBasesForUser = async (userId: string): Promise<KnowledgeBaseDocument[]> => {
+export const getKnowledgeBasesForWorkspace = async (workspaceId: string): Promise<KnowledgeBaseDocument[]> => {
   try {
+    if (!workspaceId) return [];
     const kbCollection = collection(db, 'knowledgeBases');
-    const q = query(kbCollection, where('userId', '==', userId));
+    const q = query(kbCollection, where('workspaceId', '==', workspaceId));
     const querySnapshot = await getDocs(q);
     const knowledgeBases: KnowledgeBaseDocument[] = [];
     querySnapshot.forEach((doc) => {
@@ -758,9 +760,44 @@ export const getKnowledgeBasesForUser = async (userId: string): Promise<Knowledg
     });
     return knowledgeBases.sort((a, b) => b.updatedAt.seconds - a.updatedAt.seconds);
   } catch (error) {
-    console.error('Error fetching knowledge bases: ', error);
-    throw new Error('Could not fetch knowledge base content.');
+    console.error('Error fetching knowledge bases for workspace: ', error);
+    throw new Error('Could not fetch knowledge base content for the workspace.');
   }
+};
+
+export const getAllKbsForUserAcrossWorkspaces = async (userId: string): Promise<{workspaceId: string, workspaceName: string, kbs: KnowledgeBaseDocument[]}[]> => {
+    // 1. Get all workspaces for user
+    const workspaces = await getUserWorkspaces(userId);
+    if (workspaces.length === 0) return [];
+    
+    const workspaceIds = workspaces.map(ws => ws.id);
+
+    // 2. Fetch all KBs for those workspaces, handling the 'in' query limit of 30
+    const kbPromises = [];
+    for (let i = 0; i < workspaceIds.length; i += 30) {
+        const chunk = workspaceIds.slice(i, i + 30);
+        if (chunk.length > 0) {
+            const q = query(collection(db, 'knowledgeBases'), where('workspaceId', 'in', chunk));
+            kbPromises.push(getDocs(q));
+        }
+    }
+    const querySnapshots = await Promise.all(kbPromises);
+    
+    const allKbs: KnowledgeBaseDocument[] = [];
+    querySnapshots.forEach(snapshot => {
+        snapshot.forEach(doc => {
+            allKbs.push({ id: doc.id, ...doc.data() } as KnowledgeBaseDocument);
+        });
+    });
+
+    // 3. Group KBs by workspace
+    const groupedKbs = workspaces.map(ws => ({
+        workspaceId: ws.id,
+        workspaceName: ws.name,
+        kbs: allKbs.filter(kb => kb.workspaceId === ws.id).sort((a,b) => b.updatedAt.seconds - a.updatedAt.seconds)
+    }));
+
+    return groupedKbs.filter(group => group.kbs.length > 0);
 };
 
 export const getKnowledgeBaseById = async (knowledgeBaseId: string): Promise<KnowledgeBaseDocument | null> => {
@@ -779,8 +816,11 @@ export const getKnowledgeBaseById = async (knowledgeBaseId: string): Promise<Kno
   }
 };
 
-export const saveKnowledgeBase = async (userId: string, title: string, contentHtml: string, knowledgeBaseId?: string): Promise<string> => {
+export const saveKnowledgeBase = async (userId: string, workspaceId: string, title: string, contentHtml: string, knowledgeBaseId?: string): Promise<string> => {
   try {
+    if (!workspaceId) {
+      throw new Error("Workspace ID is required to save a knowledge base article.");
+    }
     if (knowledgeBaseId && knowledgeBaseId !== 'new') {
       // Update existing document
       const docRef = doc(db, 'knowledgeBases', knowledgeBaseId);
@@ -794,6 +834,7 @@ export const saveKnowledgeBase = async (userId: string, title: string, contentHt
       // Create new document
       const docRef = await addDoc(collection(db, 'knowledgeBases'), {
         userId,
+        workspaceId,
         title,
         contentHtml,
         createdAt: serverTimestamp() as Timestamp,

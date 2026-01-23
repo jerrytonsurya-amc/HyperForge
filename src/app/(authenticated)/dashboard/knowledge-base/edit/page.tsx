@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, BookText, ArrowLeft, Trash2 } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getKnowledgeBaseById, saveKnowledgeBase, deleteKnowledgeBase } from '@/lib/firebase/firestoreService';
+import { getKnowledgeBaseById, saveKnowledgeBase, deleteKnowledgeBase, getUserWorkspaces, type Workspace } from '@/lib/firebase/firestoreService';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -25,14 +25,16 @@ function KnowledgeBaseEditor() {
   const searchParams = useSearchParams();
 
   const knowledgeBaseId = searchParams.get('id') || undefined;
+  const workspaceIdFromUrl = searchParams.get('workspaceId');
   const isCreatingNew = !knowledgeBaseId;
 
   const contentEditableRef = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState("");
   const [editorContentHtml, setEditorContentHtml] = useState("");
   const [wordCount, setWordCount] = useState(0);
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string | null>(workspaceIdFromUrl);
 
-  const { data: knowledgeBase, isLoading: isLoadingData } = useQuery({
+  const { data: knowledgeBase, isLoading: isLoadingData, error: kbError } = useQuery({
     queryKey: ['knowledgeBase', knowledgeBaseId],
     queryFn: () => {
       if (isCreatingNew || !user?.uid || !knowledgeBaseId) return null;
@@ -41,15 +43,24 @@ function KnowledgeBaseEditor() {
     enabled: !!user && !isCreatingNew,
   });
 
+  const { data: workspaces, isLoading: isLoadingWorkspaces } = useQuery({
+    queryKey: ['userWorkspaces', user?.uid],
+    queryFn: () => {
+        if (!user?.uid) return [];
+        return getUserWorkspaces(user.uid);
+    },
+    enabled: !!user,
+  });
+
   const { mutate: saveContent, isPending: isSaving } = useMutation({
-    mutationFn: async (data: { title: string; content: string }) => {
+    mutationFn: async (data: { title: string; content: string; workspaceId: string }) => {
       if (!user?.uid) throw new Error("User not authenticated.");
-      const savedId = await saveKnowledgeBase(user.uid, data.title, data.content, knowledgeBaseId);
+      const savedId = await saveKnowledgeBase(user.uid, data.workspaceId, data.title, data.content, knowledgeBaseId);
       return savedId;
     },
     onSuccess: (savedId) => {
       toast({ title: "Knowledge Base Saved", description: "Your changes have been saved." });
-      queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+      queryClient.invalidateQueries({ queryKey: ['knowledgeBasesForWorkspace', currentWorkspaceId] });
       queryClient.invalidateQueries({ queryKey: ['knowledgeBase', savedId] });
       if (isCreatingNew) {
         router.replace(`/dashboard/knowledge-base/edit?id=${savedId}`);
@@ -67,13 +78,30 @@ function KnowledgeBaseEditor() {
     },
     onSuccess: () => {
         toast({ title: "Knowledge Base Deleted" });
-        queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+        queryClient.invalidateQueries({ queryKey: ['knowledgeBasesForWorkspace', currentWorkspaceId] });
         router.push("/dashboard/knowledge-base");
     },
     onError: (error: Error) => {
         toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
     }
   });
+
+  useEffect(() => {
+    if (!isCreatingNew && knowledgeBase) {
+      setCurrentWorkspaceId(knowledgeBase.workspaceId);
+    }
+  }, [knowledgeBase, isCreatingNew]);
+
+  useEffect(() => {
+    if (!isLoadingData && !isCreatingNew && (kbError || !knowledgeBase)) {
+        toast({title: "Error", description: "Could not load knowledge base article or you don't have access.", variant: "destructive"});
+        router.push('/dashboard/knowledge-base');
+    }
+    if (!isLoadingData && isCreatingNew && !workspaceIdFromUrl) {
+         toast({title: "Workspace Required", description: "Please select a workspace before creating a new article.", variant: "destructive"});
+         router.push('/dashboard/knowledge-base');
+    }
+  }, [isLoadingData, isCreatingNew, knowledgeBase, kbError, workspaceIdFromUrl, router, toast]);
 
 
   const updateWordCount = useCallback((htmlContent: string) => {
@@ -119,15 +147,15 @@ function KnowledgeBaseEditor() {
   };
 
   const handleManualSave = () => {
-    if (!title.trim()) {
-        toast({
-            title: "Title Required",
-            description: "Please provide a title for your knowledge base.",
-            variant: "destructive"
-        });
+    if (!currentWorkspaceId) {
+        toast({ title: "Workspace Missing", description: "A workspace must be associated with this article.", variant: "destructive"});
         return;
     }
-    saveContent({ title, content: editorContentHtml });
+    if (!title.trim()) {
+        toast({ title: "Title Required", description: "Please provide a title for your knowledge base.", variant: "destructive" });
+        return;
+    }
+    saveContent({ title, content: editorContentHtml, workspaceId: currentWorkspaceId });
   };
   
   const handleDelete = () => {
@@ -136,13 +164,15 @@ function KnowledgeBaseEditor() {
     }
   }
 
-  if (isLoadingData) {
+  if (isLoadingData || isLoadingWorkspaces) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
   }
+
+  const currentWorkspaceName = workspaces?.find(ws => ws.id === currentWorkspaceId)?.name || 'Unknown Workspace';
 
   return (
     <>
@@ -161,7 +191,7 @@ function KnowledgeBaseEditor() {
                     {isCreatingNew ? "Create Knowledge Base Article" : "Edit Knowledge Base"}
                   </CardTitle>
                   <CardDescription>
-                  Add or edit the content for your personal knowledge base. This information can be used by the AI to generate better content.
+                  For Workspace: <span className="font-semibold text-primary">{currentWorkspaceName}</span>
                   </CardDescription>
             </div>
           </div>

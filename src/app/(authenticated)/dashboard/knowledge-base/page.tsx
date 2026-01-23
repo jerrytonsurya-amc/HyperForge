@@ -3,13 +3,15 @@
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getKnowledgeBasesForUser, deleteKnowledgeBase, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
+import { getKnowledgeBasesForWorkspace, deleteKnowledgeBase, type KnowledgeBaseDocument, getUserWorkspaces, type Workspace } from '@/lib/firebase/firestoreService';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Loader2, PlusCircle, BookText, Trash2 } from 'lucide-react';
+import { Loader2, PlusCircle, BookText, Trash2, Briefcase } from 'lucide-react';
 import Link from 'next/link';
 import { useToast } from '@/hooks/use-toast';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Label } from '@/components/ui/label';
 
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 150): string => {
     if (typeof window === 'undefined' || !html) return "No content yet.";
@@ -29,14 +31,30 @@ export default function KnowledgeBasePage() {
     const { toast } = useToast();
     const queryClient = useQueryClient();
     const [deletingId, setDeletingId] = useState<string | null>(null);
+    const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
 
-    const { data: knowledgeBases, isLoading } = useQuery<KnowledgeBaseDocument[], Error>({
-        queryKey: ['knowledgeBases', user?.uid],
+    const { data: workspaces, isLoading: isLoadingWorkspaces } = useQuery<Workspace[], Error>({
+        queryKey: ['userWorkspaces', user?.uid],
         queryFn: () => {
             if (!user?.uid) return [];
-            return getKnowledgeBasesForUser(user.uid);
+            return getUserWorkspaces(user.uid);
         },
         enabled: !!user,
+    });
+
+    useEffect(() => {
+        if (workspaces && workspaces.length > 0 && !selectedWorkspaceId) {
+            setSelectedWorkspaceId(workspaces[0].id);
+        }
+    }, [workspaces, selectedWorkspaceId]);
+
+    const { data: knowledgeBases, isLoading: isLoadingKbs } = useQuery<KnowledgeBaseDocument[], Error>({
+        queryKey: ['knowledgeBasesForWorkspace', selectedWorkspaceId],
+        queryFn: () => {
+            if (!selectedWorkspaceId) return [];
+            return getKnowledgeBasesForWorkspace(selectedWorkspaceId);
+        },
+        enabled: !!selectedWorkspaceId,
     });
 
     const { mutate: performDelete, isPending: isDeleting } = useMutation({
@@ -46,7 +64,7 @@ export default function KnowledgeBasePage() {
         },
         onSuccess: () => {
             toast({ title: "Knowledge Base Deleted" });
-            queryClient.invalidateQueries({ queryKey: ['knowledgeBases', user?.uid] });
+            queryClient.invalidateQueries({ queryKey: ['knowledgeBasesForWorkspace', selectedWorkspaceId] });
         },
         onError: (error: Error) => {
             toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
@@ -62,43 +80,76 @@ export default function KnowledgeBasePage() {
         }
     }
     
-    if (isLoading) {
-        return (
-            <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
-                <Loader2 className="h-12 w-12 animate-spin text-primary" />
-            </div>
-        );
-    }
+    const isLoading = isLoadingWorkspaces || (!!selectedWorkspaceId && isLoadingKbs);
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-headline font-semibold flex items-center gap-2">
                         <BookText className="h-6 w-6" />
                         Knowledge Base
                     </h1>
-                    <p className="text-muted-foreground">Your personal knowledge repository for the AI.</p>
+                    <p className="text-muted-foreground">Your workspace-specific knowledge repository for the AI.</p>
                 </div>
-                <Button asChild>
-                    <Link href="/dashboard/knowledge-base/edit">
-                        <PlusCircle className="mr-2 h-4 w-4" /> Create New
-                    </Link>
-                </Button>
+                <div className="flex items-center gap-4 w-full sm:w-auto">
+                    <div className="flex-grow w-full sm:w-64">
+                         <Label htmlFor="workspace-select" className="sr-only">Select Workspace</Label>
+                         {isLoadingWorkspaces ? (
+                             <div className="flex items-center text-sm h-10 px-3 text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin"/></div>
+                         ) : (
+                            <Select
+                                value={selectedWorkspaceId}
+                                onValueChange={setSelectedWorkspaceId}
+                                disabled={!workspaces || workspaces.length === 0}
+                            >
+                                <SelectTrigger id="workspace-select">
+                                    <SelectValue placeholder="Select a workspace..." />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {workspaces?.map((ws) => (
+                                        <SelectItem key={ws.id} value={ws.id}>
+                                            {ws.name}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                         )}
+                    </div>
+                    <Button asChild disabled={!selectedWorkspaceId}>
+                        <Link href={`/dashboard/knowledge-base/edit?workspaceId=${selectedWorkspaceId}`}>
+                            <PlusCircle className="mr-2 h-4 w-4" /> Create New
+                        </Link>
+                    </Button>
+                </div>
             </div>
 
-            {!knowledgeBases || knowledgeBases.length === 0 ? (
+            {isLoading ? (
+                <div className="flex h-64 items-center justify-center">
+                    <Loader2 className="h-12 w-12 animate-spin text-primary" />
+                </div>
+            ) : !selectedWorkspaceId ? (
+                 <Card className="text-center">
+                    <CardHeader>
+                        <CardTitle>No Workspace Selected</CardTitle>
+                        <CardDescription>Please select a workspace to view its knowledge base.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <Briefcase className="h-12 w-12 mx-auto text-muted-foreground" />
+                    </CardContent>
+                </Card>
+            ) : !knowledgeBases || knowledgeBases.length === 0 ? (
                 <Card className="text-center">
                     <CardHeader>
                         <CardTitle>No Knowledge Base Found</CardTitle>
-                        <CardDescription>Get started by creating your first knowledge base article.</CardDescription>
+                        <CardDescription>Get started by creating your first knowledge base article for this workspace.</CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <p className="text-muted-foreground">Store your notes, guidelines, and reference material for the AI to use.</p>
+                        <p className="text-muted-foreground">Store notes, guidelines, and reference material for the AI to use.</p>
                     </CardContent>
                     <CardFooter className="justify-center">
                         <Button asChild>
-                            <Link href="/dashboard/knowledge-base/edit">
+                            <Link href={`/dashboard/knowledge-base/edit?workspaceId=${selectedWorkspaceId}`}>
                                 <PlusCircle className="mr-2 h-4 w-4" /> Create Knowledge Base
                             </Link>
                         </Button>

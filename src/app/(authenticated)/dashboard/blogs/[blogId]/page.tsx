@@ -14,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Save, Trash2, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent, getKnowledgeBasesForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
+import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent, getKnowledgeBasesForWorkspace, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge } from '@/components/ui/badge';
@@ -149,12 +149,12 @@ export default function EditBlogPage() {
   });
 
   const { data: knowledgeBases, isLoading: knowledgeBasesLoading } = useQuery<KnowledgeBaseDocument[], Error>({
-    queryKey: ['knowledgeBases', user?.uid],
+    queryKey: ['knowledgeBasesForWorkspace', blogWorkspaceId],
     queryFn: () => {
-        if (!user?.uid) return [];
-        return getKnowledgeBasesForUser(user.uid);
+        if (!blogWorkspaceId) return [];
+        return getKnowledgeBasesForWorkspace(blogWorkspaceId);
     },
-    enabled: !!user && isWorkspaceView,
+    enabled: !!blogWorkspaceId && isWorkspaceView,
   });
 
 

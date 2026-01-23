@@ -9,10 +9,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
-import { saveBlogPost, getKnowledgeBasesForUser, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllKbsForUserAcrossWorkspaces } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
 import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
@@ -64,11 +64,11 @@ export default function BlogPostEditor() {
     },
   });
   
-  const { data: knowledgeBases, isLoading: isLoadingKnowledgeBases } = useQuery<KnowledgeBaseDocument[], Error>({
-    queryKey: ['knowledgeBases', currentUser?.uid],
+  const { data: groupedKnowledgeBases, isLoading: isLoadingKnowledgeBases } = useQuery({
+    queryKey: ['allUserKbsByWorkspace', currentUser?.uid],
     queryFn: () => {
       if (!currentUser?.uid) return [];
-      return getKnowledgeBasesForUser(currentUser.uid);
+      return getAllKbsForUserAcrossWorkspaces(currentUser.uid);
     },
     enabled: !!currentUser,
   });
@@ -91,8 +91,13 @@ export default function BlogPostEditor() {
         return;
     }
     
-    const selectedKb = knowledgeBases?.find(kb => kb.id === values.knowledgeBaseId);
-    const knowledgeBaseContent = selectedKb ? selectedKb.contentHtml : null;
+    let knowledgeBaseContent: string | null = null;
+    if (values.knowledgeBaseId && values.knowledgeBaseId !== 'none') {
+        const kb = await getKnowledgeBaseById(values.knowledgeBaseId);
+        if (kb) {
+            knowledgeBaseContent = kb.contentHtml;
+        }
+    }
 
     try {
       toast({ title: 'Step 1/3: Generating initial blog post...', duration: 4000 });
@@ -387,10 +392,15 @@ export default function BlogPostEditor() {
                             {isLoadingKnowledgeBases ? (
                                 <SelectItem value="loading" disabled>Loading...</SelectItem>
                             ) : (
-                                knowledgeBases?.map((kb) => (
-                                <SelectItem key={kb.id} value={kb.id}>
-                                    {kb.title}
-                                </SelectItem>
+                                groupedKnowledgeBases?.map((group) => (
+                                    <SelectGroup key={group.workspaceId}>
+                                        <SelectLabel>{group.workspaceName}</SelectLabel>
+                                        {group.kbs.map((kb) => (
+                                            <SelectItem key={kb.id} value={kb.id}>
+                                                {kb.title}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectGroup>
                                 ))
                             )}
                             </SelectContent>

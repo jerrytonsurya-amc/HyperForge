@@ -50,11 +50,11 @@ service cloud.firestore {
 
     // Rules for 'knowledgeBases' collection
     match /knowledgeBases/{kbId} {
-      // Only the user associated with the knowledge base can read it.
-      allow read: if request.auth != null && resource.data.userId == request.auth.uid;
+      // Any authenticated user can read (UI will filter by workspace membership).
+      allow read: if request.auth != null;
       
-      // A user can only create a knowledge base for themselves.
-      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      // A user can only create a knowledge base for themselves, and must specify a workspace.
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid && 'workspaceId' in request.resource.data;
 
       // Only the owner can update their knowledge base.
       allow update: if request.auth != null && resource.data.userId == request.auth.uid;
