@@ -8,8 +8,8 @@ body {
 
 @layer base {
   :root {
-    --background: 220 20% 96.1%; /* Light Gray #F0F2F5 */
-    --foreground: 224 71% 4%; /* Dark Blue/Black for text */
+    --background: 220 20% 96.1%;
+    --foreground: 224 71% 4%;
 
     --muted: 220 15% 90%;
     --muted-foreground: 220 10% 40%;
@@ -23,82 +23,82 @@ body {
     --border: 220 15% 88%;
     --input: 220 15% 88%;
 
-    --primary: 291 35% 15%; /* New Purple #301934 */
-    --primary-foreground: 291 35% 98%; /* Light color for text on primary */
+    --primary: 180 100% 35%; /* Vibrant Teal */
+    --primary-foreground: 180 100% 98%;
 
-    --secondary: 291 20% 85%; /* Lighter shade, new hue */
-    --secondary-foreground: 291 33% 20%; /* Darker color for text on secondary, new hue */
+    --secondary: 180 90% 90%; /* Light Teal */
+    --secondary-foreground: 180 90% 20%;
 
-    --accent: 291 15% 52%; /* Muted Violet, new hue */
-    --accent-foreground: 291 15% 98%; /* Light color for text on accent, new hue */
+    --accent: 30 100% 50%; /* Vibrant Orange */
+    --accent-foreground: 30 100% 98%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 291 35% 26%; /* Related to new primary hue, adjusted lightness */
+    --ring: 180 100% 45%; /* Teal for ring */
 
     --radius: 0.5rem;
 
     /* Sidebar specific colors, light mode */
-    --sidebar-background: 291 35% 12%; /* Darker than new primary */
-    --sidebar-foreground: 291 35% 85%;
-    --sidebar-primary: 291 25% 70%; 
-    --sidebar-primary-foreground: 291 33% 98%;
-    --sidebar-accent: 291 15% 40%;
-    --sidebar-accent-foreground: 291 15% 90%;
-    --sidebar-border: 291 35% 18%; /* Lighter than new sidebar-background */
-    --sidebar-ring: 291 33% 60%;
-    --chart-1: 291 35% 15%; /* New primary */
-    --chart-2: 291 15% 52%; /* New accent */
+    --sidebar-background: 180 100% 10%; /* Dark Teal */
+    --sidebar-foreground: 180 100% 85%;
+    --sidebar-primary: 180 90% 70%;
+    --sidebar-primary-foreground: 180 90% 98%;
+    --sidebar-accent: 180 80% 40%;
+    --sidebar-accent-foreground: 180 80% 90%;
+    --sidebar-border: 180 100% 15%;
+    --sidebar-ring: 180 90% 60%;
+    --chart-1: 180 100% 35%; /* primary */
+    --chart-2: 30 100% 50%; /* accent */
     --chart-3: 210 40% 56%;
     --chart-4: 160 60% 45%;
-    --chart-5: 30 80% 55%;
+    --chart-5: 340 80% 55%;
   }
 
   .dark {
-    --background: 224 71% 4%; /* Dark Blue/Black */
-    --foreground: 220 20% 96.1%; /* Light Gray */
+    --background: 220 20% 5%;
+    --foreground: 220 20% 96.1%;
 
     --muted: 220 10% 15%;
     --muted-foreground: 220 10% 65%;
 
-    --popover: 224 71% 4%;
+    --popover: 220 20% 5%;
     --popover-foreground: 220 20% 96.1%;
 
-    --card: 224 71% 4%;
+    --card: 220 20% 5%;
     --card-foreground: 220 20% 96.1%;
 
     --border: 220 10% 20%;
     --input: 220 10% 20%;
 
-    --primary: 291 35% 36%; /* Derived from new primary, for dark mode */
-    --primary-foreground: 291 35% 98%;
+    --primary: 180 100% 45%; /* Brighter Teal for dark mode */
+    --primary-foreground: 180 100% 98%;
 
-    --secondary: 291 20% 25%; /* Darker shade for secondary, new hue */
-    --secondary-foreground: 291 20% 85%;
+    --secondary: 180 90% 15%; /* Darker Teal */
+    --secondary-foreground: 180 90% 85%;
 
-    --accent: 291 15% 65%; /* Lighter Muted Violet for dark mode, new hue */
-    --accent-foreground: 291 15% 98%;
+    --accent: 30 100% 60%; /* Brighter Orange for dark mode */
+    --accent-foreground: 30 100% 98%;
 
     --destructive: 0 63% 31%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 291 35% 46%; /* Related to new dark primary hue, adjusted lightness */
+    --ring: 180 100% 55%;
     
     /* Sidebar specific colors for dark mode */
-    --sidebar-background: 224 71% 8%; /* Slightly lighter dark for sidebar - NOT purple based */
-    --sidebar-foreground: 220 20% 80%; /* NOT purple based */
-    --sidebar-primary: 291 33% 65%; /* Purple based - new hue */
-    --sidebar-primary-foreground: 291 33% 98%;
-    --sidebar-accent: 291 15% 55%; /* Purple based - new hue */
-    --sidebar-accent-foreground: 291 15% 95%;
-    --sidebar-border: 220 10% 15%; /* NOT purple based */
-    --sidebar-ring: 291 33% 75%; /* Purple based - new hue */
-    --chart-1: 291 35% 36%; /* New dark primary */
-    --chart-2: 291 15% 65%; /* New dark accent */
+    --sidebar-background: 220 20% 8%; /* Dark Blue-Gray */
+    --sidebar-foreground: 220 20% 80%;
+    --sidebar-primary: 180 90% 65%; /* Teal */
+    --sidebar-primary-foreground: 180 90% 98%;
+    --sidebar-accent: 180 80% 55%;
+    --sidebar-accent-foreground: 180 80% 95%;
+    --sidebar-border: 220 20% 12%;
+    --sidebar-ring: 180 90% 75%;
+    --chart-1: 180 100% 45%; /* dark primary */
+    --chart-2: 30 100% 60%; /* dark accent */
     --chart-3: 210 40% 66%;
     --chart-4: 160 60% 55%;
-    --chart-5: 30 80% 65%;
+    --chart-5: 340 80% 65%;
   }
 }
 
