@@ -174,7 +174,7 @@ export default function AiBlogWriterPage() {
             analysisResult.aiScore.score,
             analysisResult.seoScore.score,
             analysisResult.informationGain.score,
-            analysisResult.readinessScore.score
+            analysisResult.readiness.score
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
