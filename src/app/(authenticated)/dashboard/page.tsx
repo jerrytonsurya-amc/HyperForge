@@ -7,16 +7,21 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, BarChart3, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy } from "lucide-react";
+import { Loader2, BarChart3, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
-import { format, startOfWeek } from 'date-fns';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { format, startOfWeek, addDays } from 'date-fns';
 import dynamic from "next/dynamic";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Button } from "@/components/ui/button";
+import { DateRange } from "react-day-picker";
+import { Timestamp } from "firebase/firestore";
 
 
 const ResponsiveContainer = dynamic(
@@ -73,6 +78,10 @@ export default function DashboardPage() {
     const { user, userRole, loading: authLoading } = useAuth();
     const router = useRouter();
     const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
+    const [dateRange, setDateRange] = useState<DateRange | undefined>({
+      from: addDays(new Date(), -29),
+      to: new Date(),
+    });
 
     // Role-based access control
     useEffect(() => {
@@ -109,8 +118,22 @@ export default function DashboardPage() {
         enabled: !!selectedWorkspaceId,
     });
 
+    const filteredBlogs = useMemo(() => {
+      if (!blogs) return [];
+      if (!dateRange?.from || !dateRange?.to) return blogs;
+
+      const from = dateRange.from;
+      const to = new Date(dateRange.to.getTime());
+      to.setHours(23, 59, 59, 999);
+
+      return blogs.filter(blog => {
+          const blogDate = (blog.createdAt as Timestamp)?.toDate();
+          return blogDate && blogDate >= from && blogDate <= to;
+      });
+    }, [blogs, dateRange]);
+
     const qualityMetrics = useMemo(() => {
-        if (!blogs || blogs.length === 0) {
+        if (!filteredBlogs || filteredBlogs.length === 0) {
             return {
                 avgSeoScore: 0,
                 avgAiScore: 0,
@@ -121,7 +144,7 @@ export default function DashboardPage() {
         }
 
         let totalSeo = 0, totalAi = 0, totalInfoGain = 0, totalReadiness = 0, count = 0;
-        const blogsWithMetrics = blogs.filter(b => 
+        const blogsWithMetrics = filteredBlogs.filter(b => 
             typeof b.seoScore === 'number' &&
             typeof b.authenticityScore === 'number' &&
             typeof b.informationGainScore === 'number' &&
@@ -163,10 +186,10 @@ export default function DashboardPage() {
             'SEO Score': Math.round(data.scores.reduce((a, b) => a + b, 0) / data.count),
         }));
 
-        const avgSeoScore = Math.round(totalSeo / count);
-        const avgAiScore = Math.round(totalAi / count);
-        const avgInfoGainScore = Math.round(totalInfoGain / count);
-        const avgReadinessScore = Math.round(totalReadiness / count);
+        const avgSeoScore = count > 0 ? Math.round(totalSeo / count) : 0;
+        const avgAiScore = count > 0 ? Math.round(totalAi / count) : 0;
+        const avgInfoGainScore = count > 0 ? Math.round(totalInfoGain / count) : 0;
+        const avgReadinessScore = count > 0 ? Math.round(totalReadiness / count) : 0;
         
         return {
             avgSeoScore,
@@ -175,10 +198,10 @@ export default function DashboardPage() {
             avgReadinessScore,
             seoTrend,
         };
-    }, [blogs]);
+    }, [filteredBlogs]);
 
     const teamMetrics = useMemo(() => {
-        if (!blogs || !members) {
+        if (!filteredBlogs || !members) {
             return {
                 throughput: { inReview: 0, approved: 0, rejected: 0 },
                 complianceFunnel: { compliant: 0, nonCompliant: 0 },
@@ -187,19 +210,19 @@ export default function DashboardPage() {
         }
 
         const throughput = {
-            inReview: blogs.filter(b => b.reviewStatus === 'inReview').length,
-            approved: blogs.filter(b => b.reviewStatus === 'approved').length,
-            rejected: blogs.filter(b => b.reviewStatus === 'rejected').length,
+            inReview: filteredBlogs.filter(b => b.reviewStatus === 'inReview').length,
+            approved: filteredBlogs.filter(b => b.reviewStatus === 'approved').length,
+            rejected: filteredBlogs.filter(b => b.reviewStatus === 'rejected').length,
         };
 
         const complianceFunnel = {
-            compliant: blogs.filter(b => b.complianceStatus === 'compliant').length,
-            nonCompliant: blogs.filter(b => b.complianceStatus === 'nonCompliant').length,
+            compliant: filteredBlogs.filter(b => b.complianceStatus === 'compliant').length,
+            nonCompliant: filteredBlogs.filter(b => b.complianceStatus === 'nonCompliant').length,
         };
 
         const authorStats: Record<string, { submitted: number, approved: number, rejected: number }> = {};
 
-        blogs.forEach(blog => {
+        filteredBlogs.forEach(blog => {
             if (!blog.userId) return;
             if (!authorStats[blog.userId]) {
                 authorStats[blog.userId] = { submitted: 0, approved: 0, rejected: 0 };
@@ -225,7 +248,7 @@ export default function DashboardPage() {
 
         return { throughput, complianceFunnel, authorLeaderboard };
 
-    }, [blogs, members]);
+    }, [filteredBlogs, members]);
 
     const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading));
 
@@ -244,25 +267,66 @@ export default function DashboardPage() {
                     <h1 className="text-2xl font-headline font-semibold flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" /> Dashboard</h1>
                     <p className="text-muted-foreground">Workspace content quality and performance metrics.</p>
                 </div>
-                <div className="min-w-[200px] sm:min-w-[250px]">
-                    <Label htmlFor="workspace-select-reports">Select Workspace</Label>
-                    <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
-                        <SelectTrigger id="workspace-select-reports">
-                            <SelectValue placeholder="Select a workspace" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {workspaces?.map((ws) => (
-                                <SelectItem key={ws.id} value={ws.id}>{ws.name}</SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                <div className="flex items-end gap-2">
+                    <div className="min-w-[200px] sm:min-w-[250px]">
+                        <Label htmlFor="workspace-select-reports">Select Workspace</Label>
+                        <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                            <SelectTrigger id="workspace-select-reports">
+                                <SelectValue placeholder="Select a workspace" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {workspaces?.map((ws) => (
+                                    <SelectItem key={ws.id} value={ws.id}>{ws.name}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div>
+                        <Label htmlFor="date-picker">Date Range</Label>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                            <Button
+                                id="date-picker"
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal sm:w-[260px]",
+                                !dateRange && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {dateRange?.from ? (
+                                dateRange.to ? (
+                                    <>
+                                    {format(dateRange.from, "LLL dd, y")} -{" "}
+                                    {format(dateRange.to, "LLL dd, y")}
+                                    </>
+                                ) : (
+                                    format(dateRange.from, "LLL dd, y")
+                                )
+                                ) : (
+                                <span>Pick a date</span>
+                                )}
+                            </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0" align="end">
+                            <Calendar
+                                initialFocus
+                                mode="range"
+                                defaultMonth={dateRange?.from}
+                                selected={dateRange}
+                                onSelect={setDateRange}
+                                numberOfMonths={2}
+                            />
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </div>
             </div>
 
-            {selectedWorkspaceId && (!blogs || blogs.length === 0) ? (
+            {selectedWorkspaceId && (!filteredBlogs || filteredBlogs.length === 0) ? (
                 <Card>
                     <CardContent className="p-6 text-center text-muted-foreground">
-                        No blog data available for this workspace to generate reports.
+                        No blog data available for this workspace in the selected date range.
                     </CardContent>
                 </Card>
             ) : (
