@@ -1,4 +1,3 @@
-
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,7 @@ interface BlogCardActionsProps {
   blogId: string;
   blogTitle: string; 
   workspaceId?: string | null; // To know if it's in a workspace
-  onDelete: (blogId: string) => void;
+  onDelete: () => void;
   onSendToWorkspace?: () => void; // Optional: only if not in a workspace
   isDeleting?: boolean;
 }
@@ -33,7 +32,7 @@ export function BlogCardActions({ blogId, blogTitle, workspaceId, onDelete, onSe
           </Link>
         </Button>
       )}
-      <Button variant="destructive" size="sm" onClick={() => onDelete(blogId)} disabled={isDeleting}>
+      <Button variant="destructive" size="sm" onClick={onDelete} disabled={isDeleting}>
         {isDeleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Delete" }
       </Button>
     </>

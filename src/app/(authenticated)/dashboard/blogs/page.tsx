@@ -189,7 +189,7 @@ export default function MyBlogsPage() {
                     blogId={blog.id}
                     blogTitle={blog.title}
                     workspaceId={blog.workspaceId} 
-                    onDelete={handleDeleteBlog}
+                    onDelete={() => handleDeleteBlog(blog.id)}
                     onSendToWorkspace={!blog.workspaceId ? () => handleOpenSendToWorkspaceDialog(blog.id, blog.title) : undefined}
                     isDeleting={isDeletingMutation && currentDeletingBlogId === blog.id}
                   />
