@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { format, startOfWeek, addDays } from 'date-fns';
 import dynamic from "next/dynamic";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -140,6 +140,7 @@ export default function DashboardPage() {
                 avgInfoGainScore: 0,
                 avgReadinessScore: 0,
                 seoTrend: [],
+                radarChartData: [],
             };
         }
 
@@ -158,6 +159,7 @@ export default function DashboardPage() {
                 avgInfoGainScore: 0,
                 avgReadinessScore: 0,
                 seoTrend: [],
+                radarChartData: [],
             };
         }
         
@@ -190,6 +192,13 @@ export default function DashboardPage() {
         const avgAiScore = count > 0 ? Math.round(totalAi / count) : 0;
         const avgInfoGainScore = count > 0 ? Math.round(totalInfoGain / count) : 0;
         const avgReadinessScore = count > 0 ? Math.round(totalReadiness / count) : 0;
+
+        const radarChartData = [
+            { metric: 'SEO', score: avgSeoScore },
+            { metric: 'Readiness', score: avgReadinessScore },
+            { metric: 'Human-like', score: 100 - avgAiScore },
+            { metric: 'Info Gain', score: avgInfoGainScore },
+        ];
         
         return {
             avgSeoScore,
@@ -197,6 +206,7 @@ export default function DashboardPage() {
             avgInfoGainScore,
             avgReadinessScore,
             seoTrend,
+            radarChartData,
         };
     }, [filteredBlogs]);
 
@@ -346,8 +356,8 @@ export default function DashboardPage() {
                     <SimpleStatCard title="Compliance Rejected" value={teamMetrics.complianceFunnel.nonCompliant} icon={ShieldX} />
                 </div>
                 
-                <div className="grid gap-4 lg:grid-cols-3">
-                    <Card className="lg:col-span-2">
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Card>
                         <CardHeader>
                             <CardTitle>SEO Score Trend</CardTitle>
                             <CardDescription>Average SEO score of articles created per week.</CardDescription>
@@ -365,7 +375,26 @@ export default function DashboardPage() {
                             </ResponsiveContainer>
                         </CardContent>
                     </Card>
-                    
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Content Quality Breakdown</CardTitle>
+                            <CardDescription>Average scores across key quality metrics.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="h-[300px] w-full">
+                            <ResponsiveContainer>
+                                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={qualityMetrics.radarChartData}>
+                                    <PolarGrid />
+                                    <PolarAngleAxis dataKey="metric" />
+                                    <PolarRadiusAxis angle={30} domain={[0, 100]} />
+                                    <Radar name="Average Score" dataKey="score" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.6} />
+                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
+                                    <Legend />
+                                </RadarChart>
+                            </ResponsiveContainer>
+                        </CardContent>
+                    </Card>
+                </div>
+                <div className="grid gap-4 mt-6">
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2"><Trophy /> Author Leaderboard</CardTitle>
