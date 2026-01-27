@@ -88,7 +88,7 @@ export function MobileSidebar() {
             <SheetTitle className="flex items-center gap-2 text-left">
               <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground" onClick={() => setIsOpen(false)}>
                 <Bot className="h-7 w-7 text-sidebar-primary" />
-                <span className="text-lg">Textify AI</span>
+                <span className="text-lg">HyperForge</span>
               </Link>
             </SheetTitle>
           </SheetHeader>
@@ -151,7 +151,7 @@ export function MobileSidebar() {
         <AlertDialogHeader>
           <AlertDialogTitle>Confirm Logout</AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to log out of Textify AI?
+            Are you sure you want to log out of HyperForge?
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

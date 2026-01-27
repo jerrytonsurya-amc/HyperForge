@@ -327,7 +327,7 @@ export default function AdminDashboardPage() {
     XLSX.utils.book_append_sheet(workbook, summaryWorksheet, "Summary Metrics");
   
   
-    XLSX.writeFile(workbook, `Textify_Admin_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(workbook, `HyperForge_Admin_Export_${new Date().toISOString().split('T')[0]}.xlsx`);
   
     toast({
       title: "Export Successful",
@@ -589,5 +589,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-    

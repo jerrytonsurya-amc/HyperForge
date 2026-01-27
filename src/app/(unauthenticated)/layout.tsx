@@ -16,7 +16,7 @@ export default function UnauthenticatedLayout({
       <div className="mb-8 flex flex-col items-center">
         <Link href="/" className="flex items-center gap-2 text-primary font-headline mb-2">
           <PenSquare className="h-10 w-10" />
-          <span className="text-3xl font-semibold">Textify AI</span>
+          <span className="text-3xl font-semibold">HyperForge</span>
         </Link>
         <p className="text-muted-foreground text-center">AI assistant</p>
       </div>

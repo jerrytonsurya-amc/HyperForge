@@ -5,7 +5,7 @@ import { Providers } from '@/components/providers';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata: Metadata = {
-  title: 'Textify AI',
+  title: 'HyperForge',
   description: 'AI-powered toolkit for marketing professionals',
 };
 

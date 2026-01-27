@@ -60,7 +60,7 @@ export function AppHeader() {
       <div className="flex w-full items-center justify-between">
         <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-foreground ml-2">
             <PenSquare className="h-7 w-7 text-primary" />
-            <span className="text-lg hidden sm:inline-block">Textify AI</span>
+            <span className="text-lg hidden sm:inline-block">HyperForge</span>
         </Link>
         <div className="flex items-center gap-2 md:gap-4">
             <ThemeToggle />
