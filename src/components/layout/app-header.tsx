@@ -7,7 +7,7 @@ import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-background/80 px-4 backdrop-blur-sm md:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-white/10 bg-background/50 px-4 backdrop-blur-lg md:px-6">
       <MobileSidebar />
       <div className="flex w-full items-center justify-end gap-2 md:gap-4">
         <div className="flex-1">

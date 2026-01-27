@@ -8,97 +8,101 @@ body {
 
 @layer base {
   :root {
-    --background: 220 20% 96.1%;
-    --foreground: 224 71% 4%;
+    /* New Blue Theme - Light Mode */
+    --background: 220 100% 98%;
+    --foreground: 224 71% 10%;
 
-    --muted: 220 15% 90%;
-    --muted-foreground: 220 10% 40%;
+    --muted: 220 40% 94%;
+    --muted-foreground: 220 15% 45%;
 
-    --popover: 220 20% 96.1%;
-    --popover-foreground: 224 71% 4%;
+    --popover: 220 100% 99%;
+    --popover-foreground: 224 71% 10%;
 
-    --card: 220 20% 96.1%;
-    --card-foreground: 224 71% 4%;
+    --card: 220 100% 99%;
+    --card-foreground: 224 71% 10%;
 
-    --border: 220 15% 88%;
-    --input: 220 15% 88%;
+    --border: 220 30% 90%;
+    --input: 220 30% 90%;
 
-    --primary: 180 100% 35%; /* Vibrant Teal */
-    --primary-foreground: 180 100% 98%;
+    --primary: 217 91% 60%; /* Vibrant Blue */
+    --primary-foreground: 210 40% 98%;
 
-    --secondary: 180 90% 90%; /* Light Teal */
-    --secondary-foreground: 180 90% 20%;
+    --secondary: 217 90% 94%;
+    --secondary-foreground: 217 91% 30%;
 
-    --accent: 30 100% 50%; /* Vibrant Orange */
-    --accent-foreground: 30 100% 98%;
+    --accent: 260 100% 65%; /* Purple Accent */
+    --accent-foreground: 260 100% 98%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 180 100% 45%; /* Teal for ring */
+    --ring: 217 91% 60%;
 
-    --radius: 0.5rem;
+    --radius: 0.75rem;
 
-    /* Sidebar specific colors, light mode */
-    --sidebar-background: 180 100% 10%; /* Dark Teal */
-    --sidebar-foreground: 180 100% 85%;
-    --sidebar-primary: 180 90% 70%;
-    --sidebar-primary-foreground: 180 90% 98%;
-    --sidebar-accent: 180 80% 40%;
-    --sidebar-accent-foreground: 180 80% 90%;
-    --sidebar-border: 180 100% 15%;
-    --sidebar-ring: 180 90% 60%;
-    --chart-1: 180 100% 35%; /* primary */
-    --chart-2: 30 100% 50%; /* accent */
-    --chart-3: 210 40% 56%;
-    --chart-4: 160 60% 45%;
-    --chart-5: 340 80% 55%;
+    /* Sidebar - retains its own distinct look */
+    --sidebar-background: 225 73% 15%;
+    --sidebar-foreground: 225 20% 85%;
+    --sidebar-primary: 217 91% 70%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 217 91% 60%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 225 73% 20%;
+    --sidebar-ring: 217 91% 70%;
+
+    --chart-1: 217 91% 60%;
+    --chart-2: 260 100% 65%;
+    --chart-3: 180 80% 45%;
+    --chart-4: 30 90% 55%;
+    --chart-5: 340 85% 60%;
   }
 
   .dark {
-    --background: 220 20% 5%;
-    --foreground: 220 20% 96.1%;
+    /* New Blue Theme - Dark Mode */
+    --background: 222 84% 4.9%; /* Dark Blue */
+    --foreground: 210 40% 98%;
 
-    --muted: 220 10% 15%;
-    --muted-foreground: 220 10% 65%;
+    --muted: 217 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
 
-    --popover: 220 20% 5%;
-    --popover-foreground: 220 20% 96.1%;
+    --popover: 222 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
 
-    --card: 220 20% 5%;
-    --card-foreground: 220 20% 96.1%;
+    --card: 222 84% 4.9%;
+    --card-foreground: 210 40% 98%;
 
-    --border: 220 10% 20%;
-    --input: 220 10% 20%;
+    --border: 217 32.6% 17.5%;
+    --input: 217 32.6% 17.5%;
 
-    --primary: 180 100% 45%; /* Brighter Teal for dark mode */
-    --primary-foreground: 180 100% 98%;
+    --primary: 217 91% 60%; /* Vibrant Blue */
+    --primary-foreground: 210 40% 98%;
 
-    --secondary: 180 90% 15%; /* Darker Teal */
-    --secondary-foreground: 180 90% 85%;
+    --secondary: 217 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
 
-    --accent: 30 100% 60%; /* Brighter Orange for dark mode */
-    --accent-foreground: 30 100% 98%;
+    --accent: 260 100% 70%; /* Vibrant Purple */
+    --accent-foreground: 210 40% 98%;
 
-    --destructive: 0 63% 31%;
+    --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 180 100% 55%;
+    --ring: 217 91% 60%;
     
-    /* Sidebar specific colors for dark mode */
-    --sidebar-background: 220 20% 8%; /* Dark Blue-Gray */
-    --sidebar-foreground: 220 20% 80%;
-    --sidebar-primary: 180 90% 65%; /* Teal */
-    --sidebar-primary-foreground: 180 90% 98%;
-    --sidebar-accent: 180 80% 55%;
-    --sidebar-accent-foreground: 180 80% 95%;
-    --sidebar-border: 220 20% 12%;
-    --sidebar-ring: 180 90% 75%;
-    --chart-1: 180 100% 45%; /* dark primary */
-    --chart-2: 30 100% 60%; /* dark accent */
-    --chart-3: 210 40% 66%;
-    --chart-4: 160 60% 55%;
-    --chart-5: 340 80% 65%;
+    /* Sidebar */
+    --sidebar-background: 225 73% 12%; /* Even Darker Blue/Purple */
+    --sidebar-foreground: 225 20% 85%;
+    --sidebar-primary: 217 91% 65%;
+    --sidebar-primary-foreground: 210 40% 98%;
+    --sidebar-accent: 217 91% 55%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 225 73% 17%;
+    --sidebar-ring: 217 91% 65%;
+    
+    --chart-1: 217 91% 60%;
+    --chart-2: 260 100% 70%;
+    --chart-3: 180 80% 50%;
+    --chart-4: 30 90% 60%;
+    --chart-5: 340 85% 65%;
   }
 }
 
@@ -109,6 +113,16 @@ body {
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
+    /* Thick Blue Gradient Background */
+    @apply bg-gradient-to-br from-blue-900 via-slate-900 to-indigo-950;
+  }
+
+  .dark body {
+    @apply bg-gradient-to-br from-blue-900 via-slate-900 to-indigo-950;
+  }
+  
+  body:not(.dark) {
+    @apply bg-gradient-to-br from-blue-200 via-slate-100 to-indigo-200;
   }
 
   /* Custom prose styles for blog content font sizes */
