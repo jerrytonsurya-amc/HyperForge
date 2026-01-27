@@ -20,6 +20,9 @@ export interface BlogData {
   writerName: string;
   tone?: string;
   authenticityScore?: number | null;
+  seoScore?: number | null;
+  informationGainScore?: number | null;
+  readinessScore?: number | null;
   workspaceId?: string | null;
   reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
@@ -121,6 +124,9 @@ export const saveBlogPost = async (
   writerName: string,
   tone?: string,
   authenticityScore?: number | null,
+  seoScore?: number | null,
+  informationGainScore?: number | null,
+  readinessScore?: number | null
 ): Promise<string> => {
   try {
     const docRef = await addDoc(collection(db, 'blogs'), {
@@ -132,6 +138,9 @@ export const saveBlogPost = async (
       writerName,
       tone: tone || null,
       authenticityScore: authenticityScore ?? null,
+      seoScore: seoScore ?? null,
+      informationGainScore: informationGainScore ?? null,
+      readinessScore: readinessScore ?? null,
       workspaceId: null,
       reviewStatus: 'draft',
       comments: [],

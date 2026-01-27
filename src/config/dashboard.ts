@@ -8,6 +8,7 @@ import {
   TextQuote,
   BookText,
   LayoutList,
+  BarChart3,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -57,6 +58,12 @@ export const navItems: NavItem[] = [
     href: '/dashboard/workspaces',
     icon: Users,
     allowedRoles: [ROLES.REVIEWER, ROLES.ADMIN], 
+  },
+  {
+    title: 'Reports',
+    href: '/dashboard/reports',
+    icon: BarChart3,
+    allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
   },
   {
     title: 'Compliance',
