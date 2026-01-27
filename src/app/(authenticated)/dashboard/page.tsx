@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, BarChart3, TrendingUp, Compass, CheckCircle, Shield } from "lucide-react";
+import { Loader2, BarChart3, TrendingUp, Compass, CheckCircle, Bot } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -25,10 +25,16 @@ const ResponsiveContainer = dynamic(
 );
 
 // A gauge-like stat card for average scores
-const StatGaugeCard = ({ title, value, icon: Icon, description }: { title: string, value: number, icon: React.ElementType, description: string }) => {
+const StatGaugeCard = ({ title, value, icon: Icon, description, lowerIsBetter = false }: { title: string, value: number, icon: React.ElementType, description: string, lowerIsBetter?: boolean }) => {
     let scoreColor = "bg-destructive";
-    if (value > 75) scoreColor = "bg-green-500";
-    else if (value > 40) scoreColor = "bg-yellow-500";
+
+    if(lowerIsBetter) {
+      if (value < 15) scoreColor = "bg-green-500";
+      else if (value < 50) scoreColor = "bg-yellow-500";
+    } else {
+      if (value > 75) scoreColor = "bg-green-500";
+      else if (value > 40) scoreColor = "bg-yellow-500";
+    }
   
     return (
       <Card>
@@ -202,7 +208,7 @@ export default function DashboardPage() {
             <>
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <StatGaugeCard title="Avg. SEO Score" value={metrics.avgSeoScore} icon={TrendingUp} description="Average on-page SEO effectiveness." />
-                    <StatGaugeCard title="Avg. AI Authenticity" value={100 - metrics.avgAiScore} icon={Shield} description="Average human-likeness score. Higher is better." />
+                    <StatGaugeCard title="Avg. AI Score" value={metrics.avgAiScore} icon={Bot} description="Average AI content score. Lower is better." lowerIsBetter />
                     <StatGaugeCard title="Avg. Information Gain" value={metrics.avgInfoGainScore} icon={Compass} description="Average score for originality and value." />
                     <StatGaugeCard title="Avg. Readiness Score" value={metrics.avgReadinessScore} icon={CheckCircle} description="Average score for publish-readiness." />
                 </div>
