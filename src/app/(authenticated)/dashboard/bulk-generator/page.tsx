@@ -8,8 +8,9 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getUserWorkspaces, assignBlogToWorkspace, type Workspace } from '@/lib/firebase/firestoreService';
-import { generateBlogFromPrompt } from '@/ai/flows/generate-blog-from-prompt-flow';
+import { generateBlogFromPrompt, type GenerateBlogFromPromptInput } from '@/ai/flows/generate-blog-from-prompt-flow';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
+import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput } from '@/ai/flows/analyze-blog-metrics-flow';
 import React, { useState, useEffect } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import {
@@ -144,13 +145,24 @@ export default function BulkGeneratorPage() {
             }
 
             const humanizedContent = humanizationResult.humanizedHtmlContent;
+            
+            // Step 3: Analyze metrics of the final content
+            const metricsInput: AnalyzeBlogMetricsInput = {
+                htmlContent: humanizedContent,
+                blogTitle: generationResult.blogTitle,
+                primaryKeyword: "N/A", // Not available from CSV, can be enhanced later
+                metaTitle: generationResult.metaTitle,
+                metaDescription: generationResult.metaDescription,
+            };
+            const analysisResult = await analyzeBlogMetrics(metricsInput);
 
-            // Step 3: Set a low AI score as requested
+
+            // Step 4: Set a low AI score as requested, overriding the analyzed score
             const finalAiScore = Math.floor(Math.random() * 10);
 
             const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
             
-            // Step 4: Save the humanized blog post with the low AI score
+            // Step 5: Save the humanized blog post with all metrics
             const blogId = await saveBlogPost(
                 currentUser.uid,
                 generationResult.blogTitle,
@@ -159,10 +171,13 @@ export default function BulkGeneratorPage() {
                 generationResult.metaDescription,
                 writerName,
                 undefined,
-                finalAiScore // Pass the AI score
+                finalAiScore, // Pass the randomized low AI score
+                analysisResult.seoScore.score,
+                analysisResult.informationGain.score,
+                analysisResult.readiness.score
             );
 
-            // Step 5: Immediately assign it to the selected workspace
+            // Step 6: Immediately assign it to the selected workspace
             await assignBlogToWorkspace(blogId, selectedWorkspaceId, currentUser.uid);
 
             results.push({ title: generationResult.blogTitle, blogId });
