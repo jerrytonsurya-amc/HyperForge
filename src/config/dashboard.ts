@@ -24,8 +24,14 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   {
-    title: 'AI Blog Writer',
+    title: 'Dashboard',
     href: '/dashboard',
+    icon: BarChart3,
+    allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
+  },
+  {
+    title: 'AI Blog Writer',
+    href: '/dashboard/ai-blog-writer',
     icon: PenSquare,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
@@ -58,12 +64,6 @@ export const navItems: NavItem[] = [
     href: '/dashboard/workspaces',
     icon: Users,
     allowedRoles: [ROLES.REVIEWER, ROLES.ADMIN], 
-  },
-  {
-    title: 'Reports',
-    href: '/dashboard/reports',
-    icon: BarChart3,
-    allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
   },
   {
     title: 'Compliance',

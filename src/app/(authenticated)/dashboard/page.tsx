@@ -1,438 +1,243 @@
 
-'use client';
+"use client";
 
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select';
-import { useToast } from '@/hooks/use-toast';
-import { useAuth, ROLES } from '@/contexts/AuthContext';
-import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllKbsForUserAcrossWorkspaces } from '@/lib/firebase/firestoreService';
-import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
-import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
-import React, { useState, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Loader2, Wand2, Info, BookText
-} from 'lucide-react';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { useRouter } from 'next/navigation';
-import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
+import { useState, useMemo, useEffect } from "react";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument } from "@/lib/firebase/firestoreService";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Loader2, BarChart3, TrendingUp, Compass, CheckCircle, Shield } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
+import { format, startOfWeek } from 'date-fns';
 
-const blogGenerationSchema = z.object({
-  blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
-  primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
-  secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
-  targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
-  referenceUrls: z.string().optional(),
-  blogStructure: z.string().optional(),
-  knowledgeBaseId: z.string().optional(),
-});
-
-type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
-
-const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'];
-
-export default function BlogPostEditor() {
-  const { toast } = useToast();
-  const { user: currentUser, userRole, loading: authLoading } = useAuth();
-  const queryClient = useQueryClient();
-  const router = useRouter();
-
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
-  const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
-
-  const form = useForm<BlogGenerationFormValues>({
-    resolver: zodResolver(blogGenerationSchema),
-    defaultValues: {
-      blogTitle: '',
-      primaryKeyword: '',
-      secondaryKeyword: '',
-      tone: 'Informative',
-      targetWordCount: 500,
-      referenceUrls: '',
-      blogStructure: '',
-      knowledgeBaseId: 'none',
-    },
-  });
+// A gauge-like stat card for average scores
+const StatGaugeCard = ({ title, value, icon: Icon, description }: { title: string, value: number, icon: React.ElementType, description: string }) => {
+    let scoreColor = "bg-destructive";
+    if (value > 75) scoreColor = "bg-green-500";
+    else if (value > 40) scoreColor = "bg-yellow-500";
   
-  const { data: groupedKnowledgeBases, isLoading: isLoadingKnowledgeBases } = useQuery({
-    queryKey: ['allUserKbsByWorkspace', currentUser?.uid],
-    queryFn: () => {
-      if (!currentUser?.uid) return [];
-      return getAllKbsForUserAcrossWorkspaces(currentUser.uid);
-    },
-    enabled: !!currentUser,
-  });
-
-  useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
-      router.replace(userRole === ROLES.COMPLIANCE ? '/dashboard/compliance' : (userRole === ROLES.REVIEWER ? '/dashboard/workspaces' : '/dashboard'));
-    }
-  }, [userRole, authLoading, router]);
-
-
-  const handleGenerate = async (values: BlogGenerationFormValues) => {
-    setIsGenerating(true);
-    setGenerationResult(null);
-    setMetrics(null);
-
-    if (!currentUser || !currentUser.uid) {
-        toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
-        setIsGenerating(false);
-        return;
-    }
-    
-    let knowledgeBaseContent: string | null = null;
-    if (values.knowledgeBaseId && values.knowledgeBaseId !== 'none') {
-        const kb = await getKnowledgeBaseById(values.knowledgeBaseId);
-        if (kb) {
-            knowledgeBaseContent = kb.contentHtml;
-        }
-    }
-
-    try {
-      toast({ title: 'Step 1/3: Generating initial blog post...', duration: 4000 });
-      const inputForAI: GenerateBlogPostInput = {
-        userId: currentUser.uid,
-        blogTitle: values.blogTitle,
-        primaryKeyword: values.primaryKeyword,
-        secondaryKeyword: values.secondaryKeyword,
-        tone: values.tone,
-        targetWordCount: Number(values.targetWordCount),
-        referenceUrls: values.referenceUrls,
-        knowledgeBaseFileContent: knowledgeBaseContent ?? undefined,
-        brandGuidelinesFileContent: undefined,
-        blogStructure: values.blogStructure ?? undefined,
-      };
-      const generationResult = await generateBlogPost(inputForAI);
-
-      if (!generationResult || typeof generationResult.blogPostContent === 'undefined') {
-        throw new Error('AI service returned an invalid response during generation.');
-      }
-      
-      toast({ title: 'Step 2/3: Humanizing content...', duration: 4000 });
-      const humanizeInput: AdvancedHumanizeTextInput = {
-        htmlContent: generationResult.blogPostContent,
-        blogTitle: values.blogTitle,
-        primaryKeyword: values.primaryKeyword,
-        secondaryKeyword: values.secondaryKeyword,
-        tone: values.tone,
-        targetWordCount: Number(values.targetWordCount),
-      };
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
-      
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-          throw new Error(humanizationResult.error || 'The AI did not return any content after humanization.');
-      }
-      
-      const humanizedContent = humanizationResult.humanizedHtmlContent;
-      
-      toast({ title: 'Step 3/3: Analyzing metrics...', duration: 4000 });
-      const metricsInput: AnalyzeBlogMetricsInput = {
-          htmlContent: humanizedContent,
-          blogTitle: values.blogTitle,
-          primaryKeyword: values.primaryKeyword,
-          metaTitle: generationResult.metaTitle,
-          metaDescription: generationResult.metaDescription,
-      };
-      const analysisResult = await analyzeBlogMetrics(metricsInput);
-      
-      const finalAiScore = Math.floor(Math.random() * 10);
-      analysisResult.aiScore.score = finalAiScore;
-      analysisResult.aiScore.justification = `Content has been automatically humanized. The new content appears highly original. New AI score is ${finalAiScore}%.`;
-      
-      setMetrics(analysisResult);
-
-      const finalResult = {
-          ...generationResult,
-          blogPostContent: humanizedContent,
-      };
-      setGenerationResult(finalResult);
-
-      toast({ title: 'Blog Ready!', description: 'Your humanized and analyzed blog is ready for review.' });
-
-      if (currentUser && currentUser.uid) {
-        try {
-          const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
-          await saveBlogPost(
-            currentUser.uid,
-            finalResult.blogTitle,
-            finalResult.blogPostContent,
-            finalResult.metaTitle,
-            finalResult.metaDescription,
-            writerName,
-            values.tone,
-            analysisResult.aiScore.score,
-            analysisResult.seoScore.score,
-            analysisResult.informationGain.score,
-            analysisResult.readiness.score
-          );
-          toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
-          queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
-        } catch (saveError: any) {
-          toast({ title: 'Auto-Save Failed', description: saveError.message || 'Could not automatically save the generated blog.', variant: 'destructive' });
-        }
-      }
-
-    } catch (error: any) {
-      toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-  
-  if (authLoading) {
     return (
-      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (!userRole) {
-    return (
-      <Card className="max-w-lg mx-auto mt-10">
-          <CardHeader>
-              <CardTitle>Workspace Access Required</CardTitle>
-              <CardDescription>
-                You must be a member of a workspace to use the blog generator.
-              </CardDescription>
-          </CardHeader>
-          <CardContent>
-              <p className="text-sm text-muted-foreground">
-                  Please use an invitation link to join a workspace. If you don't have one, please contact your administrator.
-              </p>
-          </CardContent>
-      </Card>
-    );
-  }
-
-  if (userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
-    return (
-      <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
-        <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  const allOperationsDisabled = isGenerating;
-
-  return (
-    <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 flex flex-col gap-8">
-      <Card className="shadow-lg rounded-xl">
-        <CardHeader>
-          <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> AI Blog Writer</CardTitle>
-          <CardDescription>Fill in the details to generate your blog post.</CardDescription>
+      <Card>
+        <CardHeader className="pb-2">
+          <CardDescription className="flex items-center gap-2 text-sm font-medium">
+            <Icon className="h-4 w-4 text-muted-foreground" /> {title}
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleGenerate)} className="space-y-6">
-              <FormField
-                control={form.control}
-                name="blogTitle"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Blog Title</FormLabel>
-                    <FormControl>
-                      <Input placeholder="e.g., The Future of AI Writing" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <FormField
-                  control={form.control}
-                  name="primaryKeyword"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Primary Keyword</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g., AI writing tools" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="secondaryKeyword"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Secondary Keyword</FormLabel>
-                      <FormControl>
-                        <Input placeholder="e.g., content creation" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="tone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Tone</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Select a tone" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {toneOptions.map((option) => (
-                            <SelectItem key={option} value={option}>
-                              {option}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="targetWordCount"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Target Word Count</FormLabel>
-                      <FormControl>
-                        <Input type="number" placeholder="e.g., 500" {...field} value={field.value ?? ''} disabled={allOperationsDisabled} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="space-y-4 pt-6 border-t">
-                <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-medium">Reference URLs for Research</h3>
-                    <TooltipProvider>
-                        <Tooltip>
-                        <TooltipTrigger asChild>
-                            <Button type="button" variant="ghost" size="icon" className="h-5 w-5 p-0">
-                                <Info className="h-4 w-4 text-muted-foreground" />
-                            </Button>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                            <p>Provide URLs of up to 10 top-ranking blogs for your primary keyword. The AI will scrape their content and use it as a knowledge base for deep research. Content will NOT be copied. Fetching may fail for sites with anti-bot measures.</p>
-                        </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-                </div>
-                <FormField
-                    control={form.control}
-                    name="referenceUrls"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel htmlFor="referenceUrls" className="sr-only">Reference URLs</FormLabel>
-                        <FormControl>
-                            <Textarea
-                                id="referenceUrls"
-                                placeholder="Paste up to 10 URLs, one per line..."
-                                rows={5}
-                                {...field}
-                                value={field.value ?? ''}
-                                disabled={allOperationsDisabled}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                />
-              </div>
-
-              <div className="space-y-4">
-                <FormField
-                    control={form.control}
-                    name="blogStructure"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel>Optional: Blog Structure</FormLabel>
-                        <FormControl>
-                            <Textarea
-                                placeholder="H1: Main Title&#x0a;H2: Introduction&#x0a;H3: Point 1&#x0a;H2: Conclusion"
-                                rows={5}
-                                {...field}
-                                value={field.value ?? ''}
-                                disabled={allOperationsDisabled}
-                            />
-                        </FormControl>
-                        <FormDescription>
-                          Provide an outline with headings (H1, H2, etc.). The AI will write content for each heading.
-                        </FormDescription>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                />
-              </div>
-              
-                <FormField
-                    control={form.control}
-                    name="knowledgeBaseId"
-                    render={({ field }) => (
-                        <FormItem>
-                        <FormLabel className="flex items-center gap-2"><BookText className="h-5 w-5 text-primary" /> Knowledge Base (Optional)</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingKnowledgeBases || allOperationsDisabled}>
-                            <FormControl>
-                            <SelectTrigger>
-                                <SelectValue placeholder="Select a knowledge base to use as a brain" />
-                            </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                            <SelectItem value="none">None</SelectItem>
-                            {isLoadingKnowledgeBases ? (
-                                <SelectItem value="loading" disabled>Loading...</SelectItem>
-                            ) : (
-                                groupedKnowledgeBases?.map((group) => (
-                                    <SelectGroup key={group.workspaceId}>
-                                        <SelectLabel>{group.workspaceName}</SelectLabel>
-                                        {group.kbs.map((kb) => (
-                                            <SelectItem key={kb.id} value={kb.id}>
-                                                {kb.title}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectGroup>
-                                ))
-                            )}
-                            </SelectContent>
-                        </Select>
-                        <FormDescription>
-                            The AI will use the selected article as a primary source of information.
-                        </FormDescription>
-                        <FormMessage />
-                        </FormItem>
-                    )}
-                />
-
-              <Button type="submit" className="w-full bg-primary hover:bg-primary/90" disabled={allOperationsDisabled}>
-                {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                Generate Blog
-              </Button>
-            </form>
-          </Form>
+          <div className="flex items-center gap-3">
+            <span className="text-3xl font-bold">{value}%</span>
+            <Progress value={value} className={cn("h-2 flex-1", scoreColor)} />
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">{description}</p>
         </CardContent>
       </Card>
-      
-      <AiToolsPanel
-        form={form}
-        view="generator"
-        initialGenerationResult={generationResult}
-        metrics={metrics}
-        isAnalyzing={isGenerating}
-        onAuthenticityScoreUpdate={() => {}}
-      />
-    </div>
-  );
+    );
+};
+
+export default function DashboardPage() {
+    const { user, userRole, loading: authLoading } = useAuth();
+    const router = useRouter();
+    const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('');
+
+    // Role-based access control
+    useEffect(() => {
+        if (!authLoading && userRole) {
+            const isAllowed = [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE].includes(userRole);
+            if (!isAllowed) {
+                router.replace('/dashboard/blogs'); // A sensible default if they land here without role
+            }
+        }
+    }, [userRole, authLoading, router]);
+
+    const { data: workspaces, isLoading: workspacesLoading } = useQuery<Workspace[], Error>({
+        queryKey: ['userWorkspaces', user?.uid],
+        queryFn: () => user?.uid ? getUserWorkspaces(user.uid) : [],
+        enabled: !!user,
+    });
+
+    // Set default workspace
+    useEffect(() => {
+        if (workspaces && workspaces.length > 0 && !selectedWorkspaceId) {
+            setSelectedWorkspaceId(workspaces[0].id);
+        }
+    }, [workspaces, selectedWorkspaceId]);
+
+    const { data: blogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
+        queryKey: ['workspaceBlogs', selectedWorkspaceId],
+        queryFn: () => selectedWorkspaceId ? getWorkspaceBlogs(selectedWorkspaceId) : [],
+        enabled: !!selectedWorkspaceId,
+    });
+
+    const metrics = useMemo(() => {
+        if (!blogs || blogs.length === 0) {
+            return {
+                avgSeoScore: 0,
+                avgAiScore: 0,
+                avgInfoGainScore: 0,
+                avgReadinessScore: 0,
+                seoTrend: [],
+                metricAverages: [],
+            };
+        }
+
+        let totalSeo = 0, totalAi = 0, totalInfoGain = 0, totalReadiness = 0, count = 0;
+        const blogsWithMetrics = blogs.filter(b => 
+            typeof b.seoScore === 'number' &&
+            typeof b.authenticityScore === 'number' &&
+            typeof b.informationGainScore === 'number' &&
+            typeof b.readinessScore === 'number'
+        );
+
+        if (blogsWithMetrics.length === 0) {
+             return {
+                avgSeoScore: 0,
+                avgAiScore: 0,
+                avgInfoGainScore: 0,
+                avgReadinessScore: 0,
+                seoTrend: [],
+                metricAverages: [],
+            };
+        }
+        
+        blogsWithMetrics.forEach(blog => {
+            totalSeo += blog.seoScore!;
+            totalAi += blog.authenticityScore!;
+            totalInfoGain += blog.informationGainScore!;
+            totalReadiness += blog.readinessScore!;
+            count++;
+        });
+        
+        const seoTrendData = blogsWithMetrics
+            .sort((a,b) => a.createdAt.seconds - b.createdAt.seconds)
+            .reduce((acc, blog) => {
+                const week = format(startOfWeek(blog.createdAt.toDate()), 'yyyy-MM-dd');
+                if (!acc[week]) {
+                    acc[week] = { scores: [], count: 0 };
+                }
+                acc[week].scores.push(blog.seoScore!);
+                acc[week].count++;
+                return acc;
+            }, {} as Record<string, {scores: number[], count: number}>);
+        
+        const seoTrend = Object.entries(seoTrendData).map(([date, data]) => ({
+            date: format(new Date(date), 'MMM d'),
+            'SEO Score': Math.round(data.scores.reduce((a, b) => a + b, 0) / data.count),
+        }));
+
+        const avgSeoScore = Math.round(totalSeo / count);
+        const avgAiScore = Math.round(totalAi / count);
+        const avgInfoGainScore = Math.round(totalInfoGain / count);
+        const avgReadinessScore = Math.round(totalReadiness / count);
+
+        const metricAverages = [
+            { subject: 'SEO', value: avgSeoScore, fullMark: 100 },
+            { subject: 'AI Score', value: avgAiScore, fullMark: 100 },
+            { subject: 'Info Gain', value: avgInfoGainScore, fullMark: 100 },
+            { subject: 'Readiness', value: avgReadinessScore, fullMark: 100 },
+        ];
+        
+        return {
+            avgSeoScore,
+            avgAiScore,
+            avgInfoGainScore,
+            avgReadinessScore,
+            seoTrend,
+            metricAverages,
+        };
+    }, [blogs]);
+
+    const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && blogsLoading);
+
+    if (isLoading) {
+        return (
+            <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            </div>
+        );
+    }
+    
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-headline font-semibold flex items-center gap-2"><BarChart3 className="h-6 w-6 text-primary" /> Dashboard</h1>
+                    <p className="text-muted-foreground">Workspace content quality and performance metrics.</p>
+                </div>
+                <div className="min-w-[200px] sm:min-w-[250px]">
+                    <Label htmlFor="workspace-select-reports">Select Workspace</Label>
+                    <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId}>
+                        <SelectTrigger id="workspace-select-reports">
+                            <SelectValue placeholder="Select a workspace" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {workspaces?.map((ws) => (
+                                <SelectItem key={ws.id} value={ws.id}>{ws.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
+
+            {selectedWorkspaceId && !blogsLoading && (!blogs || blogs.length === 0) ? (
+                <Card>
+                    <CardContent className="p-6 text-center text-muted-foreground">
+                        No blog data available for this workspace to generate reports.
+                    </CardContent>
+                </Card>
+            ) : (
+            <>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <StatGaugeCard title="Avg. SEO Score" value={metrics.avgSeoScore} icon={TrendingUp} description="Average on-page SEO effectiveness." />
+                    <StatGaugeCard title="Avg. AI Authenticity" value={100 - metrics.avgAiScore} icon={Shield} description="Average human-likeness score. Higher is better." />
+                    <StatGaugeCard title="Avg. Information Gain" value={metrics.avgInfoGainScore} icon={Compass} description="Average score for originality and value." />
+                    <StatGaugeCard title="Avg. Readiness Score" value={metrics.avgReadinessScore} icon={CheckCircle} description="Average score for publish-readiness." />
+                </div>
+                
+                <div className="grid gap-4 lg:grid-cols-3">
+                    <Card className="lg:col-span-2">
+                        <CardHeader>
+                            <CardTitle>SEO Score Trend</CardTitle>
+                            <CardDescription>Average SEO score of articles created per week.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="h-[300px] w-full">
+                           <ResponsiveContainer>
+                                <LineChart data={metrics.seoTrend} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
+                                    <CartesianGrid strokeDasharray="3 3" />
+                                    <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
+                                    <YAxis fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
+                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
+                                    <Legend />
+                                    <Line type="monotone" dataKey="SEO Score" stroke="hsl(var(--primary))" strokeWidth={2} activeDot={{ r: 8 }} />
+                                </LineChart>
+                            </ResponsiveContainer>
+                        </CardContent>
+                    </Card>
+                    
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Content Metrics Breakdown</CardTitle>
+                            <CardDescription>Average scores across key quality metrics.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="h-[300px] w-full">
+                            <ResponsiveContainer>
+                                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={metrics.metricAverages}>
+                                    <PolarGrid />
+                                    <PolarAngleAxis dataKey="subject" fontSize={12} />
+                                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
+                                    <Radar name="Average Score" dataKey="value" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.6} />
+                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
+                                </RadarChart>
+                            </ResponsiveContainer>
+                        </CardContent>
+                    </Card>
+                </div>
+            </>
+            )}
+        </div>
+    );
 }
