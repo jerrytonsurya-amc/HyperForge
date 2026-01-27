@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { navItems } from "@/config/dashboard";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
-import { Menu, Bot } from "lucide-react";
+import { Menu, PenSquare } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo } from "react";
@@ -59,7 +59,7 @@ export function AppHeader() {
 
       <div className="flex w-full items-center justify-between">
         <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-foreground ml-2">
-            <Bot className="h-7 w-7 text-primary" />
+            <PenSquare className="h-7 w-7 text-primary" />
             <span className="text-lg hidden sm:inline-block">Textify AI</span>
         </Link>
         <div className="flex items-center gap-2 md:gap-4">

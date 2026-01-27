@@ -1,6 +1,6 @@
 
 import { ThemeToggle } from "@/components/layout/theme-toggle";
-import { Bot } from "lucide-react";
+import { PenSquare } from "lucide-react";
 import Link from "next/link";
 
 export default function UnauthenticatedLayout({
@@ -15,7 +15,7 @@ export default function UnauthenticatedLayout({
       </div>
       <div className="mb-8 flex flex-col items-center">
         <Link href="/" className="flex items-center gap-2 text-primary font-headline mb-2">
-          <Bot className="h-10 w-10" />
+          <PenSquare className="h-10 w-10" />
           <span className="text-3xl font-semibold">Textify AI</span>
         </Link>
         <p className="text-muted-foreground text-center">AI assistant</p>
