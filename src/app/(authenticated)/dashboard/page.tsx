@@ -49,7 +49,7 @@ const StatGaugeCard = ({ title, value, icon: Icon, description, lowerIsBetter = 
         <CardContent>
           <div className="flex items-center gap-3">
             <span className="text-3xl font-bold">{value}%</span>
-            <Progress value={value} className={cn("h-2 flex-1", scoreColorClass)} indicatorClassName={scoreColorClass} />
+            <Progress value={value} className="h-2 flex-1" indicatorClassName={scoreColorClass} />
           </div>
           <p className="text-xs text-muted-foreground mt-2">{description}</p>
         </CardContent>
