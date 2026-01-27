@@ -24,7 +24,7 @@ body {
     --border: 220 30% 90%;
     --input: 220 30% 90%;
 
-    --primary: 217 91% 60%; /* Vibrant Blue */
+    --primary: 217 91% 45%; /* Darker Blue */
     --primary-foreground: 210 40% 98%;
 
     --secondary: 217 90% 94%;
@@ -36,7 +36,7 @@ body {
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 217 91% 60%;
+    --ring: 217 91% 45%;
 
     --radius: 0.75rem;
 
@@ -74,7 +74,7 @@ body {
     --border: 217 32.6% 17.5%;
     --input: 217 32.6% 17.5%;
 
-    --primary: 217 91% 60%; /* Vibrant Blue */
+    --primary: 217 91% 45%; /* Darker Blue */
     --primary-foreground: 210 40% 98%;
 
     --secondary: 217 32.6% 17.5%;
@@ -86,7 +86,7 @@ body {
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 0 0% 98%;
 
-    --ring: 217 91% 60%;
+    --ring: 217 91% 45%;
     
     /* Sidebar */
     --sidebar-background: 225 73% 12%; /* Even Darker Blue/Purple */
