@@ -3,18 +3,69 @@
 
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserNav } from "@/components/layout/user-nav";
-import { MobileSidebar } from "@/components/layout/mobile-sidebar";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { navItems } from "@/config/dashboard";
+import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
+import { Menu, Bot } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useMemo } from "react";
 
 export function AppHeader() {
+  const pathname = usePathname();
+  const { userRole } = useAuth();
+
+  const filteredNavItems = useMemo(() => {
+    if (!userRole) return [];
+    return navItems.filter(item => 
+      !item.disabled && item.allowedRoles?.includes(userRole)
+    );
+  }, [userRole]);
+
+  const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard';
+
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-white/10 bg-background/50 px-4 backdrop-blur-lg md:px-6">
-      <MobileSidebar />
-      <div className="flex w-full items-center justify-end gap-2 md:gap-4">
-        <div className="flex-1">
-          {/* Future: Breadcrumbs or page title can go here */}
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-white/10 bg-card/60 px-4 backdrop-blur-lg md:px-6">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="shrink-0 h-9 w-9"
+              aria-label="Toggle navigation menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="bottom" align="start">
+              {filteredNavItems.map((item) => (
+                <DropdownMenuItem key={item.href} asChild>
+                  <Link
+                    href={item.href}
+                    className={cn(
+                      "flex items-center gap-3 cursor-pointer",
+                      pathname === item.href && "bg-accent"
+                    )}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    {item.title}
+                  </Link>
+                </DropdownMenuItem>
+              ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+      <div className="flex w-full items-center justify-between">
+        <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-foreground ml-2">
+            <Bot className="h-7 w-7 text-primary" />
+            <span className="text-lg hidden sm:inline-block">Textify AI</span>
+        </Link>
+        <div className="flex items-center gap-2 md:gap-4">
+            <ThemeToggle />
+            <UserNav />
         </div>
-        <ThemeToggle />
-        <UserNav />
       </div>
     </header>
   );
