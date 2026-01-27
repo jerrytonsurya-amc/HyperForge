@@ -69,7 +69,7 @@ export function Sidebar() {
 
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
-      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col text-sidebar-foreground shadow-lg md:flex bg-sidebar/50 backdrop-blur-xl border-r border-white/10">
+      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col text-sidebar-foreground shadow-lg md:flex bg-gradient-to-b from-blue-950 to-slate-900 border-r border-white/10">
         <div className="flex h-16 items-center border-b border-sidebar-border px-6">
           <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground">
             <Bot className="h-7 w-7 text-sidebar-primary" />

@@ -83,7 +83,7 @@ export function MobileSidebar() {
             <Menu className="h-5 w-5" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="flex flex-col p-0 bg-sidebar/50 text-sidebar-foreground backdrop-blur-xl border-r border-white/10">
+        <SheetContent side="left" className="flex flex-col p-0 bg-gradient-to-b from-blue-950 to-slate-900 text-sidebar-foreground border-r border-white/10">
           <SheetHeader className="p-4 border-b border-sidebar-border">
             <SheetTitle className="flex items-center gap-2 text-left">
               <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground" onClick={() => setIsOpen(false)}>
