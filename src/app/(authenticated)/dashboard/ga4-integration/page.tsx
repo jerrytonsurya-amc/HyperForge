@@ -1,44 +1,54 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Link as LinkIcon, Save, Loader2 } from 'lucide-react';
+import { Link as LinkIcon, CheckCircle, XCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { Loader2 } from 'lucide-react';
 
 export default function Ga4IntegrationPage() {
   const { toast } = useToast();
-  const [clientId, setClientId] = useState('');
-  const [clientSecret, setClientSecret] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const searchParams = useSearchParams();
+  const router = useRouter();
 
-  const handleSave = () => {
-    setIsLoading(true);
-    // In a real app, you would save these to a secure backend or environment variable configuration service.
-    // For this example, we'll just simulate a save.
-    setTimeout(() => {
-      if (!clientId || !clientSecret) {
+  const [isConnected, setIsConnected] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    // Check for status from query params after redirect
+    const status = searchParams.get('status');
+    if (status) {
+      if (status === 'success') {
+        setIsConnected(true);
         toast({
-          title: 'Error',
-          description: 'Please provide both Client ID and Client Secret.',
+          title: 'Successfully Connected',
+          description: 'Your Google Analytics account has been connected.',
+        });
+      } else if (status === 'error') {
+        const message = searchParams.get('message') || 'An unknown error occurred.';
+        toast({
+          title: 'Connection Failed',
+          description: decodeURIComponent(message),
           variant: 'destructive',
         });
-        setIsLoading(false);
-        return;
+        setIsConnected(false);
       }
-
-      console.log('Saving credentials (simulation):', { clientId, clientSecret });
-      toast({
-        title: 'Settings Saved (Simulation)',
-        description: 'Your Google Analytics credentials have been saved.',
-      });
-      setIsLoading(false);
-    }, 1000);
-  };
+      // Clean up URL
+      router.replace('/dashboard/ga4-integration');
+    }
+    // In a real app, you'd fetch the connection status from your backend here
+    // For now, we just rely on the query param for the initial connection feedback.
+    setIsLoading(false); 
+  }, [searchParams, router, toast]);
+  
+  if (isLoading) {
+      return <div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin"/></div>
+  }
 
   return (
     <div className="space-y-6">
@@ -53,43 +63,28 @@ export default function Ga4IntegrationPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <Alert>
-            <LinkIcon className="h-4 w-4" />
-            <AlertTitle>Connect Your Account</AlertTitle>
+          <Alert variant={isConnected ? 'default' : 'destructive'}>
+            {isConnected ? <CheckCircle className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
+            <AlertTitle>{isConnected ? 'Connected' : 'Not Connected'}</AlertTitle>
             <AlertDescription>
-              To get started, enter the OAuth 2.0 Client ID and Client Secret you created in the Google Cloud Console. These credentials will not be stored on the client-side.
+              {isConnected
+                ? 'Your application is authorized to access Google Analytics data.'
+                : 'Authorize the application to access your Google Analytics data to enable metrics reporting.'}
             </AlertDescription>
           </Alert>
 
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="clientId">Google Client ID</Label>
-              <Input
-                id="clientId"
-                type="password"
-                placeholder="Enter your Google Client ID"
-                value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="clientSecret">Google Client Secret</Label>
-              <Input
-                id="clientSecret"
-                type="password"
-                placeholder="Enter your Google Client Secret"
-                value={clientSecret}
-                onChange={(e) => setClientSecret(e.target.value)}
-                disabled={isLoading}
-              />
-            </div>
-          </div>
+          {!isConnected ? (
+             <Button asChild>
+                <Link href="/api/auth/google">
+                    Connect Google Analytics
+                </Link>
+             </Button>
+          ) : (
+            <Button variant="destructive">
+                Disconnect (Not Implemented)
+            </Button>
+          )}
 
-          <Button onClick={handleSave} disabled={isLoading || !clientId || !clientSecret}>
-            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            Save Credentials
-          </Button>
         </CardContent>
       </Card>
     </div>
