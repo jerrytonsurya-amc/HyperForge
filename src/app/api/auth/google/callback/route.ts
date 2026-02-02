@@ -1,12 +1,15 @@
 
 import { OAuth2Client } from 'google-auth-library';
 import { NextRequest, NextResponse } from 'next/server';
+import { db } from '@/lib/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 
 export async function GET(req: NextRequest) {
   const url = req.nextUrl;
   const code = url.searchParams.get('code');
   const error = url.searchParams.get('error');
-  
+  const userId = url.searchParams.get('state'); // Read user ID from state
+
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
   if (!baseUrl) {
     throw new Error("NEXT_PUBLIC_BASE_URL environment variable is not set.");
@@ -27,6 +30,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(integrationPageUrl);
   }
 
+  if (!userId) {
+    integrationPageUrl.searchParams.set('status', 'error');
+    integrationPageUrl.searchParams.set('message', 'User could not be identified for saving tokens.');
+    return NextResponse.redirect(integrationPageUrl);
+  }
+
   try {
     if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
       throw new Error("Missing Google OAuth server environment variables.");
@@ -42,16 +51,14 @@ export async function GET(req: NextRequest) {
 
     const { tokens } = await oAuth2Client.getToken(code);
     
-    // **CRITICAL**: In a real application, you MUST securely store these tokens.
-    // For this example, we are just logging them to the server console.
-    // A good approach would be to encrypt the refresh_token and store it in Firestore
-    // in a collection that is only accessible by the server (e.g., using Admin SDK or strict security rules).
-    console.log('Access Token:', tokens.access_token);
-    console.log('Refresh Token:', tokens.refresh_token);
-    console.log('Token Expiry Date:', tokens.expiry_date);
-
-    // Storing tokens would happen here. For example:
-    // await saveGATokensForUser(userId, tokens);
+    // Save tokens to Firestore
+    const tokenDocRef = doc(db, 'ga4_tokens', userId);
+    await setDoc(tokenDocRef, {
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      expiryDate: tokens.expiry_date,
+      updatedAt: serverTimestamp(),
+    }, { merge: true });
 
     integrationPageUrl.searchParams.set('status', 'success');
     return NextResponse.redirect(integrationPageUrl);

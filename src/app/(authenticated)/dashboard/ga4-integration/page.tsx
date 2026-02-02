@@ -10,11 +10,13 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 
 export default function Ga4IntegrationPage() {
   const { toast } = useToast();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { user } = useAuth();
 
   const [isConnected, setIsConnected] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -27,7 +29,7 @@ export default function Ga4IntegrationPage() {
         setIsConnected(true);
         toast({
           title: 'Successfully Connected',
-          description: 'Your Google Analytics account has been connected.',
+          description: 'Your Google Analytics account has been connected and tokens saved.',
         });
       } else if (status === 'error') {
         const message = searchParams.get('message') || 'An unknown error occurred.';
@@ -74,8 +76,8 @@ export default function Ga4IntegrationPage() {
           </Alert>
 
           {!isConnected ? (
-             <Button asChild>
-                <Link href="/api/auth/google">
+             <Button asChild disabled={!user}>
+                <Link href={`/api/auth/google${user ? `?userId=${user.uid}`: ''}`}>
                     Connect Google Analytics
                 </Link>
              </Button>
