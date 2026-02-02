@@ -8,7 +8,6 @@ import { useToast } from '@/hooks/use-toast';
 import { Link as LinkIcon, CheckCircle, XCircle } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useSearchParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -77,9 +76,9 @@ export default function Ga4IntegrationPage() {
 
           {!isConnected ? (
              <Button asChild disabled={!user}>
-                <Link href={`/api/auth/google${user ? `?userId=${user.uid}`: ''}`}>
+                <a href={`/api/auth/google${user ? `?userId=${user.uid}`: ''}`}>
                     Connect Google Analytics
-                </Link>
+                </a>
              </Button>
           ) : (
             <Button variant="destructive">
