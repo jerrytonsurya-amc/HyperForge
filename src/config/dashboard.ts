@@ -9,6 +9,7 @@ import {
   BookText,
   LayoutList,
   BarChart3,
+  Link as LinkIcon,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -70,5 +71,11 @@ export const navItems: NavItem[] = [
     href: '/dashboard/compliance',
     icon: ShieldCheck,
     allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER],
+  },
+  {
+    title: 'GA4 Integration',
+    href: '/dashboard/ga4-integration',
+    icon: LinkIcon,
+    allowedRoles: [ROLES.ADMIN],
   },
 ];
