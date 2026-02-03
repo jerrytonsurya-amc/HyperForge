@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { isGa4Connected } from '@/lib/firebase/firestoreService';
 
 export default function Ga4IntegrationPage() {
   const { toast } = useToast();
@@ -21,6 +22,19 @@ export default function Ga4IntegrationPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    const checkConnectionStatus = async () => {
+      if (user) {
+        setIsLoading(true);
+        const connected = await isGa4Connected(user.uid);
+        setIsConnected(connected);
+        setIsLoading(false);
+      } else {
+        // If there's no user, they can't be connected.
+        setIsConnected(false);
+        setIsLoading(false);
+      }
+    };
+    
     // Check for status from query params after redirect
     const status = searchParams.get('status');
     if (status) {
@@ -41,11 +55,12 @@ export default function Ga4IntegrationPage() {
       }
       // Clean up URL
       router.replace('/dashboard/ga4-integration');
+      setIsLoading(false); // We know the status now
+    } else {
+      // If not coming from a redirect, check the DB.
+      checkConnectionStatus();
     }
-    // In a real app, you'd fetch the connection status from your backend here
-    // For now, we just rely on the query param for the initial connection feedback.
-    setIsLoading(false); 
-  }, [searchParams, router, toast]);
+  }, [user, searchParams, router, toast]);
   
   if (isLoading) {
       return <div className="flex h-64 items-center justify-center"><Loader2 className="h-8 w-8 animate-spin"/></div>

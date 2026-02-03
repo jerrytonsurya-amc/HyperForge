@@ -883,6 +883,17 @@ export const saveScrapedContent = async (userId: string, sourceUrl: string, scra
   }
 };
 
+export const isGa4Connected = async (userId: string): Promise<boolean> => {
+  try {
+    const tokenDocRef = doc(db, 'ga4_tokens', userId);
+    const docSnap = await getDoc(tokenDocRef);
+    return docSnap.exists();
+  } catch (error) {
+    console.error("Error checking GA4 connection status:", error);
+    return false;
+  }
+};
+
 // --- Admin Functions ---
 export const getAllBlogsForAdmin = async (): Promise<BlogDocument[]> => {
   try {
