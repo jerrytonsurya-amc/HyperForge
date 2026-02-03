@@ -8,7 +8,8 @@ export async function GET(req: NextRequest) {
   }
   
   // This should be the publicly accessible URL of your app
-  const redirectUri = `${process.env.NEXT_PUBLIC_BASE_URL}/api/auth/google/callback`;
+  // UPDATED to point to the new client-side callback page
+  const redirectUri = `${process.env.NEXT_PUBLIC_BASE_URL}/dashboard/ga4-integration/callback`;
 
   if (!process.env.NEXT_PUBLIC_BASE_URL) {
     throw new Error("NEXT_PUBLIC_BASE_URL environment variable is not set.");
