@@ -2,3 +2,4 @@
 // /dashboard/ga4-integration/callback/page.tsx (client-side) and
 // /api/auth/google/exchange-code/route.ts (server-side).
 // It can be safely deleted.
+export {};
