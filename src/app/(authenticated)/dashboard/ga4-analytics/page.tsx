@@ -149,15 +149,6 @@ export default function Ga4AnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isError && (
-                        <Alert variant="destructive">
-                            <AlertCircle className="h-4 w-4" />
-                            <AlertTitle>Error Fetching Data</AlertTitle>
-                            <AlertDescription>
-                                {error.message || 'An unknown error occurred.'}
-                            </AlertDescription>
-                        </Alert>
-                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -172,6 +163,18 @@ export default function Ga4AnalyticsPage() {
                                 <TableRow>
                                     <TableCell colSpan={4} className="h-24 text-center">
                                         <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                    </TableCell>
+                                </TableRow>
+                            ) : isError ? (
+                                <TableRow>
+                                    <TableCell colSpan={4} className="h-24 text-center p-4">
+                                         <Alert variant="destructive" className="text-left">
+                                            <AlertCircle className="h-4 w-4" />
+                                            <AlertTitle>Error Fetching Data</AlertTitle>
+                                            <AlertDescription>
+                                                {(error as Error).message || 'An unknown error occurred.'}
+                                            </AlertDescription>
+                                        </Alert>
                                     </TableCell>
                                 </TableRow>
                             ) : reportData && reportData.length > 0 ? (
