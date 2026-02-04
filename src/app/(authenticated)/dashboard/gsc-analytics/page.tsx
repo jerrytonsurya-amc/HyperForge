@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
 import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart } from 'lucide-react';
@@ -22,11 +22,18 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { getGscReport, type GscReportRow } from '@/lib/gsc/actions';
+import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
 import {
     Table,
@@ -41,7 +48,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 export default function GscAnalyticsPage() {
     const { user } = useAuth();
     const { toast } = useToast();
-    const [siteUrl, setSiteUrl] = useState('');
+    const [selectedSiteUrl, setSelectedSiteUrl] = useState('');
     const [submittedSiteUrl, setSubmittedSiteUrl] = useState('');
 
     const [dateRange, setDateRange] = useState<DateRange | undefined>({
@@ -49,7 +56,17 @@ export default function GscAnalyticsPage() {
         to: new Date(),
     });
 
-    const { data: reportData, isLoading, isError, error, refetch, isFetching } = useQuery<GscReportRow[], Error>({
+    const { data: connectionDetails, isLoading: isLoadingConnection, isError: isConnectionError, error: connectionError } = useQuery<GscConnectionDetails | null, Error>({
+        queryKey: ['gscConnectionDetails', user?.uid],
+        queryFn: () => {
+            if (!user?.uid) return null;
+            return getGscConnectionDetails(user.uid);
+        },
+        enabled: !!user,
+        staleTime: Infinity,
+    });
+
+    const { data: reportData, isLoading, isError: isReportError, error: reportError, refetch, isFetching } = useQuery<GscReportRow[], Error>({
       queryKey: ['gscReport', user?.uid, submittedSiteUrl, dateRange],
       queryFn: () => {
         if (!user?.uid || !submittedSiteUrl || !dateRange?.from || !dateRange?.to) {
@@ -61,13 +78,21 @@ export default function GscAnalyticsPage() {
       refetchOnWindowFocus: false,
       retry: false,
     });
+    
+    // Auto-select the first site once connection details are loaded
+    useEffect(() => {
+        if (connectionDetails?.sites && connectionDetails.sites.length > 0 && !selectedSiteUrl) {
+            setSelectedSiteUrl(connectionDetails.sites[0]);
+        }
+    }, [connectionDetails, selectedSiteUrl]);
+
 
     const handleFetchData = () => {
-        if (!siteUrl.trim()) {
-            toast({ title: "Site URL Required", description: "Please enter your Site URL from Google Search Console.", variant: "destructive" });
+        if (!selectedSiteUrl) {
+            toast({ title: "Site URL Required", description: "Please select a site from the dropdown.", variant: "destructive" });
             return;
         }
-        setSubmittedSiteUrl(siteUrl);
+        setSubmittedSiteUrl(selectedSiteUrl);
         setTimeout(() => refetch(), 0);
     };
     
@@ -120,20 +145,42 @@ export default function GscAnalyticsPage() {
              <Card>
                 <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex-grow">
-                        <CardTitle>Enter Site URL</CardTitle>
-                        <CardDescription>Enter the full URL of your site as it appears in GSC (e.g., https://example.com/).</CardDescription>
+                        <CardTitle>Select Site</CardTitle>
+                        <CardDescription>Select your site property from the list below.</CardDescription>
                     </div>
                      <div className="flex items-end gap-2 w-full sm:w-auto">
-                        <div className="flex-grow sm:flex-grow-0">
-                            <Label htmlFor="siteUrlInput" className="sr-only">Site URL</Label>
-                            <Input
-                                id="siteUrlInput"
-                                placeholder="https://example.com"
-                                value={siteUrl}
-                                onChange={(e) => setSiteUrl(e.target.value)}
-                            />
+                        <div className="flex-grow sm:flex-grow-0 sm:w-[300px]">
+                            <Label htmlFor="siteUrlSelect" className="sr-only">Site URL</Label>
+                            {isLoadingConnection ? (
+                                <div className="flex items-center h-10 px-3 text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Loading sites...</div>
+                            ) : isConnectionError ? (
+                                <Alert variant="destructive" className="py-2 px-3">
+                                    <AlertDescription className="text-xs">
+                                        {(connectionError as Error).message || 'Could not load sites.'}
+                                    </AlertDescription>
+                                </Alert>
+                            ) : !connectionDetails?.sites || connectionDetails.sites.length === 0 ? (
+                                <Alert variant="destructive" className="py-2 px-3">
+                                    <AlertDescription className="text-xs">
+                                       No sites found for your connected account.
+                                    </AlertDescription>
+                                </Alert>
+                            ) : (
+                                <Select value={selectedSiteUrl} onValueChange={setSelectedSiteUrl}>
+                                    <SelectTrigger id="siteUrlSelect">
+                                        <SelectValue placeholder="Select a site" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {connectionDetails.sites.map(site => (
+                                            <SelectItem key={site} value={site}>
+                                                {site}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            )}
                         </div>
-                        <Button onClick={handleFetchData} disabled={isFetching || !siteUrl}>
+                        <Button onClick={handleFetchData} disabled={isFetching || !selectedSiteUrl}>
                             {isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <BarChart className="mr-2 h-4 w-4"/>}
                             Fetch Data
                         </Button>
@@ -149,21 +196,21 @@ export default function GscAnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isLoading || isFetching ? (
+                    {isFetching ? (
                         <div className="h-64 flex items-center justify-center">
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
-                    ) : isError ? (
+                    ) : isReportError ? (
                          <Alert variant="destructive" className="text-left">
                             <AlertCircle className="h-4 w-4" />
                             <AlertTitle>Error Fetching Data</AlertTitle>
                             <AlertDescription>
-                                {(error as Error).message || 'An unknown error occurred.'}
+                                {(reportError as Error).message || 'An unknown error occurred.'}
                             </AlertDescription>
                         </Alert>
                     ) : !submittedSiteUrl ? (
                          <div className="h-64 flex items-center justify-center">
-                           <p className="text-muted-foreground text-center">Enter a Site URL and click 'Fetch Data' to see results.</p>
+                           <p className="text-muted-foreground text-center">Select a site and click 'Fetch Data' to see results.</p>
                          </div>
                     ) : !reportData || reportData.length === 0 ? (
                         <div className="h-64 flex items-center justify-center">
@@ -181,8 +228,8 @@ export default function GscAnalyticsPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {reportData.map((row) => (
-                                        <TableRow key={row.page}>
+                                    {reportData.map((row, index) => (
+                                        <TableRow key={row.page + index}>
                                             <TableCell className="font-medium max-w-sm truncate" title={row.page}>{row.page}</TableCell>
                                             <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                             <TableCell className="text-right">{row.impressions.toLocaleString()}</TableCell>

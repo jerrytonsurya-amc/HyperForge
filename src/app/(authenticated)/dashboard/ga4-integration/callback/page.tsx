@@ -60,7 +60,7 @@ export default function GoogleAuthCallbackPage() {
           const response = await fetch('/api/auth/google/exchange-code', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code }),
+            body: JSON.stringify({ code, state }), // Pass state to API
           });
 
           const data = await response.json();
@@ -69,7 +69,7 @@ export default function GoogleAuthCallbackPage() {
             throw new Error(data.message || 'Failed to exchange code for tokens.');
           }
 
-          const { accessToken, refreshToken, expiryDate } = data;
+          const { accessToken, refreshToken, expiryDate, sites } = data; // Get sites from response
 
           if (!accessToken || !refreshToken) {
             throw new Error('Did not receive tokens from server.');
@@ -77,12 +77,16 @@ export default function GoogleAuthCallbackPage() {
           
           const collectionName = service === 'gsc' ? 'gsc_tokens' : 'ga4_tokens';
           const tokenDocRef = doc(db, collectionName, user.uid);
-          const tokenData = {
+          const tokenData: any = {
             accessToken,
             refreshToken,
             expiryDate,
             updatedAt: serverTimestamp(),
           };
+
+          if (service === 'gsc' && sites) {
+            tokenData.sites = sites; // Add sites to the document data
+          }
 
           setDoc(tokenDocRef, tokenData, { merge: true })
             .then(() => {

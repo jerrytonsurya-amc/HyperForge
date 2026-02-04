@@ -113,6 +113,11 @@ export interface ContentResearch {
   createdAt: Timestamp;
 }
 
+export interface GscConnectionDetails {
+  refreshToken: string;
+  sites: string[];
+}
+
 
 // Function to save a new blog post (personal initially)
 export const saveBlogPost = async (
@@ -902,6 +907,24 @@ export const isGscConnected = async (userId: string): Promise<boolean> => {
   } catch (error) {
     console.error("Error checking GSC connection status:", error);
     return false;
+  }
+};
+
+export const getGscConnectionDetails = async (userId: string): Promise<GscConnectionDetails | null> => {
+  try {
+    const tokenDocRef = doc(db, 'gsc_tokens', userId);
+    const docSnap = await getDoc(tokenDocRef);
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      return {
+        refreshToken: data.refreshToken,
+        sites: data.sites || [],
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching GSC connection details:", error);
+    throw new Error("Could not fetch GSC connection details.");
   }
 };
 
