@@ -910,6 +910,26 @@ export const isGscConnected = async (userId: string): Promise<boolean> => {
   }
 };
 
+export const disconnectGoogleService = async (userId: string, service: 'ga4' | 'gsc'): Promise<void> => {
+  if (!userId) {
+    throw new Error("User not authenticated.");
+  }
+  if (!service || (service !== 'ga4' && service !== 'gsc')) {
+    throw new Error("Invalid service specified for disconnection.");
+  }
+
+  const collectionName = service === 'ga4' ? 'ga4_tokens' : 'gsc_tokens';
+  const tokenDocRef = doc(db, collectionName, userId);
+
+  try {
+    await deleteDoc(tokenDocRef);
+  } catch (error) {
+    console.error(`Error disconnecting ${service} for user ${userId}:`, error);
+    throw new Error(`Failed to disconnect ${service.toUpperCase()}. Please try again.`);
+  }
+};
+
+
 export const getGscConnectionDetails = async (userId: string): Promise<GscConnectionDetails | null> => {
   try {
     const tokenDocRef = doc(db, 'gsc_tokens', userId);
