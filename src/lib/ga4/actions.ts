@@ -2,7 +2,7 @@
 'use server';
 
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { OAuth2Client } from 'google-auth-library';
 
@@ -25,7 +25,7 @@ export async function getGa4Report(
     throw new Error('Google Analytics Property ID is required.');
   }
 
-  // 1. Get tokens from Firestore
+  // 1. Get refresh token from Firestore
   const tokenDocRef = doc(db, 'ga4_tokens', userId);
   const tokenSnap = await getDoc(tokenDocRef);
 
@@ -37,29 +37,48 @@ export async function getGa4Report(
 
   const tokens = tokenSnap.data();
 
-  if (!tokens.accessToken || !tokens.refreshToken) {
-    throw new Error('Invalid tokens found in the database.');
+  if (!tokens.refreshToken) {
+    throw new Error('A valid refresh token was not found. Please try reconnecting your Google Analytics account.');
   }
   
-  // 2. Initialize Google Auth and Analytics clients
+  // 2. Initialize Google Auth client and explicitly refresh the token
   const oAuth2Client = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   );
+  
   oAuth2Client.setCredentials({
-    access_token: tokens.accessToken,
     refresh_token: tokens.refreshToken,
-    expiry_date: tokens.expiryDate,
   });
 
+  try {
+    // This is the key step: force a refresh to get a new access token.
+    const { credentials } = await oAuth2Client.refreshAccessToken();
+
+    // 3. Persist the new (or existing) tokens back to the database.
+    await updateDoc(tokenDocRef, {
+        accessToken: credentials.access_token,
+        refreshToken: credentials.refresh_token || tokens.refreshToken, // Google may not always return a new refresh token
+        expiryDate: credentials.expiry_date,
+        updatedAt: serverTimestamp(),
+    });
+    
+  } catch (refreshError: any) {
+      console.error('Failed to refresh Google access token:', refreshError.response?.data || refreshError.message);
+      if (refreshError.response?.data?.error === 'invalid_grant') {
+        // This means the user has revoked access.
+        throw new Error('The authorization has expired or been revoked. Please reconnect your Google account on the integration page.');
+      }
+      throw new Error(`Could not refresh the Google access token. Please try reconnecting. Error: ${refreshError.message}`);
+  }
+
+
+  // 4. Initialize Analytics client with the now-authorized client
   const analyticsDataClient = new BetaAnalyticsDataClient({
     auth: oAuth2Client as any,
   });
   
-  // Ensure access token is fresh
-  await oAuth2Client.getAccessToken();
-
-  // 3. Run the report
+  // 5. Run the report
   try {
     const [response] = await analyticsDataClient.runReport({
       property: `properties/${propertyId}`,
@@ -86,7 +105,7 @@ export async function getGa4Report(
       limit: 50,
     });
 
-    // 4. Format the response
+    // 6. Format the response
     const reportRows: Ga4ReportRow[] = [];
     response.rows?.forEach((row) => {
       reportRows.push({
