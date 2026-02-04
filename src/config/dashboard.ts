@@ -11,6 +11,7 @@ import {
   BarChart3,
   Link as LinkIcon,
   TrendingUp,
+  Search,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -83,6 +84,12 @@ export const navItems: NavItem[] = [
     title: 'GA4 Analytics',
     href: '/dashboard/ga4-analytics',
     icon: TrendingUp,
+    allowedRoles: [ROLES.ADMIN],
+  },
+  {
+    title: 'GSC Analytics',
+    href: '/dashboard/gsc-analytics',
+    icon: Search,
     allowedRoles: [ROLES.ADMIN],
   },
 ];
