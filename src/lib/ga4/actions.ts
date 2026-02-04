@@ -6,18 +6,15 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { OAuth2Client } from 'google-auth-library';
 
-interface Ga4ReportRow {
-  pagePath: string;
-  source: string;
-  users: string;
-  sessions: string;
+interface Ga4SessionReport {
+  totalSessions: string;
 }
 
 export async function getGa4Report(
   userId: string,
   propertyId: string,
   dateRange: { from: Date; to: Date }
-): Promise<Ga4ReportRow[]> {
+): Promise<Ga4SessionReport> {
   if (!userId) {
     throw new Error('User is not authenticated.');
   }
@@ -42,7 +39,6 @@ export async function getGa4Report(
   }
   
   // 2. Initialize Google Auth client with the refresh token.
-  // The library will handle refreshing the access token automatically.
   const oAuth2Client = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
@@ -67,35 +63,18 @@ export async function getGa4Report(
           endDate: dateRange.to.toISOString().split('T')[0],
         },
       ],
-      dimensions: [
-        { name: 'pagePath' },
-        { name: 'sessionSourceMedium' },
-      ],
       metrics: [
-        { name: 'totalUsers' },
         { name: 'sessions' },
       ],
-      orderBys: [
-        {
-          metric: { metricName: 'totalUsers' },
-          desc: true,
-        },
-      ],
-      limit: 50,
     });
 
     // 5. Format the response
-    const reportRows: Ga4ReportRow[] = [];
-    response.rows?.forEach((row) => {
-      reportRows.push({
-        pagePath: row.dimensionValues?.[0].value ?? 'N/A',
-        source: row.dimensionValues?.[1].value ?? 'N/A',
-        users: row.metricValues?.[0].value ?? '0',
-        sessions: row.metricValues?.[1].value ?? '0',
-      });
-    });
-
-    return reportRows;
+    let totalSessions = '0';
+    if (response.rows && response.rows.length > 0) {
+      totalSessions = response.rows[0].metricValues?.[0].value ?? '0';
+    }
+    
+    return { totalSessions };
 
   } catch (error: any) {
     console.error('GA4 API Error:', error);

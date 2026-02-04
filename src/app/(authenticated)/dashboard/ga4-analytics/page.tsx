@@ -22,14 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -52,13 +44,13 @@ export default function Ga4AnalyticsPage() {
       queryKey: ['ga4Report', user?.uid, submittedPropertyId, dateRange],
       queryFn: () => {
         if (!user?.uid || !submittedPropertyId || !dateRange?.from || !dateRange?.to) {
-          return Promise.resolve([]);
+          return Promise.resolve({ totalSessions: '0' });
         }
         return getGa4Report(user.uid, submittedPropertyId, { from: dateRange.from, to: dateRange.to });
       },
-      enabled: false, // Only fetch when handleFetchData is called
+      enabled: false, 
       refetchOnWindowFocus: false,
-       retry: false, // Don't retry on failure, let user initiate
+       retry: false, 
     });
 
     const handleFetchData = () => {
@@ -67,16 +59,17 @@ export default function Ga4AnalyticsPage() {
             return;
         }
         setSubmittedPropertyId(propertyId);
-        setTimeout(() => refetch(), 0); // Use timeout to ensure state update before refetch
+        setTimeout(() => refetch(), 0);
     };
 
+    const displaySessions = reportData?.totalSessions ?? '0';
 
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-headline font-semibold">GA4 Analytics Report</h1>
-                    <p className="text-muted-foreground">Traffic sources for your webpages.</p>
+                    <p className="text-muted-foreground">Overall sessions for your website.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <Popover>
@@ -143,58 +136,34 @@ export default function Ga4AnalyticsPage() {
             
             <Card>
                 <CardHeader>
-                    <CardTitle>Page Traffic Details</CardTitle>
+                    <CardTitle>Total Sessions</CardTitle>
                     <CardDescription>
-                        A breakdown of traffic sources for each page in the selected date range.
+                        Total number of sessions for the selected date range.
                     </CardDescription>
                 </CardHeader>
-                <CardContent>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Page Path</TableHead>
-                                <TableHead>Source / Medium</TableHead>
-                                <TableHead className="text-right">Users</TableHead>
-                                <TableHead className="text-right">Sessions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoading || isFetching ? (
-                                <TableRow>
-                                    <TableCell colSpan={4} className="h-24 text-center">
-                                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
-                                    </TableCell>
-                                </TableRow>
-                            ) : isError ? (
-                                <TableRow>
-                                    <TableCell colSpan={4} className="h-24 text-center p-4">
-                                         <Alert variant="destructive" className="text-left">
-                                            <AlertCircle className="h-4 w-4" />
-                                            <AlertTitle>Error Fetching Data</AlertTitle>
-                                            <AlertDescription>
-                                                {(error as Error).message || 'An unknown error occurred.'}
-                                            </AlertDescription>
-                                        </Alert>
-                                    </TableCell>
-                                </TableRow>
-                            ) : reportData && reportData.length > 0 ? (
-                                reportData.map((row, index) => (
-                                    <TableRow key={index}>
-                                        <TableCell className="font-medium">{row.pagePath}</TableCell>
-                                        <TableCell>{row.source}</TableCell>
-                                        <TableCell className="text-right">{row.users}</TableCell>
-                                        <TableCell className="text-right">{row.sessions}</TableCell>
-                                    </TableRow>
-                                ))
+                <CardContent className="h-24 flex items-center justify-center">
+                    {isLoading || isFetching ? (
+                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                    ) : isError ? (
+                         <Alert variant="destructive" className="text-left w-full max-w-lg mx-auto">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Error Fetching Data</AlertTitle>
+                            <AlertDescription>
+                                {(error as Error).message || 'An unknown error occurred.'}
+                            </AlertDescription>
+                        </Alert>
+                    ) : (
+                        <div className="text-center">
+                            {submittedPropertyId ? (
+                                <>
+                                    <div className="text-5xl font-bold">{displaySessions}</div>
+                                    <p className="text-xs text-muted-foreground">sessions</p>
+                                </>
                             ) : (
-                                <TableRow>
-                                    <TableCell colSpan={4} className="h-24 text-center">
-                                        {submittedPropertyId ? "No data available for this property and date range." : "Enter a Property ID and click 'Fetch Data' to see results."}
-                                    </TableCell>
-                                </TableRow>
+                                "Enter a Property ID and click 'Fetch Data' to see results."
                             )}
-                        </TableBody>
-                    </Table>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
         </div>
