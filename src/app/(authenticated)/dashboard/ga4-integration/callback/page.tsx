@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect } from 'react';
@@ -9,7 +8,7 @@ import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 
-export default function Ga4CallbackPage() {
+export default function GoogleAuthCallbackPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, loading: authLoading } = useAuth();
@@ -17,6 +16,7 @@ export default function Ga4CallbackPage() {
 
   useEffect(() => {
     const code = searchParams.get('code');
+    const state = searchParams.get('state');
     const error = searchParams.get('error');
 
     if (error) {
@@ -29,7 +29,29 @@ export default function Ga4CallbackPage() {
       return;
     }
 
-    if (!authLoading && user && code) {
+    if (!authLoading && user && code && state) {
+      const [stateUserId, service] = state.split('|');
+
+      if (user.uid !== stateUserId) {
+        toast({
+            title: 'State Mismatch Error',
+            description: 'The user who started the connection is not the one who finished it.',
+            variant: 'destructive',
+        });
+        router.replace('/dashboard/ga4-integration');
+        return;
+      }
+
+      if (!service || (service !== 'ga4' && service !== 'gsc')) {
+        toast({
+            title: 'Configuration Error',
+            description: 'The service being connected could not be identified.',
+            variant: 'destructive',
+        });
+        router.replace('/dashboard/ga4-integration');
+        return;
+      }
+
       const exchangeCodeForTokens = async () => {
         try {
           const response = await fetch('/api/auth/google/exchange-code', {
@@ -49,9 +71,9 @@ export default function Ga4CallbackPage() {
           if (!accessToken || !refreshToken) {
             throw new Error('Did not receive tokens from server.');
           }
-
-          // Now, write to Firestore from the client
-          const tokenDocRef = doc(db, 'ga4_tokens', user.uid);
+          
+          const collectionName = service === 'gsc' ? 'gsc_tokens' : 'ga4_tokens';
+          const tokenDocRef = doc(db, collectionName, user.uid);
           await setDoc(tokenDocRef, {
             accessToken,
             refreshToken,
@@ -61,9 +83,9 @@ export default function Ga4CallbackPage() {
           
           toast({
             title: 'Successfully Connected',
-            description: 'Your Google Analytics account has been connected.',
+            description: `Your Google ${service.toUpperCase()} account has been connected.`,
           });
-          router.replace('/dashboard/ga4-integration?status=success');
+          router.replace(`/dashboard/ga4-integration?status=success&service=${service}`);
 
         } catch (err: any) {
           toast({
@@ -71,7 +93,7 @@ export default function Ga4CallbackPage() {
             description: err.message || 'An unexpected error occurred.',
             variant: 'destructive',
           });
-          router.replace(`/dashboard/ga4-integration?status=error&message=${encodeURIComponent(err.message)}`);
+          router.replace(`/dashboard/ga4-integration?status=error&service=${service}&message=${encodeURIComponent(err.message)}`);
         }
       };
 
@@ -85,7 +107,7 @@ export default function Ga4CallbackPage() {
   return (
     <div className="flex h-[calc(100vh-10rem)] flex-col items-center justify-center space-y-4">
       <Loader2 className="h-12 w-12 animate-spin text-primary" />
-      <p className="text-muted-foreground">Finalizing Google Analytics connection...</p>
+      <p className="text-muted-foreground">Finalizing Google connection...</p>
       <p className="text-sm text-muted-foreground">Please do not close this window.</p>
     </div>
   );

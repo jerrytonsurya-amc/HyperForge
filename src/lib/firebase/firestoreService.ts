@@ -894,6 +894,17 @@ export const isGa4Connected = async (userId: string): Promise<boolean> => {
   }
 };
 
+export const isGscConnected = async (userId: string): Promise<boolean> => {
+  try {
+    const tokenDocRef = doc(db, 'gsc_tokens', userId);
+    const docSnap = await getDoc(tokenDocRef);
+    return docSnap.exists();
+  } catch (error) {
+    console.error("Error checking GSC connection status:", error);
+    return false;
+  }
+};
+
 // --- Admin Functions ---
 export const getAllBlogsForAdmin = async (): Promise<BlogDocument[]> => {
   try {

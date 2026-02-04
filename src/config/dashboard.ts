@@ -73,7 +73,7 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.COMPLIANCE, ROLES.ADMIN, ROLES.REVIEWER],
   },
   {
-    title: 'GA4 Integration',
+    title: 'Google Integrations',
     href: '/dashboard/ga4-integration',
     icon: LinkIcon,
     allowedRoles: [ROLES.ADMIN],
