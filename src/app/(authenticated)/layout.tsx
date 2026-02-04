@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { processInviteAndAddMember, type ProcessInviteResult } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
 import { useQueryClient } from '@tanstack/react-query';
+import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
 
 // Memoize layout components to prevent unnecessary re-renders
 const MemoizedAppHeader = React.memo(AppHeader);
@@ -90,6 +91,7 @@ export default function AuthenticatedLayout({
           </div>
         </main>
       </div>
+      <FirebaseErrorListener />
     </div>
   );
 }

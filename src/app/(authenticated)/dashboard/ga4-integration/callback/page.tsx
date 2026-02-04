@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useEffect } from 'react';
@@ -7,6 +8,8 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
+import { errorEmitter } from '@/lib/firebase/error-emitter';
+import { FirestorePermissionError } from '@/lib/firebase/errors';
 
 export default function GoogleAuthCallbackPage() {
   const router = useRouter();
@@ -74,18 +77,36 @@ export default function GoogleAuthCallbackPage() {
           
           const collectionName = service === 'gsc' ? 'gsc_tokens' : 'ga4_tokens';
           const tokenDocRef = doc(db, collectionName, user.uid);
-          await setDoc(tokenDocRef, {
+          const tokenData = {
             accessToken,
             refreshToken,
             expiryDate,
             updatedAt: serverTimestamp(),
-          }, { merge: true });
-          
-          toast({
-            title: 'Successfully Connected',
-            description: `Your Google ${service.toUpperCase()} account has been connected.`,
-          });
-          router.replace(`/dashboard/ga4-integration?status=success&service=${service}`);
+          };
+
+          setDoc(tokenDocRef, tokenData, { merge: true })
+            .then(() => {
+                toast({
+                    title: 'Successfully Connected',
+                    description: `Your Google ${service.toUpperCase()} account has been connected.`,
+                });
+                router.replace(`/dashboard/ga4-integration?status=success&service=${service}`);
+            })
+            .catch((serverError) => {
+                const permissionError = new FirestorePermissionError({
+                    path: tokenDocRef.path,
+                    operation: 'write',
+                    requestResourceData: tokenData,
+                });
+                errorEmitter.emit('permission-error', permissionError);
+
+                toast({
+                  title: 'Connection Failed',
+                  description: 'Permission denied while saving tokens to the database.',
+                  variant: 'destructive',
+                });
+                router.replace(`/dashboard/ga4-integration?status=error&service=${service}&message=${encodeURIComponent('Permission denied.')}`);
+            });
 
         } catch (err: any) {
           toast({
