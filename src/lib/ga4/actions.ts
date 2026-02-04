@@ -53,7 +53,7 @@ export async function getGa4Report(
   });
 
   const analyticsDataClient = new BetaAnalyticsDataClient({
-    auth: oAuth2Client,
+    auth: oAuth2Client as any,
   });
   
   // Ensure access token is fresh
