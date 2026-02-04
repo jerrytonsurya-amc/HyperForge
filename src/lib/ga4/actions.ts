@@ -78,20 +78,7 @@ export async function getGa4Report(
 
   } catch (error: any) {
     console.error('GA4 API Error:', error);
-    const errorMessage = (error.details || error.message || '').toLowerCase();
-
-    if (errorMessage.includes('permission_denied') || errorMessage.includes('insufficient permissions')) {
-      throw new Error('Permission Denied. Please check two things: 1) The connected Google account has at least "Viewer" access to this GA4 Property ID. 2) The "Google Analytics Data API" is enabled in your Google Cloud project.');
-    }
-    
-    if (error.code === 3 || errorMessage.includes('invalid argument')) { 
-      throw new Error(`Invalid argument provided to the GA4 API. This is often caused by an incorrect Property ID format. Please double-check your Property ID.`);
-    }
-
-    if (errorMessage.includes('invalid_grant')) {
-        throw new Error('The authorization has expired or been revoked. Please reconnect your Google account on the integration page.');
-    }
-
-    throw new Error(`Failed to fetch GA4 report: ${error.message || 'An unknown error occurred with the Google Analytics API.'}`);
+    // Re-throw the original error message from the Google API client for detailed debugging on the front-end.
+    throw new Error(error.message || 'An unknown error occurred while fetching the GA4 report.');
   }
 }
