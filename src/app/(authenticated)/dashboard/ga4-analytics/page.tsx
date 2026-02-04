@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2 } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, BarChart, AlertCircle } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -29,27 +30,46 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-
-// Mock data for display purposes
-const mockData = [
-    { pagePath: '/blog/ai-in-marketing', source: 'google / organic', users: '1,203', sessions: '1,504' },
-    { pagePath: '/blog/ai-in-marketing', source: 'facebook.com / referral', users: '304', sessions: '350' },
-    { pagePath: '/blog/top-5-seo-tools', source: 'google / organic', users: '987', sessions: '1,120' },
-    { pagePath: '/', source: '(direct) / (none)', users: '560', sessions: '600' },
-    { pagePath: '/pricing', source: 'google / organic', users: '450', sessions: '510' },
-    { pagePath: '/blog/top-5-seo-tools', source: 'bing / organic', users: '120', sessions: '135' },
-    { pagePath: '/contact', source: '(direct) / (none)', users: '88', sessions: '92' },
-];
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { useAuth } from '@/contexts/AuthContext';
+import { getGa4Report } from '@/lib/ga4/actions';
+import { useToast } from '@/hooks/use-toast';
 
 export default function Ga4AnalyticsPage() {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const [propertyId, setPropertyId] = useState('');
+    const [submittedPropertyId, setSubmittedPropertyId] = useState('');
+
     const [dateRange, setDateRange] = useState<DateRange | undefined>({
         from: addDays(new Date(), -29),
         to: new Date(),
     });
-    const [isLoading, setIsLoading] = useState(false); // Will be used for actual data fetching
 
-    // In a real implementation, you would use useQuery to fetch data based on the dateRange
-    // and the result would be stored in a state variable. For now, we use mockData.
+    const { data: reportData, isLoading, isError, error, refetch, isFetching } = useQuery({
+      queryKey: ['ga4Report', user?.uid, submittedPropertyId, dateRange],
+      queryFn: () => {
+        if (!user?.uid || !submittedPropertyId || !dateRange?.from || !dateRange?.to) {
+          return Promise.resolve([]);
+        }
+        return getGa4Report(user.uid, submittedPropertyId, { from: dateRange.from, to: dateRange.to });
+      },
+      enabled: false, // Only fetch when handleFetchData is called
+      refetchOnWindowFocus: false,
+       retry: false, // Don't retry on failure, let user initiate
+    });
+
+    const handleFetchData = () => {
+        if (!propertyId.trim()) {
+            toast({ title: "Property ID Required", description: "Please enter your Google Analytics Property ID.", variant: "destructive" });
+            return;
+        }
+        setSubmittedPropertyId(propertyId);
+        setTimeout(() => refetch(), 0); // Use timeout to ensure state update before refetch
+    };
+
 
     return (
         <div className="space-y-6">
@@ -58,7 +78,7 @@ export default function Ga4AnalyticsPage() {
                     <h1 className="text-2xl font-headline font-semibold">GA4 Analytics Report</h1>
                     <p className="text-muted-foreground">Traffic sources for your webpages.</p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-end gap-2">
                     <Popover>
                         <PopoverTrigger asChild>
                         <Button
@@ -96,6 +116,30 @@ export default function Ga4AnalyticsPage() {
                     </Popover>
                 </div>
             </div>
+
+             <Card>
+                <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div className="flex-grow">
+                        <CardTitle>Enter GA4 Property ID</CardTitle>
+                        <CardDescription>You can find this ID in your Google Analytics Admin settings.</CardDescription>
+                    </div>
+                     <div className="flex items-end gap-2 w-full sm:w-auto">
+                        <div className="flex-grow sm:flex-grow-0">
+                            <Label htmlFor="propertyIdInput" className="sr-only">Property ID</Label>
+                            <Input 
+                                id="propertyIdInput"
+                                placeholder="e.g., 123456789" 
+                                value={propertyId} 
+                                onChange={(e) => setPropertyId(e.target.value)}
+                            />
+                        </div>
+                        <Button onClick={handleFetchData} disabled={isFetching || !propertyId}>
+                            {isFetching ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <BarChart className="mr-2 h-4 w-4"/>}
+                            Fetch Data
+                        </Button>
+                    </div>
+                </CardHeader>
+            </Card>
             
             <Card>
                 <CardHeader>
@@ -105,6 +149,15 @@ export default function Ga4AnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
+                    {isError && (
+                        <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Error Fetching Data</AlertTitle>
+                            <AlertDescription>
+                                {error.message || 'An unknown error occurred.'}
+                            </AlertDescription>
+                        </Alert>
+                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -115,14 +168,14 @@ export default function Ga4AnalyticsPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {isLoading ? (
+                            {isLoading || isFetching ? (
                                 <TableRow>
                                     <TableCell colSpan={4} className="h-24 text-center">
                                         <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                                     </TableCell>
                                 </TableRow>
-                            ) : mockData.length > 0 ? (
-                                mockData.map((row, index) => (
+                            ) : reportData && reportData.length > 0 ? (
+                                reportData.map((row, index) => (
                                     <TableRow key={index}>
                                         <TableCell className="font-medium">{row.pagePath}</TableCell>
                                         <TableCell>{row.source}</TableCell>
@@ -133,7 +186,7 @@ export default function Ga4AnalyticsPage() {
                             ) : (
                                 <TableRow>
                                     <TableCell colSpan={4} className="h-24 text-center">
-                                        No data available for this date range.
+                                        {submittedPropertyId ? "No data available for this property and date range." : "Enter a Property ID and click 'Fetch Data' to see results."}
                                     </TableCell>
                                 </TableRow>
                             )}
