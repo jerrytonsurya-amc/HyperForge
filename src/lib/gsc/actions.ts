@@ -78,7 +78,13 @@ export async function fetchAndSaveGscReport(
 
   } catch (error: any) {
     console.error('GSC API Error:', error);
-    throw new Error(error.message || 'An unknown error occurred while fetching the GSC report.');
+    let detailedErrorMessage = 'An error occurred while fetching the GSC report. ';
+    if (error.code === 403) {
+      detailedErrorMessage = 'Permission Denied by Google. Please check the following and try again:\n1. The "Google Search Console API" must be enabled in your Google Cloud project.\n2. The connected Google account must have at least "Viewer" permissions for the selected site in Google Search Console.\n3. Try disconnecting and reconnecting your account from the Google Integrations page.';
+    } else {
+      detailedErrorMessage += `Details: ${error.message || 'Unknown error.'}`;
+    }
+    throw new Error(detailedErrorMessage);
   }
 
   // 4. Save the new report to Firestore
