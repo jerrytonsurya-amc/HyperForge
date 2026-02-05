@@ -41,7 +41,7 @@ export async function getGscReport(
     throw new Error('A valid refresh token was not found. Please try reconnecting your Google Search Console account.');
   }
 
-  // 2. Initialize Google Auth client with the refresh token.
+  // 2. Initialize Google Auth client and refresh the token.
   const oAuth2Client = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
@@ -51,7 +51,10 @@ export async function getGscReport(
     refresh_token: tokens.refreshToken,
   });
   
-  // This will automatically handle getting a new access token
+  // Explicitly refresh the access token to ensure it's valid.
+  await oAuth2Client.refreshAccessToken();
+  
+  // The oAuth2Client now holds a valid access token.
   const searchConsole = google.searchconsole({
       version: 'v1',
       auth: oAuth2Client,
