@@ -14,7 +14,7 @@ import type { GscReportRow } from '@/lib/firebase/firestoreService';
 export async function fetchAndSaveGscReport(
   userId: string,
   siteUrl: string,
-  dateRange: { from: Date; to: Date }
+  dateRange: { from: Date | string; to: Date | string }
 ): Promise<void> {
   if (!userId) {
     throw new Error('User is not authenticated.');
@@ -22,6 +22,11 @@ export async function fetchAndSaveGscReport(
   if (!siteUrl) {
     throw new Error('Site URL is required.');
   }
+
+  // Convert string dates that come from the client back to Date objects
+  const fromDate = new Date(dateRange.from);
+  const toDate = new Date(dateRange.to);
+
 
   // 1. Get refresh token from Firestore
   const tokenDocRef = doc(db, 'gsc_tokens', userId);
@@ -58,8 +63,8 @@ export async function fetchAndSaveGscReport(
     const response = await searchConsole.searchanalytics.query({
         siteUrl: siteUrl,
         requestBody: {
-            startDate: dateRange.from.toISOString().split('T')[0],
-            endDate: dateRange.to.toISOString().split('T')[0],
+            startDate: fromDate.toISOString().split('T')[0],
+            endDate: toDate.toISOString().split('T')[0],
             dimensions: ['page'],
             type: 'web',
             rowLimit: 250,
