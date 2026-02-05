@@ -51,7 +51,6 @@ export default function GscAnalyticsPage() {
     const queryClient = useQueryClient();
 
     const [selectedSiteUrl, setSelectedSiteUrl] = useState('');
-    const [tableData, setTableData] = useState<GscReportRow[]>([]);
 
     const [dateRange, setDateRange] = useState<DateRange | undefined>({
         from: addDays(new Date(), -29),
@@ -68,12 +67,11 @@ export default function GscAnalyticsPage() {
         staleTime: 5 * 60 * 1000, // Keep data fresh for 5 mins
     });
     
-    // Set table data and selected site from the initial/updated Firestore document
+    // Effect to set the initial selected site from Firestore data
     useEffect(() => {
         if (connectionDetails) {
-            setTableData(connectionDetails.initialReport || []);
             // Set the selected site URL only if it's not already set by the user,
-            // or if the stored report site is different.
+            // to avoid resetting user's selection.
             if (!selectedSiteUrl && connectionDetails.initialReportSite) {
                 setSelectedSiteUrl(connectionDetails.initialReportSite);
             } else if (!selectedSiteUrl && connectionDetails.sites && connectionDetails.sites.length > 0) {
@@ -107,6 +105,9 @@ export default function GscAnalyticsPage() {
     };
 
     const isLoading = isLoadingConnection || isFetching;
+    
+    // Derive table data directly from the query result
+    const reportData = connectionDetails?.initialReport || [];
     
     return (
         <div className="space-y-6">
@@ -208,7 +209,7 @@ export default function GscAnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isLoadingConnection ? (
+                    {isLoadingConnection && !isFetching ? (
                         <div className="h-64 flex items-center justify-center">
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
@@ -220,11 +221,11 @@ export default function GscAnalyticsPage() {
                                 {(connectionError as Error).message || 'An unknown error occurred.'}
                             </AlertDescription>
                         </Alert>
-                    ) : !connectionDetails?.initialReportSite && tableData.length === 0 ? (
+                    ) : !connectionDetails?.initialReportSite && reportData.length === 0 && !isFetching ? (
                          <div className="h-64 flex items-center justify-center">
                            <p className="text-muted-foreground text-center">Select a site and click 'Fetch Data' to see results.</p>
                          </div>
-                    ) : tableData.length === 0 && !isFetching ? (
+                    ) : reportData.length === 0 && !isFetching ? (
                         <div className="h-64 flex items-center justify-center">
                             <p className="text-muted-foreground text-center">No data found for this site in the selected date range.</p>
                         </div>
@@ -241,7 +242,7 @@ export default function GscAnalyticsPage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {tableData.map((row, index) => (
+                                    {reportData.map((row, index) => (
                                         <TableRow key={row.page + index}>
                                             <TableCell className="font-medium max-w-sm truncate" title={row.page}>{row.page}</TableCell>
                                             <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
