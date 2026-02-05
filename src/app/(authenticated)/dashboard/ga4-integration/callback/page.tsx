@@ -69,7 +69,7 @@ export default function GoogleAuthCallbackPage() {
             throw new Error(data.message || 'Failed to exchange code for tokens.');
           }
 
-          const { accessToken, refreshToken, expiryDate, sites } = data; // Get sites from response
+          const { accessToken, refreshToken, expiryDate, sites, initialReport, initialReportSite } = data; // Get sites from response
 
           if (!accessToken || !refreshToken) {
             throw new Error('Did not receive tokens from server.');
@@ -84,8 +84,14 @@ export default function GoogleAuthCallbackPage() {
             updatedAt: serverTimestamp(),
           };
 
-          if (service === 'gsc' && sites) {
-            tokenData.sites = sites; // Add sites to the document data
+          if (service === 'gsc') {
+            if (sites) {
+                tokenData.sites = sites;
+            }
+            if (initialReport) {
+                tokenData.initialReport = initialReport;
+                tokenData.initialReportSite = initialReportSite;
+            }
           }
 
           setDoc(tokenDocRef, tokenData, { merge: true })

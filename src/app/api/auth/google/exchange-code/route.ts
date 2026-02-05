@@ -2,6 +2,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
+import { addDays, format } from 'date-fns';
 
 export async function POST(req: NextRequest) {
   try {
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
     const [stateUserId, service] = state.split('|');
 
     let sites: string[] | undefined = undefined;
+    let initialReport: any[] | undefined = undefined;
+    let initialReportSite: string | undefined = undefined;
+
     if (service === 'gsc') {
         oAuth2Client.setCredentials(tokens);
         const searchConsole = google.searchconsole({
@@ -42,6 +46,33 @@ export async function POST(req: NextRequest) {
         if (sitesResponse.data.siteEntry) {
             sites = sitesResponse.data.siteEntry.map(entry => entry.siteUrl).filter((url): url is string => !!url);
         }
+
+        if (sites && sites.length > 0) {
+            initialReportSite = sites[0];
+            const startDate = format(addDays(new Date(), -29), 'yyyy-MM-dd');
+            const endDate = format(new Date(), 'yyyy-MM-dd');
+            
+            const reportResponse = await searchConsole.searchanalytics.query({
+                siteUrl: initialReportSite,
+                requestBody: {
+                    startDate,
+                    endDate,
+                    dimensions: ['page'],
+                    type: 'web',
+                    rowLimit: 250, // Add a limit to not overload the document
+                }
+            });
+
+            if (reportResponse.data.rows) {
+                initialReport = reportResponse.data.rows.map(row => ({
+                    page: row.keys?.[0] ?? 'N/A',
+                    clicks: row.clicks ?? 0,
+                    impressions: row.impressions ?? 0,
+                    ctr: row.ctr ?? 0,
+                    position: row.position ?? 0
+                }));
+            }
+        }
     }
     
     return NextResponse.json({
@@ -49,10 +80,12 @@ export async function POST(req: NextRequest) {
         refreshToken: tokens.refresh_token,
         expiryDate: tokens.expiry_date,
         sites: sites,
+        initialReport: initialReport,
+        initialReportSite: initialReportSite,
     });
 
   } catch (err: any) {
     console.error("Failed to exchange code for token:", err.message);
-    return NextResponse.json({ message: 'Failed to exchange authorization code for tokens.' }, { status: 500 });
+    return NextResponse.json({ message: `Failed to exchange authorization code for tokens. Details: ${err.message}` }, { status: 500 });
   }
 }

@@ -32,8 +32,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
-import { getGscReport, type GscReportRow } from '@/lib/gsc/actions';
-import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
+import { getGscReport } from '@/lib/gsc/actions';
+import { getGscConnectionDetails, type GscConnectionDetails, type GscReportRow } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
 import {
     Table,
@@ -50,6 +50,7 @@ export default function GscAnalyticsPage() {
     const { toast } = useToast();
     const [selectedSiteUrl, setSelectedSiteUrl] = useState('');
     const [submittedSiteUrl, setSubmittedSiteUrl] = useState('');
+    const [tableData, setTableData] = useState<GscReportRow[]>([]);
 
     const [dateRange, setDateRange] = useState<DateRange | undefined>({
         from: addDays(new Date(), -29),
@@ -66,7 +67,7 @@ export default function GscAnalyticsPage() {
         staleTime: Infinity,
     });
 
-    const { data: reportData, isLoading, isError: isReportError, error: reportError, refetch, isFetching } = useQuery<GscReportRow[], Error>({
+    const { data: reportData, isLoading: isFetchingOnDemand, isError: isReportError, error: reportError, refetch, isFetching } = useQuery<GscReportRow[], Error>({
       queryKey: ['gscReport', user?.uid, submittedSiteUrl, dateRange],
       queryFn: () => {
         if (!user?.uid || !submittedSiteUrl || !dateRange?.from || !dateRange?.to) {
@@ -79,12 +80,27 @@ export default function GscAnalyticsPage() {
       retry: false,
     });
     
-    // Auto-select the first site once connection details are loaded
+    // Auto-select the site and load initial data
     useEffect(() => {
-        if (connectionDetails?.sites && connectionDetails.sites.length > 0 && !selectedSiteUrl) {
-            setSelectedSiteUrl(connectionDetails.sites[0]);
+        if (connectionDetails) {
+            if (connectionDetails.initialReport && connectionDetails.initialReportSite) {
+                setTableData(connectionDetails.initialReport);
+                setSubmittedSiteUrl(connectionDetails.initialReportSite);
+                if (!selectedSiteUrl) {
+                    setSelectedSiteUrl(connectionDetails.initialReportSite);
+                }
+            } else if (connectionDetails.sites && connectionDetails.sites.length > 0 && !selectedSiteUrl) {
+                setSelectedSiteUrl(connectionDetails.sites[0]);
+            }
         }
     }, [connectionDetails, selectedSiteUrl]);
+
+    // Handle data from on-demand fetching
+    useEffect(() => {
+        if (reportData) {
+            setTableData(reportData);
+        }
+    }, [reportData]);
 
 
     const handleFetchData = () => {
@@ -93,8 +109,11 @@ export default function GscAnalyticsPage() {
             return;
         }
         setSubmittedSiteUrl(selectedSiteUrl);
+        setTableData([]); // Clear old data while fetching
         setTimeout(() => refetch(), 0);
     };
+
+    const isLoading = isFetching || isFetchingOnDemand;
     
     return (
         <div className="space-y-6">
@@ -196,7 +215,7 @@ export default function GscAnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isFetching ? (
+                    {isLoading ? (
                         <div className="h-64 flex items-center justify-center">
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
@@ -208,11 +227,11 @@ export default function GscAnalyticsPage() {
                                 {(reportError as Error).message || 'An unknown error occurred.'}
                             </AlertDescription>
                         </Alert>
-                    ) : !submittedSiteUrl ? (
+                    ) : !submittedSiteUrl && tableData.length === 0 ? (
                          <div className="h-64 flex items-center justify-center">
                            <p className="text-muted-foreground text-center">Select a site and click 'Fetch Data' to see results.</p>
                          </div>
-                    ) : !reportData || reportData.length === 0 ? (
+                    ) : tableData.length === 0 ? (
                         <div className="h-64 flex items-center justify-center">
                             <p className="text-muted-foreground text-center">No data found for this site in the selected date range.</p>
                         </div>
@@ -225,15 +244,17 @@ export default function GscAnalyticsPage() {
                                         <TableHead className="text-right">Clicks</TableHead>
                                         <TableHead className="text-right">Impressions</TableHead>
                                         <TableHead className="text-right">CTR</TableHead>
+                                        <TableHead className="text-right">Position</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {reportData.map((row, index) => (
+                                    {tableData.map((row, index) => (
                                         <TableRow key={row.page + index}>
                                             <TableCell className="font-medium max-w-sm truncate" title={row.page}>{row.page}</TableCell>
                                             <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                             <TableCell className="text-right">{row.impressions.toLocaleString()}</TableCell>
                                             <TableCell className="text-right">{(row.ctr * 100).toFixed(2)}%</TableCell>
+                                            <TableCell className="text-right">{row.position.toFixed(2)}</TableCell>
                                         </TableRow>
                                     ))}
                                 </TableBody>

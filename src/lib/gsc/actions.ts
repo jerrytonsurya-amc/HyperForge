@@ -5,13 +5,7 @@ import { google } from 'googleapis';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { OAuth2Client } from 'google-auth-library';
-
-export interface GscReportRow {
-  page: string;
-  clicks: number;
-  impressions: number;
-  ctr: number;
-}
+import type { GscReportRow } from '@/lib/firebase/firestoreService';
 
 export async function getGscReport(
   userId: string,
@@ -82,6 +76,7 @@ export async function getGscReport(
         clicks: row.clicks ?? 0,
         impressions: row.impressions ?? 0,
         ctr: row.ctr ?? 0,
+        position: row.position ?? 0,
     }));
 
   } catch (error: any) {

@@ -2,6 +2,14 @@
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue, arrayUnion, arrayRemove, limit } from 'firebase/firestore';
 
+export interface GscReportRow {
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr: number;
+  position: number;
+}
+
 export interface Comment {
   id: string;
   quote: string;
@@ -116,6 +124,8 @@ export interface ContentResearch {
 export interface GscConnectionDetails {
   refreshToken: string;
   sites: string[];
+  initialReport?: GscReportRow[];
+  initialReportSite?: string;
 }
 
 
@@ -939,6 +949,8 @@ export const getGscConnectionDetails = async (userId: string): Promise<GscConnec
       return {
         refreshToken: data.refreshToken,
         sites: data.sites || [],
+        initialReport: data.initialReport || [],
+        initialReportSite: data.initialReportSite || '',
       };
     }
     return null;
