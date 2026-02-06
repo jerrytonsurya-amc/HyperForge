@@ -10,6 +10,23 @@ export interface GscReportRow {
   position: number;
 }
 
+export interface Ga4Property {
+  property: string;
+  displayName: string;
+}
+
+export interface Ga4DailyReportRow {
+  date: string;
+  sessions: string;
+}
+
+export interface Ga4ConnectionDetails {
+  refreshToken: string;
+  properties: Ga4Property[];
+  initialDailyReport?: Ga4DailyReportRow[];
+  initialPropertyId?: string;
+}
+
 export interface Comment {
   id: string;
   quote: string;
@@ -957,6 +974,26 @@ export const getGscConnectionDetails = async (userId: string): Promise<GscConnec
   } catch (error) {
     console.error("Error fetching GSC connection details:", error);
     throw new Error("Could not fetch GSC connection details.");
+  }
+};
+
+export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4ConnectionDetails | null> => {
+  try {
+    const tokenDocRef = doc(db, 'ga4_tokens', userId);
+    const docSnap = await getDoc(tokenDocRef);
+    if (docSnap.exists()) {
+      const data = docSnap.data();
+      return {
+        refreshToken: data.refreshToken,
+        properties: data.properties || [],
+        initialDailyReport: data.initialDailyReport || [],
+        initialPropertyId: data.initialPropertyId || '',
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error("Error fetching GA4 connection details:", error);
+    throw new Error("Could not fetch GA4 connection details.");
   }
 };
 

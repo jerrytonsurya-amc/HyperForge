@@ -60,7 +60,7 @@ export default function GoogleAuthCallbackPage() {
           const response = await fetch('/api/auth/google/exchange-code', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code, state }), // Pass state to API
+            body: JSON.stringify({ code, state }),
           });
 
           const data = await response.json();
@@ -69,7 +69,7 @@ export default function GoogleAuthCallbackPage() {
             throw new Error(data.message || 'Failed to exchange code for tokens.');
           }
 
-          const { accessToken, refreshToken, expiryDate, sites, initialReport, initialReportSite } = data; // Get sites from response
+          const { accessToken, refreshToken, expiryDate, sites, initialReport, initialReportSite, properties, initialDailyReport, initialPropertyId } = data;
 
           if (!accessToken || !refreshToken) {
             throw new Error('Did not receive tokens from server.');
@@ -85,13 +85,13 @@ export default function GoogleAuthCallbackPage() {
           };
 
           if (service === 'gsc') {
-            if (sites) {
-                tokenData.sites = sites;
-            }
-            if (initialReport) {
-                tokenData.initialReport = initialReport;
-                tokenData.initialReportSite = initialReportSite;
-            }
+            if (sites) tokenData.sites = sites;
+            if (initialReport) tokenData.initialReport = initialReport;
+            if (initialReportSite) tokenData.initialReportSite = initialReportSite;
+          } else if (service === 'ga4') {
+            if (properties) tokenData.properties = properties;
+            if (initialDailyReport) tokenData.initialDailyReport = initialDailyReport;
+            if (initialPropertyId) tokenData.initialPropertyId = initialPropertyId;
           }
 
           setDoc(tokenDocRef, tokenData, { merge: true })

@@ -3,6 +3,7 @@ import { OAuth2Client } from 'google-auth-library';
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
 import { addDays, format } from 'date-fns';
+import { BetaAnalyticsDataClient } from '@google-analytics/data';
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,6 +35,10 @@ export async function POST(req: NextRequest) {
     let sites: string[] | undefined = undefined;
     let initialReport: any[] | undefined = undefined;
     let initialReportSite: string | undefined = undefined;
+    
+    let properties: { property: string, displayName: string }[] | undefined = undefined;
+    let initialDailyReport: { date: string, sessions: string }[] | undefined = undefined;
+    let initialPropertyId: string | undefined = undefined;
 
     if (service === 'gsc') {
         oAuth2Client.setCredentials(tokens);
@@ -59,7 +64,7 @@ export async function POST(req: NextRequest) {
                     endDate,
                     dimensions: ['page'],
                     type: 'web',
-                    rowLimit: 250, // Add a limit to not overload the document
+                    rowLimit: 250,
                 }
             });
 
@@ -73,15 +78,65 @@ export async function POST(req: NextRequest) {
                 }));
             }
         }
+    } else if (service === 'ga4') {
+        oAuth2Client.setCredentials(tokens);
+
+        const analyticsAdmin = google.analyticsadmin({
+            version: 'v1beta',
+            auth: oAuth2Client,
+        });
+
+        const accounts = await analyticsAdmin.accountSummaries.list();
+        properties = accounts.data.accountSummaries
+            ?.flatMap(summary => summary.propertySummaries)
+            ?.filter(p => p?.property)
+            ?.map(p => ({
+                property: p!.property!,
+                displayName: p!.displayName!,
+            })) ?? [];
+        
+        if (properties.length > 0) {
+            const propertyId = properties[0].property!.split('/')[1];
+            initialPropertyId = propertyId;
+
+            const analyticsDataClient = new BetaAnalyticsDataClient({
+                auth: oAuth2Client,
+                universeDomain: 'googleapis.com'
+            });
+
+            const [reportResponse] = await analyticsDataClient.runReport({
+                property: `properties/${propertyId}`,
+                dateRanges: [{
+                    startDate: '30daysAgo',
+                    endDate: 'yesterday',
+                }],
+                dimensions: [{ name: 'date' }],
+                metrics: [{ name: 'sessions' }],
+                orderBys: [{
+                    dimension: {
+                        dimensionName: 'date'
+                    },
+                    desc: false
+                }]
+            });
+            
+            initialDailyReport = reportResponse.rows?.map(row => ({
+                date: row.dimensionValues?.[0].value ?? 'N/A',
+                sessions: row.metricValues?.[0].value ?? '0',
+            })) ?? [];
+        }
     }
     
     return NextResponse.json({
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         expiryDate: tokens.expiry_date,
-        sites: sites,
-        initialReport: initialReport,
-        initialReportSite: initialReportSite,
+        sites,
+        initialReport,
+        initialReportSite,
+        properties,
+        initialDailyReport,
+        initialPropertyId,
     });
 
   } catch (err: any) {
