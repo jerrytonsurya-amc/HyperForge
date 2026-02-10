@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
     let initialReportSite: string | undefined = undefined;
     
     let properties: { property: string, displayName: string }[] | undefined = undefined;
-    let initialDailyReport: { date: string, sessions: string }[] | undefined = undefined;
+    let initialLocationReport: { country: string; sessions: string }[] | undefined = undefined;
     let initialPropertyId: string | undefined = undefined;
 
     if (service === 'gsc') {
@@ -107,21 +107,21 @@ export async function POST(req: NextRequest) {
             const [reportResponse] = await analyticsDataClient.runReport({
                 property: `properties/${propertyId}`,
                 dateRanges: [{
-                    startDate: '30daysAgo',
-                    endDate: 'yesterday',
+                    startDate: '29daysAgo',
+                    endDate: 'today',
                 }],
-                dimensions: [{ name: 'date' }],
+                dimensions: [{ name: 'country' }],
                 metrics: [{ name: 'sessions' }],
                 orderBys: [{
-                    dimension: {
-                        dimensionName: 'date'
+                    metric: {
+                        metricName: 'sessions'
                     },
-                    desc: false
+                    desc: true
                 }]
             });
             
-            initialDailyReport = reportResponse.rows?.map(row => ({
-                date: row.dimensionValues?.[0].value ?? 'N/A',
+            initialLocationReport = reportResponse.rows?.map(row => ({
+                country: row.dimensionValues?.[0].value ?? 'N/A',
                 sessions: row.metricValues?.[0].value ?? '0',
             })) ?? [];
         }
@@ -135,7 +135,7 @@ export async function POST(req: NextRequest) {
         initialReport,
         initialReportSite,
         properties,
-        initialDailyReport,
+        initialLocationReport,
         initialPropertyId,
     });
 

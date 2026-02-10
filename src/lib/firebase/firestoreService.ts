@@ -15,15 +15,15 @@ export interface Ga4Property {
   displayName: string;
 }
 
-export interface Ga4DailyReportRow {
-  date: string;
+export interface Ga4LocationReportRow {
+  country: string;
   sessions: string;
 }
 
 export interface Ga4ConnectionDetails {
   refreshToken: string;
   properties: Ga4Property[];
-  initialDailyReport?: Ga4DailyReportRow[];
+  initialLocationReport?: Ga4LocationReportRow[];
   initialPropertyId?: string;
 }
 
@@ -986,7 +986,7 @@ export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4Connec
       return {
         refreshToken: data.refreshToken,
         properties: data.properties || [],
-        initialDailyReport: data.initialDailyReport || [],
+        initialLocationReport: data.initialLocationReport || [],
         initialPropertyId: data.initialPropertyId || '',
       };
     }

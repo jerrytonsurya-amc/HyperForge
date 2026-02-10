@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -34,7 +35,15 @@ import { useAuth } from '@/contexts/AuthContext';
 import { fetchAndSaveGa4Report } from '@/lib/ga4/actions';
 import { getGa4ConnectionDetails, type Ga4ConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from "@/components/ui/table";
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 export default function Ga4AnalyticsPage() {
     const { user } = useAuth();
@@ -91,17 +100,8 @@ export default function Ga4AnalyticsPage() {
     }, [selectedPropertyId, dateRange, fetchNewReport]);
 
 
-    const reportData = connectionDetails?.initialDailyReport || [];
+    const reportData = connectionDetails?.initialLocationReport || [];
     
-    const chartData = reportData.map(row => ({
-        date: format(new Date(
-            parseInt(row.date.substring(0, 4), 10),
-            parseInt(row.date.substring(4, 6), 10) - 1,
-            parseInt(row.date.substring(6, 8), 10)
-        ), 'MMM d'),
-        sessions: parseInt(row.sessions, 10)
-    })).sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
     const totalSessions = reportData.reduce((sum, row) => sum + parseInt(row.sessions, 10), 0);
 
     const isLoading = isLoadingConnection || isFetching;
@@ -111,7 +111,7 @@ export default function Ga4AnalyticsPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-headline font-semibold">GA4 Data</h1>
-                    <p className="text-muted-foreground">View daily sessions for your website property.</p>
+                    <p className="text-muted-foreground">View sessions for your website property by country.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <Popover>
@@ -230,29 +230,37 @@ export default function Ga4AnalyticsPage() {
 
                 <Card className="md:col-span-2">
                     <CardHeader>
-                        <CardTitle>Daily Sessions Trend</CardTitle>
+                        <CardTitle>Sessions by Country</CardTitle>
                         <CardDescription>
-                            Sessions trend for the selected date range.
+                            Top countries by sessions for the selected date range.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="h-64">
                          {isLoading && !isConnectionError ? (
                             <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/></div>
                         ) : isConnectionError ? (
-                            <div className="flex h-full w-full items-center justify-center text-destructive text-sm">Error loading chart data.</div>
+                            <div className="flex h-full w-full items-center justify-center text-destructive text-sm">Error loading location data.</div>
                         ) : !reportData || reportData.length === 0 ? (
                             <div className="flex h-full w-full items-center justify-center text-muted-foreground text-sm">No data to display. Select a property to fetch data.</div>
                         ) : (
-                            <ResponsiveContainer width="100%" height="100%">
-                                <LineChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" />
-                                    <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
-                                    <YAxis fontSize={12} tickLine={false} axisLine={false} />
-                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
-                                    <Legend />
-                                    <Line type="monotone" dataKey="sessions" stroke="hsl(var(--primary))" strokeWidth={2} dot={false} activeDot={{ r: 6 }} />
-                                </LineChart>
-                            </ResponsiveContainer>
+                            <ScrollArea className="h-full">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Country</TableHead>
+                                            <TableHead className="text-right">Sessions</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {reportData.map((row, index) => (
+                                            <TableRow key={`${row.country}-${index}`}>
+                                                <TableCell>{row.country}</TableCell>
+                                                <TableCell className="text-right">{parseInt(row.sessions, 10).toLocaleString()}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </ScrollArea>
                         )}
                     </CardContent>
                 </Card>
