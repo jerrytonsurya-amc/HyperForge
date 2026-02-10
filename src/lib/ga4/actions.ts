@@ -4,7 +4,6 @@
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import { OAuth2Client } from 'google-auth-library';
 import { google } from 'googleapis';
 
 export async function fetchAndSaveGa4Report(
@@ -34,7 +33,7 @@ export async function fetchAndSaveGa4Report(
     throw new Error('A valid refresh token was not found. Please try reconnecting your Google Analytics account.');
   }
   
-  const oAuth2Client = new OAuth2Client(
+  const oAuth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   );

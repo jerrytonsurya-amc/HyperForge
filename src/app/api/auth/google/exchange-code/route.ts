@@ -1,5 +1,4 @@
 
-import { OAuth2Client } from 'google-auth-library';
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
 import { addDays, format } from 'date-fns';
@@ -22,7 +21,7 @@ export async function POST(req: NextRequest) {
     
     const redirectUri = `${process.env.NEXT_PUBLIC_BASE_URL}/dashboard/ga4-integration/callback`;
 
-    const oAuth2Client = new OAuth2Client(
+    const oAuth2Client = new google.auth.OAuth2(
       process.env.GOOGLE_CLIENT_ID,
       process.env.GOOGLE_CLIENT_SECRET,
       redirectUri
