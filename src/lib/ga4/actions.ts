@@ -1,7 +1,6 @@
 
 'use server';
 
-import { BetaAnalyticsDataClient } from '@google-analytics/data';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { google } from 'googleapis';
@@ -42,33 +41,35 @@ export async function fetchAndSaveGa4Report(
     refresh_token: tokens.refreshToken,
   });
 
-  const analyticsDataClient = new BetaAnalyticsDataClient({
+  const analyticsData = google.analyticsdata({
+    version: 'v1beta',
     auth: oAuth2Client,
-    universeDomain: "googleapis.com"
   });
   
   try {
-    const [response] = await analyticsDataClient.runReport({
+    const reportResponse = await analyticsData.properties.runReport({
       property: `properties/${propertyId}`,
-      dateRanges: [
-        {
-          startDate: dateRange.from.toISOString().split('T')[0],
-          endDate: dateRange.to.toISOString().split('T')[0],
-        },
-      ],
-      dimensions: [{ name: 'country' }],
-      metrics: [
-        { name: 'sessions' },
-      ],
-      orderBys: [{
-          metric: {
-            metricName: 'sessions'
+      requestBody: {
+        dateRanges: [
+          {
+            startDate: dateRange.from.toISOString().split('T')[0],
+            endDate: dateRange.to.toISOString().split('T')[0],
           },
-          desc: true
-      }]
+        ],
+        dimensions: [{ name: 'country' }],
+        metrics: [
+          { name: 'sessions' },
+        ],
+        orderBys: [{
+            metric: {
+              metricName: 'sessions'
+            },
+            desc: true
+        }]
+      }
     });
 
-    const locationReport = response.rows?.map(row => ({
+    const locationReport = reportResponse.data.rows?.map(row => ({
         country: row.dimensionValues?.[0].value ?? 'N/A',
         sessions: row.metricValues?.[0].value ?? '0',
     })) ?? [];

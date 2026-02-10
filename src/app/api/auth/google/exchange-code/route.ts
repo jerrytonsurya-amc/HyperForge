@@ -2,7 +2,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
 import { addDays, format } from 'date-fns';
-import { BetaAnalyticsDataClient } from '@google-analytics/data';
 
 export async function POST(req: NextRequest) {
   try {
@@ -28,6 +27,7 @@ export async function POST(req: NextRequest) {
     );
 
     const { tokens } = await oAuth2Client.getToken(code);
+    oAuth2Client.setCredentials(tokens);
     
     const [stateUserId, service] = state.split('|');
 
@@ -98,28 +98,30 @@ export async function POST(req: NextRequest) {
             const propertyId = properties[0].property!.split('/')[1];
             initialPropertyId = propertyId;
 
-            const analyticsDataClient = new BetaAnalyticsDataClient({
-                auth: oAuth2Client,
-                universeDomain: 'googleapis.com'
+            const analyticsData = google.analyticsdata({
+                version: 'v1beta',
+                auth: oAuth2Client
             });
 
-            const [reportResponse] = await analyticsDataClient.runReport({
+            const reportResponse = await analyticsData.properties.runReport({
                 property: `properties/${propertyId}`,
-                dateRanges: [{
-                    startDate: '29daysAgo',
-                    endDate: 'today',
-                }],
-                dimensions: [{ name: 'country' }],
-                metrics: [{ name: 'sessions' }],
-                orderBys: [{
-                    metric: {
-                        metricName: 'sessions'
-                    },
-                    desc: true
-                }]
+                requestBody: {
+                    dateRanges: [{
+                        startDate: '29daysAgo',
+                        endDate: 'today',
+                    }],
+                    dimensions: [{ name: 'country' }],
+                    metrics: [{ name: 'sessions' }],
+                    orderBys: [{
+                        metric: {
+                            metricName: 'sessions'
+                        },
+                        desc: true
+                    }]
+                }
             });
             
-            initialLocationReport = reportResponse.rows?.map(row => ({
+            initialLocationReport = reportResponse.data.rows?.map(row => ({
                 country: row.dimensionValues?.[0].value ?? 'N/A',
                 sessions: row.metricValues?.[0].value ?? '0',
             })) ?? [];
