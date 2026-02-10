@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2, BarChart, AlertCircle } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, AlertCircle } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
@@ -73,6 +72,7 @@ export default function Ga4AnalyticsPage() {
             if (!user?.uid || !selectedPropertyId || !dateRange?.from || !dateRange?.to) {
                 throw new Error("Missing required information to fetch report.");
             }
+            toast({ title: "Fetching Data...", description: "Retrieving the latest report from Google Analytics."});
             return fetchAndSaveGa4Report(user.uid, selectedPropertyId, { from: dateRange.from, to: dateRange.to });
         },
         onSuccess: () => {
@@ -84,13 +84,12 @@ export default function Ga4AnalyticsPage() {
         },
     });
 
-    const handleFetchData = () => {
-        if (!selectedPropertyId) {
-            toast({ title: "Property ID Required", description: "Please select a property from the dropdown.", variant: "destructive" });
-            return;
+    useEffect(() => {
+        if (selectedPropertyId && dateRange?.from && dateRange?.to) {
+            fetchNewReport();
         }
-        fetchNewReport();
-    };
+    }, [selectedPropertyId, dateRange, fetchNewReport]);
+
 
     const reportData = connectionDetails?.initialDailyReport || [];
     
@@ -111,8 +110,8 @@ export default function Ga4AnalyticsPage() {
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-headline font-semibold">GA4 Analytics Report</h1>
-                    <p className="text-muted-foreground">Daily sessions for your website property.</p>
+                    <h1 className="text-2xl font-headline font-semibold">GA4 Data</h1>
+                    <p className="text-muted-foreground">View daily sessions for your website property.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <Popover>
@@ -157,7 +156,7 @@ export default function Ga4AnalyticsPage() {
                 <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex-grow">
                         <CardTitle>Select GA4 Property</CardTitle>
-                        <CardDescription>Select your property from the list below.</CardDescription>
+                        <CardDescription>Data will be automatically fetched when you change the property or date range.</CardDescription>
                     </div>
                      <div className="flex items-end gap-2 w-full sm:w-auto">
                         <div className="flex-grow sm:flex-grow-0 sm:w-[300px]">
@@ -191,10 +190,6 @@ export default function Ga4AnalyticsPage() {
                                 </Select>
                             )}
                         </div>
-                        <Button onClick={handleFetchData} disabled={isLoading || !selectedPropertyId}>
-                            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <BarChart className="mr-2 h-4 w-4"/>}
-                            Fetch Data
-                        </Button>
                     </div>
                 </CardHeader>
             </Card>
@@ -246,7 +241,7 @@ export default function Ga4AnalyticsPage() {
                         ) : isConnectionError ? (
                             <div className="flex h-full w-full items-center justify-center text-destructive text-sm">Error loading chart data.</div>
                         ) : !reportData || reportData.length === 0 ? (
-                            <div className="flex h-full w-full items-center justify-center text-muted-foreground text-sm">No data to display. Fetch data to see the chart.</div>
+                            <div className="flex h-full w-full items-center justify-center text-muted-foreground text-sm">No data to display. Select a property to fetch data.</div>
                         ) : (
                             <ResponsiveContainer width="100%" height="100%">
                                 <LineChart data={chartData} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>

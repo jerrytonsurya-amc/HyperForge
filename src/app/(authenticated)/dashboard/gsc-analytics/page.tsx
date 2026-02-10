@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, Search, AlertCircle } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
@@ -33,7 +32,7 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { fetchAndSaveGscReport } from '@/lib/gsc/actions';
-import { getGscConnectionDetails, type GscConnectionDetails, type GscReportRow } from '@/lib/firebase/firestoreService';
+import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
 import {
     Table,
@@ -85,10 +84,11 @@ export default function GscAnalyticsPage() {
             if (!user?.uid || !selectedSiteUrl || !dateRange?.from || !dateRange?.to) {
                 throw new Error("Missing required information to fetch report.");
             }
+            toast({ title: "Fetching Data...", description: "Retrieving the latest report from Google Search Console."});
             return fetchAndSaveGscReport(user.uid, selectedSiteUrl, { from: dateRange.from, to: dateRange.to });
         },
         onSuccess: () => {
-            toast({ title: "Report Updated", description: "Latest data has been fetched from Google and saved." });
+            toast({ title: "Report Updated", description: "Latest data has been fetched and saved." });
             queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user?.uid] });
         },
         onError: (error: Error) => {
@@ -96,13 +96,13 @@ export default function GscAnalyticsPage() {
         },
     });
 
-    const handleFetchData = () => {
-        if (!selectedSiteUrl) {
-            toast({ title: "Site URL Required", description: "Please select a site from the dropdown.", variant: "destructive" });
-            return;
+    // Automatically fetch data when site or date range changes
+    useEffect(() => {
+        if (selectedSiteUrl && dateRange?.from && dateRange?.to) {
+            fetchNewReport();
         }
-        fetchNewReport();
-    };
+    }, [selectedSiteUrl, dateRange, fetchNewReport]);
+
 
     const isLoading = isLoadingConnection || isFetching;
     
@@ -113,8 +113,8 @@ export default function GscAnalyticsPage() {
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-headline font-semibold">GSC Analytics Report</h1>
-                    <p className="text-muted-foreground">Page performance from Google Search Console.</p>
+                    <h1 className="text-2xl font-headline font-semibold">GSC Data</h1>
+                    <p className="text-muted-foreground">View page performance data from Google Search Console.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <Popover>
@@ -159,7 +159,7 @@ export default function GscAnalyticsPage() {
                 <CardHeader className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                     <div className="flex-grow">
                         <CardTitle>Select Site</CardTitle>
-                        <CardDescription>Select your site property from the list below.</CardDescription>
+                        <CardDescription>Data will be automatically fetched when you change the site or date range.</CardDescription>
                     </div>
                      <div className="flex items-end gap-2 w-full sm:w-auto">
                         <div className="flex-grow sm:flex-grow-0 sm:w-[300px]">
@@ -193,10 +193,6 @@ export default function GscAnalyticsPage() {
                                 </Select>
                             )}
                         </div>
-                        <Button onClick={handleFetchData} disabled={isLoading || !selectedSiteUrl}>
-                            {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <BarChart className="mr-2 h-4 w-4"/>}
-                            Fetch Data
-                        </Button>
                     </div>
                 </CardHeader>
             </Card>
@@ -209,7 +205,7 @@ export default function GscAnalyticsPage() {
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    {isLoadingConnection && !isFetching ? (
+                    {isLoading ? (
                         <div className="h-64 flex items-center justify-center">
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                         </div>
@@ -221,11 +217,11 @@ export default function GscAnalyticsPage() {
                                 {(connectionError as Error).message || 'An unknown error occurred.'}
                             </AlertDescription>
                         </Alert>
-                    ) : !connectionDetails?.initialReportSite && reportData.length === 0 && !isFetching ? (
+                    ) : !connectionDetails?.initialReportSite && reportData.length === 0 ? (
                          <div className="h-64 flex items-center justify-center">
-                           <p className="text-muted-foreground text-center">Select a site and click 'Fetch Data' to see results.</p>
+                           <p className="text-muted-foreground text-center">Select a site to see results.</p>
                          </div>
-                    ) : reportData.length === 0 && !isFetching ? (
+                    ) : reportData.length === 0 ? (
                         <div className="h-64 flex items-center justify-center">
                             <p className="text-muted-foreground text-center">No data found for this site in the selected date range.</p>
                         </div>
