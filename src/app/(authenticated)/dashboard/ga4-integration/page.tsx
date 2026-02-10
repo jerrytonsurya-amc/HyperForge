@@ -90,12 +90,11 @@ export default function GoogleIntegrationsPage() {
         toast({ title: `${service.toUpperCase()} Disconnected`, description: `Your account has been disconnected.` });
         if (service === 'ga4') {
           setIsGa4(false);
-          queryClient.invalidateQueries({ queryKey: ['ga4Report'] });
+          queryClient.invalidateQueries({ queryKey: ['ga4ConnectionDetails', user?.uid] });
         }
         if (service === 'gsc') {
           setIsGsc(false);
-          queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails'] });
-          queryClient.invalidateQueries({ queryKey: ['gscReport'] });
+          queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user?.uid] });
         }
     },
     onError: (error: Error, service) => {
@@ -136,7 +135,7 @@ export default function GoogleIntegrationsPage() {
 
             {isGa4 ? (
               <AlertDialogTrigger asChild>
-                <Button variant="destructive" disabled={isDisconnecting && serviceToDisconnect === 'ga4'}>
+                <Button variant="destructive" disabled={isDisconnecting && serviceToDisconnect === 'ga4'} onClick={() => setServiceToDisconnect('ga4')}>
                   {isDisconnecting && serviceToDisconnect === 'ga4' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Disconnect
                 </Button>
