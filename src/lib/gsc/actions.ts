@@ -2,53 +2,29 @@
 'use server';
 
 import { google } from 'googleapis';
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import { OAuth2Client } from 'google-auth-library';
 
-/**
- * Fetches a report from Google Search Console and saves it to Firestore.
- * This function is designed to be called as a server-side mutation.
- */
-export async function fetchAndSaveGscReport(
-  userId: string,
+export async function fetchGscReport(
+  refreshToken: string,
   siteUrl: string,
   dateRange: { from: Date | string; to: Date | string }
-): Promise<void> {
-  if (!userId) {
-    throw new Error('User is not authenticated.');
+): Promise<{ totalClicks: number, totalImpressions: number }> {
+  if (!refreshToken) {
+    throw new Error('A valid refresh token is required.');
   }
   if (!siteUrl) {
     throw new Error('Site URL is required.');
   }
 
-  // Convert string dates that come from the client back to Date objects
   const fromDate = new Date(dateRange.from);
   const toDate = new Date(dateRange.to);
 
-
-  // 1. Get refresh token from Firestore
-  const tokenDocRef = doc(db, 'gsc_tokens', userId);
-  const tokenSnap = await getDoc(tokenDocRef);
-
-  if (!tokenSnap.exists()) {
-    throw new Error(
-      'GSC not connected. Please connect your Google Search Console account first.'
-    );
-  }
-
-  const tokens = tokenSnap.data();
-  if (!tokens.refreshToken) {
-    throw new Error('A valid refresh token was not found. Please try reconnecting your Google Search Console account.');
-  }
-
-  // 2. Initialize Google Auth client
   const oAuth2Client = new OAuth2Client(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   );
   oAuth2Client.setCredentials({
-    refresh_token: tokens.refreshToken,
+    refresh_token: refreshToken,
   });
   
   const searchConsole = google.searchconsole({
@@ -56,7 +32,6 @@ export async function fetchAndSaveGscReport(
       auth: oAuth2Client,
   });
 
-  // 3. Run the report for totals
   let totalClicks = 0;
   let totalImpressions = 0;
   try {
@@ -73,6 +48,8 @@ export async function fetchAndSaveGscReport(
         totalClicks = response.data.rows[0].clicks ?? 0;
         totalImpressions = response.data.rows[0].impressions ?? 0;
     }
+    
+    return { totalClicks, totalImpressions };
 
   } catch (error: any) {
     console.error('GSC API Error:', error);
@@ -83,18 +60,5 @@ export async function fetchAndSaveGscReport(
       detailedErrorMessage += `Details: ${error.message || 'Unknown error.'}`;
     }
     throw new Error(detailedErrorMessage);
-  }
-
-  // 4. Save the new report to Firestore
-  try {
-    await updateDoc(tokenDocRef, {
-      initialTotalClicks: totalClicks,
-      initialTotalImpressions: totalImpressions,
-      initialReportSite: siteUrl,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error: any) {
-    console.error('Firestore Update Error:', error);
-    throw new Error('Failed to save the updated GSC report to the database.');
   }
 }

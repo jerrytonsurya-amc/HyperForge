@@ -1,44 +1,27 @@
 
 'use server';
 
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
 import { google } from 'googleapis';
 
-export async function fetchAndSaveGa4Report(
-  userId: string,
+export async function fetchGa4Report(
+  refreshToken: string,
   propertyId: string,
   dateRange: { from: Date | string; to: Date | string }
-): Promise<void> {
-  if (!userId) {
-    throw new Error('User is not authenticated.');
+): Promise<{ totalSessions: number }> {
+  if (!refreshToken) {
+    throw new Error('A valid refresh token is required.');
   }
   if (!propertyId) {
     throw new Error('Google Analytics Property ID is required.');
   }
 
-  const tokenDocRef = doc(db, 'ga4_tokens', userId);
-  const tokenSnap = await getDoc(tokenDocRef);
-
-  if (!tokenSnap.exists()) {
-    throw new Error(
-      'GA4 not connected. Please connect your Google Analytics account first.'
-    );
-  }
-
-  const tokens = tokenSnap.data();
-
-  if (!tokens.refreshToken) {
-    throw new Error('A valid refresh token was not found. Please try reconnecting your Google Analytics account.');
-  }
-  
   const oAuth2Client = new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   );
   
   oAuth2Client.setCredentials({
-    refresh_token: tokens.refreshToken,
+    refresh_token: refreshToken,
   });
 
   const analyticsData = google.analyticsdata({
@@ -60,9 +43,7 @@ export async function fetchAndSaveGa4Report(
             endDate: toDate.toISOString().split('T')[0],
           },
         ],
-        metrics: [
-          { name: 'sessions' },
-        ],
+        metrics: [{ name: 'sessions' }],
       }
     });
 
@@ -71,11 +52,7 @@ export async function fetchAndSaveGa4Report(
         totalSessions = parseInt(reportResponse.data.rows[0].metricValues?.[0].value ?? '0', 10);
     }
     
-    await updateDoc(tokenDocRef, {
-        initialTotalSessions: totalSessions,
-        initialPropertyId: propertyId,
-        updatedAt: serverTimestamp(),
-    });
+    return { totalSessions };
 
   } catch (error: any) {
     console.error('GA4 API Error:', error);

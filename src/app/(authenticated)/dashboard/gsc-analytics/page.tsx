@@ -32,9 +32,13 @@ import {
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchAndSaveGscReport } from '@/lib/gsc/actions';
+import { fetchGscReport } from '@/lib/gsc/actions';
 import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
+import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { FirestorePermissionError } from '@/lib/firebase/errors';
+import { errorEmitter } from '@/lib/firebase/error-emitter';
 
 export default function GscAnalyticsPage() {
     const { user } = useAuth();
@@ -69,16 +73,34 @@ export default function GscAnalyticsPage() {
     }, [connectionDetails, selectedSiteUrl]);
 
     const { mutate: fetchNewReport, isPending: isFetching } = useMutation({
-        mutationFn: () => {
-            if (!user?.uid || !selectedSiteUrl || !dateRange?.from || !dateRange?.to) {
+        mutationFn: (): Promise<{ totalClicks: number; totalImpressions: number }> => {
+            if (!user?.uid || !selectedSiteUrl || !dateRange?.from || !dateRange?.to || !connectionDetails?.refreshToken) {
                 throw new Error("Missing required information to fetch report.");
             }
-            toast({ title: "Fetching Data...", description: "Retrieving the latest report from Google Search Console."});
-            return fetchAndSaveGscReport(user.uid, selectedSiteUrl, { from: dateRange.from, to: dateRange.to });
+            return fetchGscReport(connectionDetails.refreshToken, selectedSiteUrl, { from: dateRange.from, to: dateRange.to });
         },
-        onSuccess: () => {
-            toast({ title: "Report Updated", description: "Latest data has been fetched and saved." });
-            queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user?.uid] });
+        onSuccess: (data) => {
+             if (user?.uid) {
+                const tokenDocRef = doc(db, 'gsc_tokens', user.uid);
+                const reportData = {
+                    initialTotalClicks: data.totalClicks,
+                    initialTotalImpressions: data.totalImpressions,
+                    initialReportSite: selectedSiteUrl,
+                    updatedAt: serverTimestamp(),
+                };
+                updateDoc(tokenDocRef, reportData).catch((serverError) => {
+                     const permissionError = new FirestorePermissionError({
+                        path: tokenDocRef.path,
+                        operation: 'update',
+                        requestResourceData: reportData,
+                    });
+                    errorEmitter.emit('permission-error', permissionError);
+                }).finally(() => {
+                    queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user.uid] });
+                });
+            } else {
+                 queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user?.uid] });
+            }
         },
         onError: (error: Error) => {
             console.error("GSC Fetch Failed:", error);
@@ -86,11 +108,11 @@ export default function GscAnalyticsPage() {
     });
 
     useEffect(() => {
-        if (selectedSiteUrl && dateRange?.from && dateRange?.to) {
+        if (selectedSiteUrl && dateRange?.from && dateRange?.to && connectionDetails?.refreshToken) {
             fetchNewReport();
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedSiteUrl, dateRange]);
+    }, [selectedSiteUrl, dateRange, connectionDetails?.refreshToken]);
 
 
     const isLoading = isLoadingConnection || isFetching;

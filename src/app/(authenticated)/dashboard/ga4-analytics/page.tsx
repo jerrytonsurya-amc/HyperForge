@@ -32,9 +32,14 @@ import {
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
-import { fetchAndSaveGa4Report } from '@/lib/ga4/actions';
+import { fetchGa4Report } from '@/lib/ga4/actions';
 import { getGa4ConnectionDetails, type Ga4ConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
+import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { errorEmitter } from '@/lib/firebase/error-emitter';
+import { FirestorePermissionError } from '@/lib/firebase/errors';
+
 
 export default function Ga4AnalyticsPage() {
     const { user } = useAuth();
@@ -68,16 +73,33 @@ export default function Ga4AnalyticsPage() {
     }, [connectionDetails, selectedPropertyId]);
 
     const { mutate: fetchNewReport, isPending: isFetching } = useMutation({
-        mutationFn: () => {
-            if (!user?.uid || !selectedPropertyId || !dateRange?.from || !dateRange?.to) {
+        mutationFn: (): Promise<{ totalSessions: number }> => {
+            if (!user?.uid || !selectedPropertyId || !dateRange?.from || !dateRange?.to || !connectionDetails?.refreshToken) {
                 throw new Error("Missing required information to fetch report.");
             }
-            toast({ title: "Fetching Data...", description: "Retrieving the latest report from Google Analytics."});
-            return fetchAndSaveGa4Report(user.uid, selectedPropertyId, { from: dateRange.from, to: dateRange.to });
+            return fetchGa4Report(connectionDetails.refreshToken, selectedPropertyId, { from: dateRange.from, to: dateRange.to });
         },
-        onSuccess: () => {
-            toast({ title: "Report Updated", description: "Latest data from GA4 has been fetched and saved." });
-            queryClient.invalidateQueries({ queryKey: ['ga4ConnectionDetails', user?.uid] });
+        onSuccess: (data) => {
+            if (user?.uid) {
+                const tokenDocRef = doc(db, 'ga4_tokens', user.uid);
+                const reportData = {
+                    initialTotalSessions: data.totalSessions,
+                    initialPropertyId: selectedPropertyId,
+                    updatedAt: serverTimestamp(),
+                };
+                updateDoc(tokenDocRef, reportData).catch((serverError) => {
+                    const permissionError = new FirestorePermissionError({
+                        path: tokenDocRef.path,
+                        operation: 'update',
+                        requestResourceData: reportData,
+                    });
+                    errorEmitter.emit('permission-error', permissionError);
+                }).finally(() => {
+                    queryClient.invalidateQueries({ queryKey: ['ga4ConnectionDetails', user.uid] });
+                });
+            } else {
+                 queryClient.invalidateQueries({ queryKey: ['ga4ConnectionDetails', user?.uid] });
+            }
         },
         onError: (error: Error) => {
             console.error("GA4 Fetch Failed:", error);
@@ -85,11 +107,11 @@ export default function Ga4AnalyticsPage() {
     });
 
     useEffect(() => {
-        if (selectedPropertyId && dateRange?.from && dateRange?.to) {
+        if (selectedPropertyId && dateRange?.from && dateRange?.to && connectionDetails?.refreshToken) {
             fetchNewReport();
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedPropertyId, dateRange]);
+    }, [selectedPropertyId, dateRange, connectionDetails?.refreshToken]);
 
 
     const totalSessions = connectionDetails?.initialTotalSessions ?? 0;
