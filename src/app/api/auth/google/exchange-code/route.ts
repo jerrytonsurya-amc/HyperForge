@@ -1,7 +1,6 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { google } from 'googleapis';
-import { addDays, format } from 'date-fns';
 
 export async function POST(req: NextRequest) {
   try {
@@ -36,11 +35,10 @@ export async function POST(req: NextRequest) {
     let initialReportSite: string | undefined = undefined;
     
     let properties: { property: string, displayName: string }[] | undefined = undefined;
-    let initialLocationReport: { country: string; sessions: string }[] | undefined = undefined;
+    let initialTotalSessions: number | undefined = undefined;
     let initialPropertyId: string | undefined = undefined;
 
     if (service === 'gsc') {
-        oAuth2Client.setCredentials(tokens);
         const searchConsole = google.searchconsole({
             version: 'v1',
             auth: oAuth2Client,
@@ -53,14 +51,11 @@ export async function POST(req: NextRequest) {
 
         if (sites && sites.length > 0) {
             initialReportSite = sites[0];
-            const startDate = format(addDays(new Date(), -29), 'yyyy-MM-dd');
-            const endDate = format(new Date(), 'yyyy-MM-dd');
-            
             const reportResponse = await searchConsole.searchanalytics.query({
                 siteUrl: initialReportSite,
                 requestBody: {
-                    startDate,
-                    endDate,
+                    startDate: '2024-01-01', // Example date
+                    endDate: '2024-03-31', // Example date
                     dimensions: ['page'],
                     type: 'web',
                     rowLimit: 250,
@@ -78,8 +73,6 @@ export async function POST(req: NextRequest) {
             }
         }
     } else if (service === 'ga4') {
-        oAuth2Client.setCredentials(tokens);
-
         const analyticsAdmin = google.analyticsadmin({
             version: 'v1beta',
             auth: oAuth2Client,
@@ -110,21 +103,15 @@ export async function POST(req: NextRequest) {
                         startDate: '29daysAgo',
                         endDate: 'today',
                     }],
-                    dimensions: [{ name: 'country' }],
                     metrics: [{ name: 'sessions' }],
-                    orderBys: [{
-                        metric: {
-                            metricName: 'sessions'
-                        },
-                        desc: true
-                    }]
                 }
             });
             
-            initialLocationReport = reportResponse.data.rows?.map(row => ({
-                country: row.dimensionValues?.[0].value ?? 'N/A',
-                sessions: row.metricValues?.[0].value ?? '0',
-            })) ?? [];
+            if (reportResponse.data.rows && reportResponse.data.rows.length > 0) {
+                initialTotalSessions = parseInt(reportResponse.data.rows[0].metricValues?.[0].value ?? '0', 10);
+            } else {
+                initialTotalSessions = 0;
+            }
         }
     }
     
@@ -136,7 +123,7 @@ export async function POST(req: NextRequest) {
         initialReport,
         initialReportSite,
         properties,
-        initialLocationReport,
+        initialTotalSessions,
         initialPropertyId,
     });
 

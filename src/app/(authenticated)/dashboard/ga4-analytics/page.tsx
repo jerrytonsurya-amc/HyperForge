@@ -35,15 +35,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { fetchAndSaveGa4Report } from '@/lib/ga4/actions';
 import { getGa4ConnectionDetails, type Ga4ConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 export default function Ga4AnalyticsPage() {
     const { user } = useAuth();
@@ -97,13 +88,12 @@ export default function Ga4AnalyticsPage() {
         if (selectedPropertyId && dateRange?.from && dateRange?.to) {
             fetchNewReport();
         }
-    }, [selectedPropertyId, dateRange, fetchNewReport]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedPropertyId, dateRange]);
 
 
-    const reportData = connectionDetails?.initialLocationReport || [];
+    const totalSessions = connectionDetails?.initialTotalSessions ?? 0;
     
-    const totalSessions = reportData.reduce((sum, row) => sum + parseInt(row.sessions, 10), 0);
-
     const isLoading = isLoadingConnection || isFetching;
 
     return (
@@ -194,77 +184,38 @@ export default function Ga4AnalyticsPage() {
                 </CardHeader>
             </Card>
             
-            <div className="grid gap-6 md:grid-cols-3">
-                <Card className="md:col-span-1">
-                    <CardHeader>
-                        <CardTitle>Total Sessions</CardTitle>
-                        <CardDescription>
-                            Total number of sessions for the selected date range.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="h-48 flex items-center justify-center">
-                        {isLoading && !isConnectionError ? (
-                            <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
-                        ) : isConnectionError ? (
-                             <Alert variant="destructive" className="text-left w-full">
-                                <AlertCircle className="h-4 w-4" />
-                                <AlertTitle>Error</AlertTitle>
-                                <AlertDescription>
-                                    {(connectionError as Error).message}
-                                </AlertDescription>
-                            </Alert>
-                        ) : (
-                            <div className="text-center">
-                                {connectionDetails ? (
-                                    <>
-                                        <div className="text-5xl font-bold">{totalSessions.toLocaleString()}</div>
-                                        <p className="text-xs text-muted-foreground">sessions</p>
-                                    </>
-                                ) : (
-                                    "Connect your GA4 account to see data."
-                                )}
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card className="md:col-span-2">
-                    <CardHeader>
-                        <CardTitle>Sessions by Country</CardTitle>
-                        <CardDescription>
-                            Top countries by sessions for the selected date range.
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="h-64">
-                         {isLoading && !isConnectionError ? (
-                            <div className="flex h-full w-full items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground"/></div>
-                        ) : isConnectionError ? (
-                            <div className="flex h-full w-full items-center justify-center text-destructive text-sm">Error loading location data.</div>
-                        ) : !reportData || reportData.length === 0 ? (
-                            <div className="flex h-full w-full items-center justify-center text-muted-foreground text-sm">No data to display. Select a property to fetch data.</div>
-                        ) : (
-                            <ScrollArea className="h-full">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead>Country</TableHead>
-                                            <TableHead className="text-right">Sessions</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {reportData.map((row, index) => (
-                                            <TableRow key={`${row.country}-${index}`}>
-                                                <TableCell>{row.country}</TableCell>
-                                                <TableCell className="text-right">{parseInt(row.sessions, 10).toLocaleString()}</TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </ScrollArea>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Total Sessions</CardTitle>
+                    <CardDescription>
+                        Total number of sessions for the selected property and date range.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="h-48 flex items-center justify-center">
+                    {isLoading && !isConnectionError ? (
+                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                    ) : isConnectionError ? (
+                         <Alert variant="destructive" className="text-left w-full">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Error</AlertTitle>
+                            <AlertDescription>
+                                {(connectionError as Error).message}
+                            </AlertDescription>
+                        </Alert>
+                    ) : (
+                        <div className="text-center">
+                            {connectionDetails ? (
+                                <>
+                                    <div className="text-5xl font-bold">{totalSessions.toLocaleString()}</div>
+                                    <p className="text-xs text-muted-foreground">sessions</p>
+                                </>
+                            ) : (
+                                "Connect your GA4 account to see data."
+                            )}
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }

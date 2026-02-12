@@ -23,7 +23,7 @@ export interface Ga4LocationReportRow {
 export interface Ga4ConnectionDetails {
   refreshToken: string;
   properties: Ga4Property[];
-  initialLocationReport?: Ga4LocationReportRow[];
+  initialTotalSessions?: number;
   initialPropertyId?: string;
 }
 
@@ -986,7 +986,7 @@ export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4Connec
       return {
         refreshToken: data.refreshToken,
         properties: data.properties || [],
-        initialLocationReport: data.initialLocationReport || [],
+        initialTotalSessions: data.initialTotalSessions ?? 0,
         initialPropertyId: data.initialPropertyId || '',
       };
     }

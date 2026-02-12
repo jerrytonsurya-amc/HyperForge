@@ -56,26 +56,19 @@ export async function fetchAndSaveGa4Report(
             endDate: dateRange.to.toISOString().split('T')[0],
           },
         ],
-        dimensions: [{ name: 'country' }],
         metrics: [
           { name: 'sessions' },
         ],
-        orderBys: [{
-            metric: {
-              metricName: 'sessions'
-            },
-            desc: true
-        }]
       }
     });
 
-    const locationReport = reportResponse.data.rows?.map(row => ({
-        country: row.dimensionValues?.[0].value ?? 'N/A',
-        sessions: row.metricValues?.[0].value ?? '0',
-    })) ?? [];
+    let totalSessions = 0;
+    if (reportResponse.data.rows && reportResponse.data.rows.length > 0) {
+        totalSessions = parseInt(reportResponse.data.rows[0].metricValues?.[0].value ?? '0', 10);
+    }
     
     await updateDoc(tokenDocRef, {
-        initialLocationReport: locationReport,
+        initialTotalSessions: totalSessions,
         initialPropertyId: propertyId,
         updatedAt: serverTimestamp(),
     });
