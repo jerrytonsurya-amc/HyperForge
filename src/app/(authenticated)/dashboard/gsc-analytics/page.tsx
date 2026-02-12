@@ -81,7 +81,7 @@ export default function GscAnalyticsPage() {
             queryClient.invalidateQueries({ queryKey: ['gscConnectionDetails', user?.uid] });
         },
         onError: (error: Error) => {
-            toast({ title: "Fetch Failed", description: error.message, variant: "destructive" });
+            console.error("GSC Fetch Failed:", error);
         },
     });
 

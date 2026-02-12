@@ -80,7 +80,7 @@ export default function Ga4AnalyticsPage() {
             queryClient.invalidateQueries({ queryKey: ['ga4ConnectionDetails', user?.uid] });
         },
         onError: (error: Error) => {
-            toast({ title: "Fetch Failed", description: error.message, variant: "destructive" });
+            console.error("GA4 Fetch Failed:", error);
         },
     });
 
