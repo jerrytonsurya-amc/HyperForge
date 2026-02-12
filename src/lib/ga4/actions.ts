@@ -8,7 +8,7 @@ import { google } from 'googleapis';
 export async function fetchAndSaveGa4Report(
   userId: string,
   propertyId: string,
-  dateRange: { from: Date; to: Date }
+  dateRange: { from: Date | string; to: Date | string }
 ): Promise<void> {
   if (!userId) {
     throw new Error('User is not authenticated.');
@@ -44,16 +44,20 @@ export async function fetchAndSaveGa4Report(
   const analyticsData = google.analyticsdata({
     version: 'v1beta',
     auth: oAuth2Client,
+    universeDomain: 'googleapis.com'
   });
   
   try {
+    const fromDate = new Date(dateRange.from);
+    const toDate = new Date(dateRange.to);
+
     const reportResponse = await analyticsData.properties.runReport({
       property: `properties/${propertyId}`,
       requestBody: {
         dateRanges: [
           {
-            startDate: dateRange.from.toISOString().split('T')[0],
-            endDate: dateRange.to.toISOString().split('T')[0],
+            startDate: fromDate.toISOString().split('T')[0],
+            endDate: toDate.toISOString().split('T')[0],
           },
         ],
         metrics: [

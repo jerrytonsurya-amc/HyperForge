@@ -5,7 +5,6 @@ import { google } from 'googleapis';
 import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { OAuth2Client } from 'google-auth-library';
-import type { GscReportRow } from '@/lib/firebase/firestoreService';
 
 /**
  * Fetches a report from Google Search Console and saves it to Firestore.
@@ -57,28 +56,22 @@ export async function fetchAndSaveGscReport(
       auth: oAuth2Client,
   });
 
-  // 3. Run the report
-  let reportRows: GscReportRow[] = [];
+  // 3. Run the report for totals
+  let totalClicks = 0;
+  let totalImpressions = 0;
   try {
     const response = await searchConsole.searchanalytics.query({
         siteUrl: siteUrl,
         requestBody: {
             startDate: fromDate.toISOString().split('T')[0],
             endDate: toDate.toISOString().split('T')[0],
-            dimensions: ['page'],
             type: 'web',
-            rowLimit: 250,
         }
     });
 
-    if (response.data.rows) {
-        reportRows = response.data.rows.map(row => ({
-            page: row.keys?.[0] ?? 'N/A',
-            clicks: row.clicks ?? 0,
-            impressions: row.impressions ?? 0,
-            ctr: row.ctr ?? 0,
-            position: row.position ?? 0,
-        }));
+    if (response.data.rows && response.data.rows.length > 0) {
+        totalClicks = response.data.rows[0].clicks ?? 0;
+        totalImpressions = response.data.rows[0].impressions ?? 0;
     }
 
   } catch (error: any) {
@@ -95,7 +88,8 @@ export async function fetchAndSaveGscReport(
   // 4. Save the new report to Firestore
   try {
     await updateDoc(tokenDocRef, {
-      initialReport: reportRows,
+      initialTotalClicks: totalClicks,
+      initialTotalImpressions: totalImpressions,
       initialReportSite: siteUrl,
       updatedAt: serverTimestamp(),
     });

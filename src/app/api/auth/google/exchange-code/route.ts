@@ -31,8 +31,9 @@ export async function POST(req: NextRequest) {
     const [stateUserId, service] = state.split('|');
 
     let sites: string[] | undefined = undefined;
-    let initialReport: any[] | undefined = undefined;
     let initialReportSite: string | undefined = undefined;
+    let initialTotalClicks: number | undefined = undefined;
+    let initialTotalImpressions: number | undefined = undefined;
     
     let properties: { property: string, displayName: string }[] | undefined = undefined;
     let initialTotalSessions: number | undefined = undefined;
@@ -51,31 +52,32 @@ export async function POST(req: NextRequest) {
 
         if (sites && sites.length > 0) {
             initialReportSite = sites[0];
+            const endDate = new Date();
+            const startDate = new Date();
+            startDate.setDate(endDate.getDate() - 29);
+
             const reportResponse = await searchConsole.searchanalytics.query({
                 siteUrl: initialReportSite,
                 requestBody: {
-                    startDate: '2024-01-01', // Example date
-                    endDate: '2024-03-31', // Example date
-                    dimensions: ['page'],
+                    startDate: startDate.toISOString().split('T')[0],
+                    endDate: endDate.toISOString().split('T')[0],
                     type: 'web',
-                    rowLimit: 250,
                 }
             });
 
-            if (reportResponse.data.rows) {
-                initialReport = reportResponse.data.rows.map(row => ({
-                    page: row.keys?.[0] ?? 'N/A',
-                    clicks: row.clicks ?? 0,
-                    impressions: row.impressions ?? 0,
-                    ctr: row.ctr ?? 0,
-                    position: row.position ?? 0
-                }));
+            if (reportResponse.data.rows && reportResponse.data.rows.length > 0) {
+                initialTotalClicks = reportResponse.data.rows[0].clicks ?? 0;
+                initialTotalImpressions = reportResponse.data.rows[0].impressions ?? 0;
+            } else {
+                initialTotalClicks = 0;
+                initialTotalImpressions = 0;
             }
         }
     } else if (service === 'ga4') {
         const analyticsAdmin = google.analyticsadmin({
             version: 'v1beta',
             auth: oAuth2Client,
+            universeDomain: 'googleapis.com'
         });
 
         const accounts = await analyticsAdmin.accountSummaries.list();
@@ -93,7 +95,8 @@ export async function POST(req: NextRequest) {
 
             const analyticsData = google.analyticsdata({
                 version: 'v1beta',
-                auth: oAuth2Client
+                auth: oAuth2Client,
+                universeDomain: 'googleapis.com'
             });
 
             const reportResponse = await analyticsData.properties.runReport({
@@ -120,8 +123,9 @@ export async function POST(req: NextRequest) {
         refreshToken: tokens.refresh_token,
         expiryDate: tokens.expiry_date,
         sites,
-        initialReport,
         initialReportSite,
+        initialTotalClicks,
+        initialTotalImpressions,
         properties,
         initialTotalSessions,
         initialPropertyId,

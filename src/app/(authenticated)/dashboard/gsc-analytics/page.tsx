@@ -1,9 +1,10 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2, Search, AlertCircle } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Eye } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
@@ -34,15 +35,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import { fetchAndSaveGscReport } from '@/lib/gsc/actions';
 import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { useToast } from '@/hooks/use-toast';
-import {
-    Table,
-    TableBody,
-    TableCell,
-    TableHead,
-    TableHeader,
-    TableRow,
-} from "@/components/ui/table";
-import { ScrollArea } from '@/components/ui/scroll-area';
 
 export default function GscAnalyticsPage() {
     const { user } = useAuth();
@@ -63,14 +55,11 @@ export default function GscAnalyticsPage() {
             return getGscConnectionDetails(user.uid);
         },
         enabled: !!user,
-        staleTime: 5 * 60 * 1000, // Keep data fresh for 5 mins
+        staleTime: 5 * 60 * 1000,
     });
     
-    // Effect to set the initial selected site from Firestore data
     useEffect(() => {
         if (connectionDetails) {
-            // Set the selected site URL only if it's not already set by the user,
-            // to avoid resetting user's selection.
             if (!selectedSiteUrl && connectionDetails.initialReportSite) {
                 setSelectedSiteUrl(connectionDetails.initialReportSite);
             } else if (!selectedSiteUrl && connectionDetails.sites && connectionDetails.sites.length > 0) {
@@ -96,25 +85,25 @@ export default function GscAnalyticsPage() {
         },
     });
 
-    // Automatically fetch data when site or date range changes
     useEffect(() => {
         if (selectedSiteUrl && dateRange?.from && dateRange?.to) {
             fetchNewReport();
         }
-    }, [selectedSiteUrl, dateRange, fetchNewReport]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedSiteUrl, dateRange]);
 
 
     const isLoading = isLoadingConnection || isFetching;
     
-    // Derive table data directly from the query result
-    const reportData = connectionDetails?.initialReport || [];
+    const totalClicks = connectionDetails?.initialTotalClicks ?? 0;
+    const totalImpressions = connectionDetails?.initialTotalImpressions ?? 0;
     
     return (
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-headline font-semibold">GSC Data</h1>
-                    <p className="text-muted-foreground">View page performance data from Google Search Console.</p>
+                    <p className="text-muted-foreground">View clicks and impressions from Google Search Console.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <Popover>
@@ -197,62 +186,60 @@ export default function GscAnalyticsPage() {
                 </CardHeader>
             </Card>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Page Performance</CardTitle>
-                    <CardDescription>
-                        Search performance metrics for individual pages on your site. Data is updated from Firestore.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <div className="h-64 flex items-center justify-center">
+            <div className="grid gap-4 md:grid-cols-2">
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Total Clicks</CardTitle>
+                        <CardDescription>
+                            Total number of clicks for the selected site and date range.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="h-48 flex items-center justify-center">
+                        {isLoading ? (
                             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
-                        </div>
-                    ) : isConnectionError ? (
-                         <Alert variant="destructive" className="text-left">
-                            <AlertCircle className="h-4 w-4" />
-                            <AlertTitle>Error Loading Data</AlertTitle>
-                            <AlertDescription>
-                                {(connectionError as Error).message || 'An unknown error occurred.'}
-                            </AlertDescription>
-                        </Alert>
-                    ) : !connectionDetails?.initialReportSite && reportData.length === 0 ? (
-                         <div className="h-64 flex items-center justify-center">
-                           <p className="text-muted-foreground text-center">Select a site to see results.</p>
-                         </div>
-                    ) : reportData.length === 0 ? (
-                        <div className="h-64 flex items-center justify-center">
-                            <p className="text-muted-foreground text-center">No data found for this site in the selected date range.</p>
-                        </div>
-                    ) : (
-                        <ScrollArea className="h-[500px]">
-                            <Table>
-                                <TableHeader className="sticky top-0 bg-background z-10">
-                                    <TableRow>
-                                        <TableHead>Page URL</TableHead>
-                                        <TableHead className="text-right">Clicks</TableHead>
-                                        <TableHead className="text-right">Impressions</TableHead>
-                                        <TableHead className="text-right">CTR</TableHead>
-                                        <TableHead className="text-right">Position</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {reportData.map((row, index) => (
-                                        <TableRow key={row.page + index}>
-                                            <TableCell className="font-medium max-w-sm truncate" title={row.page}>{row.page}</TableCell>
-                                            <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
-                                            <TableCell className="text-right">{row.impressions.toLocaleString()}</TableCell>
-                                            <TableCell className="text-right">{(row.ctr * 100).toFixed(2)}%</TableCell>
-                                            <TableCell className="text-right">{row.position.toFixed(2)}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </ScrollArea>
-                    )}
-                </CardContent>
-            </Card>
+                        ) : isConnectionError ? (
+                            <Alert variant="destructive" className="text-left w-full">
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertTitle>Error</AlertTitle>
+                                <AlertDescription>
+                                    {(connectionError as Error).message}
+                                </AlertDescription>
+                            </Alert>
+                        ) : (
+                            <div className="text-center">
+                                <div className="text-5xl font-bold">{totalClicks.toLocaleString()}</div>
+                                <p className="text-xs text-muted-foreground">clicks</p>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                        <CardTitle className="flex items-center gap-2"><Eye className="h-5 w-5 text-muted-foreground"/>Total Impressions</CardTitle>
+                        <CardDescription>
+                            Total number of impressions for the selected site and date range.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="h-48 flex items-center justify-center">
+                        {isLoading ? (
+                            <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                        ) : isConnectionError ? (
+                            <Alert variant="destructive" className="text-left w-full">
+                                <AlertCircle className="h-4 w-4" />
+                                <AlertTitle>Error</AlertTitle>
+                                <AlertDescription>
+                                    {(connectionError as Error).message}
+                                </AlertDescription>
+                            </Alert>
+                        ) : (
+                            <div className="text-center">
+                                <div className="text-5xl font-bold">{totalImpressions.toLocaleString()}</div>
+                                <p className="text-xs text-muted-foreground">impressions</p>
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
+            </div>
         </div>
     );
 }

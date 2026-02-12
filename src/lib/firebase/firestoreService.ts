@@ -141,8 +141,9 @@ export interface ContentResearch {
 export interface GscConnectionDetails {
   refreshToken: string;
   sites: string[];
-  initialReport?: GscReportRow[];
   initialReportSite?: string;
+  initialTotalClicks?: number;
+  initialTotalImpressions?: number;
 }
 
 
@@ -966,8 +967,9 @@ export const getGscConnectionDetails = async (userId: string): Promise<GscConnec
       return {
         refreshToken: data.refreshToken,
         sites: data.sites || [],
-        initialReport: data.initialReport || [],
         initialReportSite: data.initialReportSite || '',
+        initialTotalClicks: data.initialTotalClicks ?? 0,
+        initialTotalImpressions: data.initialTotalImpressions ?? 0,
       };
     }
     return null;

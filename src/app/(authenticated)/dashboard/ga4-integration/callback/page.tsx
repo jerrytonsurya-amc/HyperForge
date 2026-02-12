@@ -69,7 +69,7 @@ export default function GoogleAuthCallbackPage() {
             throw new Error(data.message || 'Failed to exchange code for tokens.');
           }
 
-          const { accessToken, refreshToken, expiryDate, sites, initialReport, initialReportSite, properties, initialTotalSessions, initialPropertyId } = data;
+          const { accessToken, refreshToken, expiryDate, sites, initialReportSite, initialTotalClicks, initialTotalImpressions, properties, initialTotalSessions, initialPropertyId } = data;
 
           if (!accessToken || !refreshToken) {
             throw new Error('Did not receive tokens from server.');
@@ -86,8 +86,9 @@ export default function GoogleAuthCallbackPage() {
 
           if (service === 'gsc') {
             if (sites) tokenData.sites = sites;
-            if (initialReport) tokenData.initialReport = initialReport;
             if (initialReportSite) tokenData.initialReportSite = initialReportSite;
+            if (initialTotalClicks !== undefined) tokenData.initialTotalClicks = initialTotalClicks;
+            if (initialTotalImpressions !== undefined) tokenData.initialTotalImpressions = initialTotalImpressions;
           } else if (service === 'ga4') {
             if (properties) tokenData.properties = properties;
             if (initialTotalSessions !== undefined) tokenData.initialTotalSessions = initialTotalSessions;
