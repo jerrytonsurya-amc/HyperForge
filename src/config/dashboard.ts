@@ -22,7 +22,8 @@ export interface NavItem {
   disabled?: boolean;
   external?: boolean;
   label?: string;
-  allowedRoles?: UserRole[]; 
+  allowedRoles?: UserRole[];
+  allowedEmails?: string[];
 }
 
 export const navItems: NavItem[] = [
@@ -79,17 +80,20 @@ export const navItems: NavItem[] = [
     href: '/dashboard/ga4-integration',
     icon: LinkIcon,
     allowedRoles: [ROLES.ADMIN],
+    allowedEmails: ['jerryton.s@shriramfinance.in'],
   },
   {
     title: 'GA4 Data',
     href: '/dashboard/ga4-analytics',
     icon: TrendingUp,
     allowedRoles: [ROLES.ADMIN],
+    allowedEmails: ['jerryton.s@shriramfinance.in'],
   },
   {
     title: 'GSC Data',
     href: '/dashboard/gsc-analytics',
     icon: Search,
     allowedRoles: [ROLES.ADMIN],
+    allowedEmails: ['jerryton.s@shriramfinance.in'],
   },
 ];

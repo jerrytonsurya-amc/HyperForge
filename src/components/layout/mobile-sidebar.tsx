@@ -39,7 +39,7 @@ export function MobileSidebar() {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isLogoutAlertOpen, setIsLogoutAlertOpen] = useState(false);
-  const { userRole } = useAuth(); // Get userRole from AuthContext
+  const { userRole, user } = useAuth(); // Get userRole and user from AuthContext
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -61,12 +61,20 @@ export function MobileSidebar() {
   };
 
   const filteredNavItems = useMemo(() => {
-    if (!userRole) return [];
+    if (!userRole || !user) return [];
     
-    return navItems.filter(item => 
-      item.allowedRoles?.includes(userRole)
-    );
-  }, [userRole]);
+    return navItems.filter(item => {
+      if (item.disabled) return false;
+      const roleMatch = item.allowedRoles?.includes(userRole);
+      
+      // If allowedEmails is specified, user's email must be in the list
+      if (item.allowedEmails) {
+        return roleMatch && item.allowedEmails.includes(user.email || '');
+      }
+
+      return roleMatch;
+    });
+  }, [userRole, user]);
 
   const homeLink = pathname === '/dashboard/admin' ? '/dashboard/admin' : '/dashboard';
 

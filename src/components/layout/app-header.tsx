@@ -15,14 +15,22 @@ import { useMemo } from "react";
 
 export function AppHeader() {
   const pathname = usePathname();
-  const { userRole } = useAuth();
+  const { userRole, user } = useAuth();
 
   const filteredNavItems = useMemo(() => {
-    if (!userRole) return [];
-    return navItems.filter(item => 
-      !item.disabled && item.allowedRoles?.includes(userRole)
-    );
-  }, [userRole]);
+    if (!userRole || !user) return [];
+    return navItems.filter(item => {
+      if (item.disabled) return false;
+      
+      const roleMatch = item.allowedRoles?.includes(userRole);
+      
+      if (item.allowedEmails) {
+        return roleMatch && item.allowedEmails.includes(user.email || '');
+      }
+
+      return roleMatch;
+    });
+  }, [userRole, user]);
 
   const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard';
 
