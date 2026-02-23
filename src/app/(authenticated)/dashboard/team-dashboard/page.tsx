@@ -5,7 +5,7 @@ import { useState, useMemo, useEffect } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember } from "@/lib/firebase/firestoreService";
+import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, ArrowRight, BarChartHorizontal, User, Sparkles } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -84,6 +84,12 @@ export default function TeamDashboardPage() {
         enabled: !!selectedWorkspaceId,
     });
 
+    const { data: requirements, isLoading: requirementsLoading } = useQuery<RequirementDocument[], Error>({
+        queryKey: ['allRequirements'],
+        queryFn: getRequirements,
+        enabled: !!user,
+    });
+
     const activeBlogsInPeriod = useMemo(() => {
       if (!blogs) return [];
       if (!dateRange?.from || !dateRange?.to) return blogs;
@@ -112,6 +118,7 @@ export default function TeamDashboardPage() {
                 approvalRate: 0,
                 avgSeoScore: 0,
                 avgAiScore: 0,
+                totalRequirementsInPeriod: 0,
             };
         }
 
@@ -141,6 +148,26 @@ export default function TeamDashboardPage() {
         const avgSeoScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.seoScore!, 0) / blogsWithScores.length) : 0;
         const avgAiScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.authenticityScore!, 0) / blogsWithScores.length) : 0;
 
+        let totalRequirementsInPeriod = 0;
+        if (requirements && selectedWorkspaceId) {
+            const calculateTotalForRange = (range: DateRange | undefined, workspaceFilter: string) => {
+                if (!range?.from || !range?.to) return 0;
+                const from = range.from;
+                const to = new Date(range.to.getTime());
+                to.setHours(23, 59, 59, 999);
+
+                let relevantRequirements = requirements.filter(req => {
+                    const reqStart = (req.startDate as Timestamp).toDate();
+                    const reqEnd = (req.endDate as Timestamp).toDate();
+                    return reqStart <= to && reqEnd >= from;
+                });
+                
+                relevantRequirements = relevantRequirements.filter(req => req.workspaceId === workspaceFilter);
+
+                return relevantRequirements.reduce((sum, req) => sum + req.count, 0);
+            }
+            totalRequirementsInPeriod = calculateTotalForRange(dateRange, selectedWorkspaceId);
+        }
 
         return {
             blogsGenerated,
@@ -152,10 +179,11 @@ export default function TeamDashboardPage() {
             blogsPerUser,
             approvalRate,
             avgSeoScore,
-            avgAiScore
+            avgAiScore,
+            totalRequirementsInPeriod
         };
 
-    }, [blogs, activeBlogsInPeriod, members, dateRange]);
+    }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId]);
     
     const userLeaderboard = useMemo(() => {
         if (!activeBlogsInPeriod || !members) return [];
@@ -188,7 +216,7 @@ export default function TeamDashboardPage() {
 
     }, [activeBlogsInPeriod, members]);
 
-    const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading));
+    const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading || requirementsLoading));
 
     if (isLoading) {
         return (
@@ -269,7 +297,7 @@ export default function TeamDashboardPage() {
                 <div className="space-y-2">
                     <h2 className="text-lg font-semibold tracking-tight">Workflow Funnel</h2>
                     <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
-                        <StatCard title="TOTAL REQUIREMENTS" value="-" subtext1="Data not available" />
+                        <StatCard title="TOTAL REQUIREMENTS" value={metrics.totalRequirementsInPeriod.toString()} />
                         <StatCard title="BLOGS GENERATED" value={metrics.blogsGenerated.toString()} />
                         <StatCard title="PARKED FOR REVIEW" value={metrics.parkedForReview.toString()} />
                         <StatCard title="COMPLIANCE APPR." value={metrics.complianceApproved.toString()} />
