@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -6,14 +7,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon } from "lucide-react";
+import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, ArrowRight, BarChartHorizontal, User, Sparkles } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
-import { format, startOfWeek, addDays } from 'date-fns';
-import dynamic from "next/dynamic";
+import { format, addDays } from 'date-fns';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -21,57 +19,24 @@ import { Calendar } from "@/components/ui/calendar";
 import { Button } from "@/components/ui/button";
 import { DateRange } from "react-day-picker";
 import { Timestamp } from "firebase/firestore";
+import { Badge } from "@/components/ui/badge";
 
 
-const ResponsiveContainer = dynamic(
-    () => import('recharts').then((mod) => mod.ResponsiveContainer),
-    { 
-        ssr: false,
-        loading: () => <div className="h-full w-full flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></div>
-    }
-);
-
-// A gauge-like stat card for average scores
-const StatGaugeCard = ({ title, value, icon: Icon, description, lowerIsBetter = false }: { title: string, value: number, icon: React.ElementType, description: string, lowerIsBetter?: boolean }) => {
-    let scoreColorClass = "bg-destructive";
-
-    if(lowerIsBetter) {
-      if (value < 15) scoreColorClass = "bg-green-500";
-      else if (value < 50) scoreColorClass = "bg-yellow-500";
-    } else {
-      if (value > 75) scoreColorClass = "bg-green-500";
-      else if (value > 40) scoreColorClass = "bg-yellow-500";
-    }
-  
-    return (
-      <Card>
+const StatCard = ({ title, value, subtext1, subtext2 }: { title: string, value: string, subtext1?: string, subtext2?: string }) => (
+    <Card className="h-full">
         <CardHeader className="pb-2">
-          <CardDescription className="flex items-center gap-2 text-sm font-medium">
-            <Icon className="h-4 w-4 text-muted-foreground" /> {title}
-          </CardDescription>
+            <CardDescription>{title}</CardDescription>
+            <CardTitle className="text-4xl font-bold">{value}</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-3">
-            <span className="text-3xl font-bold">{value}%</span>
-            <Progress value={value} className="h-2 flex-1" indicatorClassName={scoreColorClass} />
-          </div>
-          <p className="text-xs text-muted-foreground mt-2">{description}</p>
-        </CardContent>
-      </Card>
-    );
-};
-
-const SimpleStatCard = ({ title, value, icon: Icon }: { title: string, value: string | number, icon: React.ElementType }) => (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
-      </CardHeader>
-      <CardContent>
-        <div className="text-2xl font-bold">{value}</div>
-      </CardContent>
+        { (subtext1 || subtext2) &&
+            <CardContent>
+                {subtext1 && <p className="text-xs text-muted-foreground">{subtext1}</p>}
+                {subtext2 && <p className="text-xs text-muted-foreground">{subtext2}</p>}
+            </CardContent>
+        }
     </Card>
 );
+
 
 export default function TeamDashboardPage() {
     const { user, userRole, loading: authLoading } = useAuth();
@@ -131,131 +96,84 @@ export default function TeamDashboardPage() {
       });
     }, [blogs, dateRange]);
 
-    const qualityMetrics = useMemo(() => {
-        if (!filteredBlogs || filteredBlogs.length === 0) {
-            return {
-                avgSeoScore: 0,
-                avgAiScore: 0,
-                avgInfoGainScore: 0,
-                avgReadinessScore: 0,
-                seoTrend: [],
-                radarChartData: [],
-            };
-        }
 
-        let totalSeo = 0, totalAi = 0, totalInfoGain = 0, totalReadiness = 0, count = 0;
-        const blogsWithMetrics = filteredBlogs.filter(b => 
-            typeof b.seoScore === 'number' &&
-            typeof b.authenticityScore === 'number' &&
-            typeof b.informationGainScore === 'number' &&
-            typeof b.readinessScore === 'number'
-        );
-
-        if (blogsWithMetrics.length === 0) {
-             return {
-                avgSeoScore: 0,
-                avgAiScore: 0,
-                avgInfoGainScore: 0,
-                avgReadinessScore: 0,
-                seoTrend: [],
-                radarChartData: [],
-            };
-        }
-        
-        blogsWithMetrics.forEach(blog => {
-            totalSeo += blog.seoScore!;
-            totalAi += blog.authenticityScore!;
-            totalInfoGain += blog.informationGainScore!;
-            totalReadiness += blog.readinessScore!;
-            count++;
-        });
-        
-        const seoTrendData = blogsWithMetrics
-            .sort((a,b) => a.createdAt.seconds - b.createdAt.seconds)
-            .reduce((acc, blog) => {
-                const week = format(startOfWeek(blog.createdAt.toDate()), 'yyyy-MM-dd');
-                if (!acc[week]) {
-                    acc[week] = { scores: [], count: 0 };
-                }
-                acc[week].scores.push(blog.seoScore!);
-                acc[week].count++;
-                return acc;
-            }, {} as Record<string, {scores: number[], count: number}>);
-        
-        const seoTrend = Object.entries(seoTrendData).map(([date, data]) => ({
-            date: format(new Date(date), 'MMM d'),
-            'SEO Score': Math.round(data.scores.reduce((a, b) => a + b, 0) / data.count),
-        }));
-
-        const avgSeoScore = count > 0 ? Math.round(totalSeo / count) : 0;
-        const avgAiScore = count > 0 ? Math.round(totalAi / count) : 0;
-        const avgInfoGainScore = count > 0 ? Math.round(totalInfoGain / count) : 0;
-        const avgReadinessScore = count > 0 ? Math.round(totalReadiness / count) : 0;
-
-        const radarChartData = [
-            { metric: 'SEO', score: avgSeoScore },
-            { metric: 'Readiness', score: avgReadinessScore },
-            { metric: 'Human-like', score: 100 - avgAiScore },
-            { metric: 'Info Gain', score: avgInfoGainScore },
-        ];
-        
-        return {
-            avgSeoScore,
-            avgAiScore,
-            avgInfoGainScore,
-            avgReadinessScore,
-            seoTrend,
-            radarChartData,
-        };
-    }, [filteredBlogs]);
-
-    const teamMetrics = useMemo(() => {
+    const metrics = useMemo(() => {
         if (!filteredBlogs || !members) {
             return {
-                throughput: { inReview: 0, approved: 0, rejected: 0 },
-                complianceFunnel: { compliant: 0, nonCompliant: 0 },
-                authorLeaderboard: [],
+                blogsGenerated: 0,
+                parkedForReview: 0,
+                complianceApproved: 0,
+                published: 0,
+                activeUsers: 0,
+                blogsPublished: 0,
+                blogsPerUser: "0.0",
+                approvalRate: 0,
+                avgSeoScore: 0,
+                avgAiScore: 0,
             };
         }
 
-        const throughput = {
-            inReview: filteredBlogs.filter(b => b.reviewStatus === 'inReview').length,
-            approved: filteredBlogs.filter(b => b.reviewStatus === 'approved').length,
-            rejected: filteredBlogs.filter(b => b.reviewStatus === 'rejected').length,
+        const blogsGenerated = filteredBlogs.length;
+        const parkedForReview = filteredBlogs.filter(b => b.reviewStatus === 'inReview').length;
+        const complianceApproved = filteredBlogs.filter(b => b.complianceStatus === 'compliant').length;
+        const published = complianceApproved;
+
+        const activeUsers = members.length;
+        const blogsPublished = published;
+        const blogsPerUser = activeUsers > 0 ? (blogsPublished / activeUsers).toFixed(1) : "0.0";
+        
+        const reviewedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved' || b.reviewStatus === 'rejected').length;
+        const approvedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved').length;
+        const approvalRate = reviewedCount > 0 ? Math.round((approvedCount / reviewedCount) * 100) : 0;
+
+        const blogsWithScores = filteredBlogs.filter(b => typeof b.seoScore === 'number' && typeof b.authenticityScore === 'number');
+        const avgSeoScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.seoScore!, 0) / blogsWithScores.length) : 0;
+        const avgAiScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.authenticityScore!, 0) / blogsWithScores.length) : 0;
+
+
+        return {
+            blogsGenerated,
+            parkedForReview,
+            complianceApproved,
+            published,
+            activeUsers,
+            blogsPublished,
+            blogsPerUser,
+            approvalRate,
+            avgSeoScore,
+            avgAiScore
         };
 
-        const complianceFunnel = {
-            compliant: filteredBlogs.filter(b => b.complianceStatus === 'compliant').length,
-            nonCompliant: filteredBlogs.filter(b => b.complianceStatus === 'nonCompliant').length,
-        };
+    }, [filteredBlogs, members]);
+    
+    const userLeaderboard = useMemo(() => {
+        if (!filteredBlogs || !members) return [];
 
-        const authorStats: Record<string, { submitted: number, approved: number, rejected: number }> = {};
-
+        const authorStats: { [userId: string]: { blogs: number; approved: number; rejected: number; aiScores: number[] } } = {};
         filteredBlogs.forEach(blog => {
             if (!blog.userId) return;
             if (!authorStats[blog.userId]) {
-                authorStats[blog.userId] = { submitted: 0, approved: 0, rejected: 0 };
+                authorStats[blog.userId] = { blogs: 0, approved: 0, rejected: 0, aiScores: [] };
             }
-            authorStats[blog.userId].submitted++;
+            authorStats[blog.userId].blogs++;
             if (blog.reviewStatus === 'approved') authorStats[blog.userId].approved++;
             if (blog.reviewStatus === 'rejected') authorStats[blog.userId].rejected++;
+            if (typeof blog.authenticityScore === 'number') {
+                authorStats[blog.userId].aiScores.push(blog.authenticityScore);
+            }
         });
-        
+
         const memberMap = new Map(members.map(m => [m.userId, m.email]));
 
-        const authorLeaderboard = Object.entries(authorStats)
-            .map(([userId, stats]) => {
-                const totalReviewed = stats.approved + stats.rejected;
-                return {
-                    authorId: userId,
-                    authorName: memberMap.get(userId) || 'Unknown Author',
-                    articlesSubmitted: stats.submitted,
-                    approvalRate: totalReviewed > 0 ? Math.round((stats.approved / totalReviewed) * 100) : 0,
-                }
-            })
-            .sort((a,b) => b.articlesSubmitted - a.articlesSubmitted);
-
-        return { throughput, complianceFunnel, authorLeaderboard };
+        return Object.entries(authorStats).map(([userId, stats]) => {
+            const totalReviewed = stats.approved + stats.rejected;
+            return {
+                name: memberMap.get(userId) || 'Unknown User',
+                blogs: stats.blogs,
+                rate: totalReviewed > 0 ? Math.round((stats.approved / totalReviewed) * 100) : 0,
+                aiScore: stats.aiScores.length > 0 ? Math.round(stats.aiScores.reduce((a, b) => a + b, 0) / stats.aiScores.length) : 0,
+            }
+        }).sort((a, b) => b.blogs - a.blogs).slice(0, 5);
 
     }, [filteredBlogs, members]);
 
@@ -274,7 +192,7 @@ export default function TeamDashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <div>
                     <h1 className="text-2xl font-headline font-semibold flex items-center gap-2"><Users className="h-6 w-6 text-primary" /> Team Dashboard</h1>
-                    <p className="text-muted-foreground">Workspace content quality and performance metrics.</p>
+                    <p className="text-muted-foreground">High-level metrics for your selected workspace.</p>
                 </div>
                 <div className="flex items-end gap-2">
                     <div className="min-w-[200px] sm:min-w-[250px]">
@@ -290,45 +208,6 @@ export default function TeamDashboardPage() {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div>
-                        <Label htmlFor="date-picker">Date Range</Label>
-                        <Popover>
-                            <PopoverTrigger asChild>
-                            <Button
-                                id="date-picker"
-                                variant={"outline"}
-                                className={cn(
-                                "w-full justify-start text-left font-normal sm:w-[260px]",
-                                !dateRange && "text-muted-foreground"
-                                )}
-                            >
-                                <CalendarIcon className="mr-2 h-4 w-4" />
-                                {dateRange?.from ? (
-                                dateRange.to ? (
-                                    <>
-                                    {format(dateRange.from, "LLL dd, y")} -{" "}
-                                    {format(dateRange.to, "LLL dd, y")}
-                                    </>
-                                ) : (
-                                    format(dateRange.from, "LLL dd, y")
-                                )
-                                ) : (
-                                <span>Pick a date</span>
-                                )}
-                            </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-auto p-0" align="end">
-                            <Calendar
-                                initialFocus
-                                mode="range"
-                                defaultMonth={dateRange?.from}
-                                selected={dateRange}
-                                onSelect={setDateRange}
-                                numberOfMonths={2}
-                            />
-                            </PopoverContent>
-                        </Popover>
-                    </div>
                 </div>
             </div>
 
@@ -340,95 +219,113 @@ export default function TeamDashboardPage() {
                 </Card>
             ) : (
             <>
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <StatGaugeCard title="Avg. SEO Score" value={qualityMetrics.avgSeoScore} icon={TrendingUp} description="Average on-page SEO effectiveness." />
-                    <StatGaugeCard title="Avg. AI Score" value={qualityMetrics.avgAiScore} icon={Bot} description="Average AI content score. Lower is better." lowerIsBetter />
-                    <StatGaugeCard title="Avg. Information Gain" value={qualityMetrics.avgInfoGainScore} icon={Compass} description="Average score for originality and value." />
-                    <StatGaugeCard title="Avg. Readiness Score" value={qualityMetrics.avgReadinessScore} icon={CheckCircle} description="Average score for publish-readiness." />
+                {/* Workflow Funnel */}
+                <div className="space-y-2">
+                    <h2 className="text-lg font-semibold tracking-tight">Workflow Funnel</h2>
+                    <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+                        <StatCard title="TOTAL REQUIREMENTS" value="-" subtext1="Data not available" />
+                        <StatCard title="BLOGS GENERATED" value={metrics.blogsGenerated.toString()} />
+                        <StatCard title="PARKED FOR REVIEW" value={metrics.parkedForReview.toString()} />
+                        <StatCard title="COMPLIANCE APPR." value={metrics.complianceApproved.toString()} />
+                        <StatCard title="PUBLISHED" value={metrics.published.toString()} />
+                        <StatCard title="AVG TIME TO PUBLISH" value="-" subtext1="Data not available" />
+                    </div>
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-                    <SimpleStatCard title="In Review" value={teamMetrics.throughput.inReview} icon={FileEdit} />
-                    <SimpleStatCard title="Approved" value={teamMetrics.throughput.approved} icon={ThumbsUp} />
-                    <SimpleStatCard title="Rejected" value={teamMetrics.throughput.rejected} icon={ThumbsDown} />
-                    <SimpleStatCard title="Compliance Approved" value={teamMetrics.complianceFunnel.compliant} icon={ShieldCheck} />
-                    <SimpleStatCard title="Compliance Rejected" value={teamMetrics.complianceFunnel.nonCompliant} icon={ShieldX} />
+                {/* User Metrics */}
+                <div className="space-y-2">
+                    <h2 className="text-lg font-semibold tracking-tight">User Metrics</h2>
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+                         <StatCard title="ACTIVE USERS" value={metrics.activeUsers.toString()} />
+                         <StatCard title="BLOGS PUBLISHED" value={metrics.blogsPublished.toString()} subtext1={`${metrics.blogsPerUser} blogs / user`}/>
+                         <StatCard title="APPROVAL RATE" value={`${metrics.approvalRate}%`} subtext1="High quality output" />
+                         <StatCard title="AVG SEO SCORE" value={`${metrics.avgSeoScore}`} subtext1="/100" />
+                         <StatCard title="AVG AI SCORE" value={metrics.avgAiScore.toString()} />
+                    </div>
                 </div>
                 
-                <div className="grid gap-4 lg:grid-cols-2">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>SEO Score Trend</CardTitle>
-                            <CardDescription>Average SEO score of articles created per week.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="h-[300px] w-full">
-                           <ResponsiveContainer>
-                                <LineChart data={qualityMetrics.seoTrend} margin={{ top: 5, right: 20, left: -10, bottom: 5 }}>
-                                    <CartesianGrid strokeDasharray="3 3" />
-                                    <XAxis dataKey="date" fontSize={12} tickLine={false} axisLine={false} />
-                                    <YAxis fontSize={12} tickLine={false} axisLine={false} domain={[0, 100]} />
-                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
-                                    <Legend />
-                                    <Line type="monotone" dataKey="SEO Score" stroke="hsl(var(--primary))" strokeWidth={2} activeDot={{ r: 8 }} />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle>Content Quality Breakdown</CardTitle>
-                            <CardDescription>Average scores across key quality metrics.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="h-[300px] w-full">
-                            <ResponsiveContainer>
-                                <RadarChart cx="50%" cy="50%" outerRadius="80%" data={qualityMetrics.radarChartData}>
-                                    <PolarGrid />
-                                    <PolarAngleAxis dataKey="metric" />
-                                    <PolarRadiusAxis angle={30} domain={[0, 100]} />
-                                    <Radar name="Average Score" dataKey="score" stroke="hsl(var(--primary))" fill="hsl(var(--primary))" fillOpacity={0.6} />
-                                    <Tooltip contentStyle={{ background: "hsl(var(--background))", border: "1px solid hsl(var(--border))" }} />
-                                    <Legend />
-                                </RadarChart>
-                            </ResponsiveContainer>
-                        </CardContent>
-                    </Card>
+                 {/* Business Metrics */}
+                <div className="space-y-2">
+                    <h2 className="text-lg font-semibold tracking-tight">Business Metrics</h2>
+                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+                        <StatCard title="TOTAL TRAFFIC" value="-" subtext1="Data not available" />
+                        <StatCard title="AVG CTR" value="-" subtext1="Data not available" />
+                        <StatCard title="LEADS" value="-" subtext1="Data not available" />
+                        <StatCard title="CONVERSIONS" value="-" subtext1="Data not available" />
+                        <StatCard title="REVENUE" value="-" subtext1="Data not available" />
+                    </div>
                 </div>
-                <div className="grid gap-4 mt-6">
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Trophy /> Author Leaderboard</CardTitle>
-                            <CardDescription>Author performance in this workspace.</CardDescription>
-                        </CardHeader>
-                        <CardContent className="h-[300px] w-full overflow-y-auto">
-                             <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Author</TableHead>
-                                        <TableHead>Submitted</TableHead>
-                                        <TableHead>Approval</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {teamMetrics.authorLeaderboard.length > 0 ? teamMetrics.authorLeaderboard.map(author => (
-                                        <TableRow key={author.authorId}>
-                                            <TableCell className="flex items-center gap-2">
-                                                <Avatar className="h-6 w-6">
-                                                     <AvatarFallback>{author.authorName.charAt(0).toUpperCase()}</AvatarFallback>
-                                                </Avatar>
-                                                <span className="font-medium truncate" title={author.authorName}>{author.authorName}</span>
-                                            </TableCell>
-                                            <TableCell className="text-center">{author.articlesSubmitted}</TableCell>
-                                            <TableCell className="text-center">{author.approvalRate}%</TableCell>
-                                        </TableRow>
-                                    )) : (
+
+                <div className="grid gap-4 lg:grid-cols-5">
+                     {/* High Impact Content */}
+                    <div className="lg:col-span-3">
+                        <Card>
+                            <CardHeader>
+                                <div className="flex justify-between items-center">
+                                    <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5" /> High Impact Content</CardTitle>
+                                    <Button variant="link" className="text-xs">View All</Button>
+                                </div>
+                            </CardHeader>
+                            <CardContent>
+                                <Table>
+                                    <TableHeader>
                                         <TableRow>
-                                            <TableCell colSpan={3} className="text-center text-muted-foreground">No author data yet.</TableCell>
+                                            <TableHead>Blog Title</TableHead>
+                                            <TableHead className="text-right">Sessions</TableHead>
+                                            <TableHead className="text-right">CTR</TableHead>
+                                            <TableHead className="text-right">Trend</TableHead>
                                         </TableRow>
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
+                                    </TableHeader>
+                                    <TableBody>
+                                        <TableRow><TableCell>10 Ways AI is Revolutionizing Digital Marketing</TableCell><TableCell className="text-right">12,402</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">4.8%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
+                                        <TableRow><TableCell>The Future of Remote Work in 2024 and Beyond</TableCell><TableCell className="text-right">9,120</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">3.2%</TableCell><TableCell className="text-right"><ArrowRight className="h-4 w-4 text-gray-500 inline"/></TableCell></TableRow>
+                                        <TableRow><TableCell>Mastering Prompt Engineering for Business Eff...</TableCell><TableCell className="text-right">8,450</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">5.1%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
+                                        <TableRow><TableCell>Building Scalable SaaS Products: A Guide</TableCell><TableCell className="text-right">7,210</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300">2.1%</Badge></TableCell><TableCell className="text-right"><BarChartHorizontal className="h-4 w-4 text-yellow-500 inline transform rotate-90"/></TableCell></TableRow>
+                                        <TableRow><TableCell>Sustainability in Tech: More Than a Buzzword</TableCell><TableCell className="text-right">6,980</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">3.5%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
+                    </div>
+                    {/* User Leaderboard */}
+                    <div className="lg:col-span-2">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Trophy className="h-5 w-5" /> User Leaderboard</CardTitle>
+                            </CardHeader>
+                            <CardContent>
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Name</TableHead>
+                                            <TableHead className="text-right">Blogs</TableHead>
+                                            <TableHead className="text-right">Rate</TableHead>
+                                            <TableHead className="text-right">AI Score</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {userLeaderboard.length > 0 ? userLeaderboard.map(author => (
+                                            <TableRow key={author.name}>
+                                                <TableCell className="flex items-center gap-2 p-2">
+                                                     <Avatar className="h-8 w-8">
+                                                        <AvatarFallback>{author.name.charAt(0).toUpperCase()}</AvatarFallback>
+                                                    </Avatar>
+                                                    <span className="font-medium truncate" title={author.name}>{author.name.split('@')[0]}</span>
+                                                </TableCell>
+                                                <TableCell className="text-right">{author.blogs}</TableCell>
+                                                <TableCell className="text-right text-green-500">{author.rate}%</TableCell>
+                                                <TableCell className="text-right">{author.aiScore}</TableCell>
+                                            </TableRow>
+                                        )) : (
+                                            <TableRow>
+                                                <TableCell colSpan={4} className="text-center text-muted-foreground">No author data available.</TableCell>
+                                            </TableRow>
+                                        )}
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
+                    </div>
                 </div>
             </>
             )}
