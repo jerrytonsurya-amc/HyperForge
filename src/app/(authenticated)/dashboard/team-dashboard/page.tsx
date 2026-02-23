@@ -140,6 +140,11 @@ export default function TeamDashboardPage() {
         enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
     });
 
+    const filteredHighImpactContent = useMemo(() => {
+        if (!highImpactContentData) return [];
+        return highImpactContentData.filter(row => row.page.includes('/articles/'));
+    }, [highImpactContentData]);
+
     const activeBlogsInPeriod = useMemo(() => {
       if (!blogs) return [];
       if (!dateRange?.from || !dateRange?.to) return blogs;
@@ -434,7 +439,7 @@ export default function TeamDashboardPage() {
                                                                 </TableCell>
                                                             </TableRow>
                                                         )}
-                                                        {!highImpactContentLoading && highImpactContentData?.map(row => (
+                                                        {!highImpactContentLoading && filteredHighImpactContent?.map(row => (
                                                             <TableRow key={row.page}>
                                                                 <TableCell className="font-medium truncate max-w-sm">
                                                                     <a href={row.page} target="_blank" rel="noopener noreferrer" className="hover:underline" title={row.page}>
@@ -445,10 +450,10 @@ export default function TeamDashboardPage() {
                                                                 <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
                                                             </TableRow>
                                                         ))}
-                                                        {!highImpactContentLoading && (!highImpactContentData || highImpactContentData.length === 0) && (
+                                                        {!highImpactContentLoading && (!filteredHighImpactContent || filteredHighImpactContent.length === 0) && (
                                                              <TableRow>
                                                                 <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
-                                                                    No page data from GSC for this period.
+                                                                    No article page data from GSC for this period.
                                                                 </TableCell>
                                                             </TableRow>
                                                         )}
@@ -479,12 +484,12 @@ export default function TeamDashboardPage() {
                                             <TableRow>
                                                 <TableCell colSpan={3} className="text-center text-destructive py-4">Could not load content.</TableCell>
                                             </TableRow>
-                                        ) : !highImpactContentData || highImpactContentData.length === 0 ? (
+                                        ) : !filteredHighImpactContent || filteredHighImpactContent.length === 0 ? (
                                             <TableRow>
-                                                <TableCell colSpan={3} className="text-center text-muted-foreground py-4">No content data from GSC for this period.</TableCell>
+                                                <TableCell colSpan={3} className="text-center text-muted-foreground py-4">No article content data from GSC for this period.</TableCell>
                                             </TableRow>
                                         ) : (
-                                            highImpactContentData.slice(0, 5).map((row) => {
+                                            filteredHighImpactContent.slice(0, 5).map((row) => {
                                                 const pageUrl = row.page;
                                                 const formattedCTR = (row.ctr * 100).toFixed(1) + '%';
                                                 
@@ -558,3 +563,5 @@ export default function TeamDashboardPage() {
         </div>
     );
 }
+
+    
