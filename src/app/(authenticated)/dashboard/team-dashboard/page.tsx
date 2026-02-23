@@ -191,7 +191,7 @@ export default function TeamDashboardPage() {
         // Other metrics are based on blogs ACTIVE in the period.
         const parkedForReview = activeBlogsInPeriod.filter(b => b.reviewStatus === 'inReview').length;
         const complianceApproved = activeBlogsInPeriod.filter(b => b.complianceStatus === 'compliant').length;
-        const published = complianceApproved;
+        const published = activeBlogsInPeriod.filter(b => b.complianceStatus === 'published').length;
 
         const activeUsers = members.length;
         const blogsPublished = published;
