@@ -5,9 +5,11 @@ import { useState, useMemo, useEffect } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument } from "@/lib/firebase/firestoreService";
+import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails } from "@/lib/firebase/firestoreService";
+import { fetchGscReport } from "@/lib/gsc/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, ArrowRight, BarChartHorizontal, User, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, ArrowRight, BarChartHorizontal, User, Sparkles, Search } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -22,8 +24,8 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 
 
-const StatCard = ({ title, value, subtext1, subtext2 }: { title: string, value: string, subtext1?: string, subtext2?: string }) => {
-    return (
+const StatCard = ({ title, value, subtext1, subtext2, href }: { title: string, value: string, subtext1?: string, subtext2?: string, href?: string }) => {
+    const cardContent = (
         <Card className="h-full">
             <CardHeader className="pb-2">
                 <CardDescription>{title}</CardDescription>
@@ -37,6 +39,11 @@ const StatCard = ({ title, value, subtext1, subtext2 }: { title: string, value: 
             )}
         </Card>
     );
+
+    if (href) {
+        return <Link href={href}>{cardContent}</Link>
+    }
+    return cardContent;
 };
 
 
@@ -48,6 +55,8 @@ export default function TeamDashboardPage() {
       from: addDays(new Date(), -29),
       to: new Date(),
     });
+    const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
+
 
     // Role-based access control
     useEffect(() => {
@@ -90,6 +99,33 @@ export default function TeamDashboardPage() {
         enabled: !!user,
     });
 
+    const { data: gscConnectionDetails, isLoading: gscConnectionLoading } = useQuery<GscConnectionDetails | null, Error>({
+        queryKey: ['gscConnectionDetails', user?.uid],
+        queryFn: () => user?.uid ? getGscConnectionDetails(user.uid) : null,
+        enabled: !!user,
+        staleTime: 5 * 60 * 1000,
+    });
+    
+    useEffect(() => {
+        if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0) {
+            const siteToSelect = gscConnectionDetails.initialReportSite || gscConnectionDetails.sites[0];
+            if (siteToSelect) {
+                setSelectedGscSiteUrl(siteToSelect);
+            }
+        }
+    }, [gscConnectionDetails]);
+
+    const { data: gscReportData, isLoading: gscReportLoading, isError: gscReportError } = useQuery<{ totalClicks: number; totalImpressions: number; } | null, Error>({
+        queryKey: ['gscReport', selectedGscSiteUrl, dateRange],
+        queryFn: () => {
+            if (!gscConnectionDetails?.refreshToken || !selectedGscSiteUrl || !dateRange?.from || !dateRange?.to) {
+                return null;
+            }
+            return fetchGscReport(gscConnectionDetails.refreshToken, selectedGscSiteUrl, { from: dateRange.from, to: dateRange.to });
+        },
+        enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
+    });
+
     const activeBlogsInPeriod = useMemo(() => {
       if (!blogs) return [];
       if (!dateRange?.from || !dateRange?.to) return blogs;
@@ -119,6 +155,8 @@ export default function TeamDashboardPage() {
                 avgSeoScore: 0,
                 avgAiScore: 0,
                 totalRequirementsInPeriod: 0,
+                totalTraffic: 0,
+                avgCtr: 0,
             };
         }
 
@@ -169,6 +207,11 @@ export default function TeamDashboardPage() {
             totalRequirementsInPeriod = calculateTotalForRange(dateRange, selectedWorkspaceId);
         }
 
+        const totalTraffic = gscReportData?.totalClicks ?? 0;
+        const avgCtr = (gscReportData?.totalClicks && gscReportData?.totalImpressions && gscReportData.totalImpressions > 0)
+            ? (gscReportData.totalClicks / gscReportData.totalImpressions) * 100
+            : 0;
+
         return {
             blogsGenerated,
             parkedForReview,
@@ -180,10 +223,12 @@ export default function TeamDashboardPage() {
             approvalRate,
             avgSeoScore,
             avgAiScore,
-            totalRequirementsInPeriod
+            totalRequirementsInPeriod,
+            totalTraffic,
+            avgCtr,
         };
 
-    }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId]);
+    }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId, gscReportData]);
     
     const userLeaderboard = useMemo(() => {
         if (!activeBlogsInPeriod || !members) return [];
@@ -216,7 +261,7 @@ export default function TeamDashboardPage() {
 
     }, [activeBlogsInPeriod, members]);
 
-    const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading || requirementsLoading));
+    const isLoading = authLoading || workspacesLoading || gscConnectionLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading || requirementsLoading));
 
     if (isLoading) {
         return (
@@ -322,8 +367,18 @@ export default function TeamDashboardPage() {
                 <div className="space-y-2">
                     <h2 className="text-lg font-semibold tracking-tight">Business Metrics</h2>
                      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-                        <StatCard title="TOTAL TRAFFIC" value="-" subtext1="Data not available" />
-                        <StatCard title="AVG CTR" value="-" subtext1="Data not available" />
+                        <StatCard 
+                            title="TOTAL TRAFFIC" 
+                            value={gscReportLoading ? "..." : (metrics.totalTraffic?.toLocaleString() ?? "-")} 
+                            subtext1={!gscConnectionDetails ? 'Connect GSC' : (gscReportError ? "Error loading" : (selectedGscSiteUrl ? `from ${new URL(selectedGscSiteUrl).hostname}` : "No site selected"))} 
+                            href={!gscConnectionDetails ? "/dashboard/ga4-integration" : undefined}
+                        />
+                        <StatCard 
+                            title="AVG CTR" 
+                            value={gscReportLoading ? "..." : `${metrics.avgCtr?.toFixed(2) ?? '-'}%`}
+                            subtext1={!gscConnectionDetails ? 'Connect GSC' : (gscReportError ? "Error loading" : `Impressions: ${(gscReportData?.totalImpressions ?? 0).toLocaleString()}`)}
+                            href={!gscConnectionDetails ? "/dashboard/ga4-integration" : undefined}
+                        />
                         <StatCard title="LEADS" value="-" subtext1="Data not available" />
                         <StatCard title="CONVERSIONS" value="-" subtext1="Data not available" />
                         <StatCard title="REVENUE" value="-" subtext1="Data not available" />
