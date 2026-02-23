@@ -6,10 +6,10 @@ import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails } from "@/lib/firebase/firestoreService";
-import { fetchGscReport } from "@/lib/gsc/actions";
+import { fetchGscReport, fetchGscPageReport, type GscReportRow } from "@/lib/gsc/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { Loader2, Users, TrendingUp, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, ArrowRight, BarChartHorizontal, User, Sparkles, Search } from "lucide-react";
+import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, Sparkles, Search } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -122,6 +122,17 @@ export default function TeamDashboardPage() {
                 return null;
             }
             return fetchGscReport(gscConnectionDetails.refreshToken, selectedGscSiteUrl, { from: dateRange.from, to: dateRange.to });
+        },
+        enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
+    });
+
+    const { data: highImpactContentData, isLoading: highImpactContentLoading, isError: highImpactContentError } = useQuery<GscReportRow[], Error>({
+        queryKey: ['gscPageReport', selectedGscSiteUrl, dateRange],
+        queryFn: () => {
+            if (!gscConnectionDetails?.refreshToken || !selectedGscSiteUrl || !dateRange?.from || !dateRange?.to) {
+                return [];
+            }
+            return fetchGscPageReport(gscConnectionDetails.refreshToken, selectedGscSiteUrl, { from: dateRange.from, to: dateRange.to });
         },
         enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
     });
@@ -400,17 +411,47 @@ export default function TeamDashboardPage() {
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Blog Title</TableHead>
-                                            <TableHead className="text-right">Sessions</TableHead>
+                                            <TableHead className="text-right">Clicks</TableHead>
                                             <TableHead className="text-right">CTR</TableHead>
-                                            <TableHead className="text-right">Trend</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
-                                        <TableRow><TableCell>10 Ways AI is Revolutionizing Digital Marketing</TableCell><TableCell className="text-right">12,402</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">4.8%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
-                                        <TableRow><TableCell>The Future of Remote Work in 2024 and Beyond</TableCell><TableCell className="text-right">9,120</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">3.2%</Badge></TableCell><TableCell className="text-right"><ArrowRight className="h-4 w-4 text-gray-500 inline"/></TableCell></TableRow>
-                                        <TableRow><TableCell>Mastering Prompt Engineering for Business Eff...</TableCell><TableCell className="text-right">8,450</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">5.1%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
-                                        <TableRow><TableCell>Building Scalable SaaS Products: A Guide</TableCell><TableCell className="text-right">7,210</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300">2.1%</Badge></TableCell><TableCell className="text-right"><BarChartHorizontal className="h-4 w-4 text-yellow-500 inline transform rotate-90"/></TableCell></TableRow>
-                                        <TableRow><TableCell>Sustainability in Tech: More Than a Buzzword</TableCell><TableCell className="text-right">6,980</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">3.5%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
+                                        {highImpactContentLoading ? (
+                                            Array.from({ length: 5 }).map((_, index) => (
+                                                <TableRow key={index}>
+                                                    <TableCell colSpan={3} className="py-2"><Loader2 className="h-4 w-4 animate-spin mx-auto"/></TableCell>
+                                                </TableRow>
+                                            ))
+                                        ) : highImpactContentError ? (
+                                            <TableRow>
+                                                <TableCell colSpan={3} className="text-center text-destructive py-4">Could not load content.</TableCell>
+                                            </TableRow>
+                                        ) : !highImpactContentData || highImpactContentData.length === 0 ? (
+                                            <TableRow>
+                                                <TableCell colSpan={3} className="text-center text-muted-foreground py-4">No content data from GSC for this period.</TableCell>
+                                            </TableRow>
+                                        ) : (
+                                            highImpactContentData.map((row) => {
+                                                const pagePath = new URL(row.page).pathname;
+                                                const title = pagePath.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || pagePath;
+                                                const formattedCTR = (row.ctr * 100).toFixed(1) + '%';
+                                                
+                                                let ctrColor = "bg-yellow-100 dark:bg-yellow-900 text-yellow-700 dark:text-yellow-300";
+                                                if (row.ctr * 100 > 5) {
+                                                    ctrColor = "bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300";
+                                                } else if (row.ctr * 100 < 2) {
+                                                    ctrColor = "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300";
+                                                }
+
+                                                return (
+                                                <TableRow key={row.page}>
+                                                    <TableCell className="font-medium capitalize truncate" title={title}>{title}</TableCell>
+                                                    <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
+                                                    <TableCell className="text-right"><Badge variant="secondary" className={cn(ctrColor)}>{formattedCTR}</Badge></TableCell>
+                                                </TableRow>
+                                                )
+                                            })
+                                        )}
                                     </TableBody>
                                 </Table>
                             </CardContent>
