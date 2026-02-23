@@ -118,8 +118,7 @@ export async function fetchGscPageReport(
             impressions: row.impressions ?? 0,
             ctr: row.ctr ?? 0,
             position: row.position ?? 0,
-        })).sort((a, b) => b.clicks - a.clicks)
-        .slice(0, 5);
+        })).sort((a, b) => b.clicks - a.clicks);
     }
     
     return [];

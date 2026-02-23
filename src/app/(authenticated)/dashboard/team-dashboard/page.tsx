@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button";
 import { DateRange } from "react-day-picker";
 import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 
 const StatCard = ({ title, value, subtext1, subtext2, href }: { title: string, value: string, subtext1?: string, subtext2?: string, href?: string }) => {
@@ -56,6 +58,7 @@ export default function TeamDashboardPage() {
       to: new Date(),
     });
     const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
+    const [isViewAllContentOpen, setIsViewAllContentOpen] = useState(false);
 
 
     // Role-based access control
@@ -403,14 +406,50 @@ export default function TeamDashboardPage() {
                             <CardHeader>
                                 <div className="flex justify-between items-center">
                                     <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5" /> High Impact Content</CardTitle>
-                                    <Button variant="link" className="text-xs">View All</Button>
+                                    <Dialog open={isViewAllContentOpen} onOpenChange={setIsViewAllContentOpen}>
+                                        <DialogTrigger asChild>
+                                            <Button variant="link" className="text-xs">View All</Button>
+                                        </DialogTrigger>
+                                        <DialogContent className="sm:max-w-[625px]">
+                                            <DialogHeader>
+                                                <DialogTitle>High Impact Content</DialogTitle>
+                                                <DialogDescription>
+                                                    Top performing pages from Google Search Console for the selected period.
+                                                </DialogDescription>
+                                            </DialogHeader>
+                                            <ScrollArea className="h-72">
+                                                <Table>
+                                                    <TableHeader>
+                                                        <TableRow>
+                                                            <TableHead>URL</TableHead>
+                                                            <TableHead className="text-right">Clicks</TableHead>
+                                                            <TableHead className="text-right">CTR</TableHead>
+                                                        </TableRow>
+                                                    </TableHeader>
+                                                    <TableBody>
+                                                        {highImpactContentData?.map(row => (
+                                                            <TableRow key={row.page}>
+                                                                <TableCell className="font-medium truncate">
+                                                                    <a href={row.page} target="_blank" rel="noopener noreferrer" className="hover:underline" title={row.page}>
+                                                                        {row.page}
+                                                                    </a>
+                                                                </TableCell>
+                                                                <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
+                                                                <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
+                                                            </TableRow>
+                                                        ))}
+                                                    </TableBody>
+                                                </Table>
+                                            </ScrollArea>
+                                        </DialogContent>
+                                    </Dialog>
                                 </div>
                             </CardHeader>
                             <CardContent>
                                 <Table>
                                     <TableHeader>
                                         <TableRow>
-                                            <TableHead>Blog Title</TableHead>
+                                            <TableHead>Blog URL</TableHead>
                                             <TableHead className="text-right">Clicks</TableHead>
                                             <TableHead className="text-right">CTR</TableHead>
                                         </TableRow>
@@ -431,9 +470,8 @@ export default function TeamDashboardPage() {
                                                 <TableCell colSpan={3} className="text-center text-muted-foreground py-4">No content data from GSC for this period.</TableCell>
                                             </TableRow>
                                         ) : (
-                                            highImpactContentData.map((row) => {
-                                                const pagePath = new URL(row.page).pathname;
-                                                const title = pagePath.split('/').filter(Boolean).pop()?.replace(/-/g, ' ') || pagePath;
+                                            highImpactContentData.slice(0, 5).map((row) => {
+                                                const pageUrl = row.page;
                                                 const formattedCTR = (row.ctr * 100).toFixed(1) + '%';
                                                 
                                                 let ctrColor = "bg-yellow-100 dark:bg-yellow-900 text-yellow-700 dark:text-yellow-300";
@@ -445,7 +483,11 @@ export default function TeamDashboardPage() {
 
                                                 return (
                                                 <TableRow key={row.page}>
-                                                    <TableCell className="font-medium capitalize truncate" title={title}>{title}</TableCell>
+                                                    <TableCell className="font-medium truncate" title={pageUrl}>
+                                                        <a href={pageUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                                                            {pageUrl}
+                                                        </a>
+                                                    </TableCell>
                                                     <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                                     <TableCell className="text-right"><Badge variant="secondary" className={cn(ctrColor)}>{formattedCTR}</Badge></TableCell>
                                                 </TableRow>
