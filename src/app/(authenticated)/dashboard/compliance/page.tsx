@@ -4,10 +4,10 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Loader2, ShieldCheck, Eye, ListTodo, CheckCircle, XCircle, Briefcase } from "lucide-react";
+import { Loader2, ShieldCheck, Eye, ListTodo, CheckCircle, XCircle, Briefcase, Rocket } from "lucide-react";
 import { useAuth, ROLES } from '@/contexts/AuthContext';
-import { getBlogsForCompliancePipeline, getUserWorkspaces, type Workspace, type BlogDocument } from '@/lib/firebase/firestoreService'; 
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { getBlogsForCompliancePipeline, getUserWorkspaces, type Workspace, type BlogDocument, publishBlog } from '@/lib/firebase/firestoreService'; 
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Timestamp } from 'firebase/firestore';
 import { Badge } from "@/components/ui/badge";
 import { useRouter } from "next/navigation";
@@ -39,6 +39,7 @@ const getComplianceStatusBadgeVariant = (status: BlogDocument['complianceStatus'
   switch (status) {
     case 'compliant': return 'default'; 
     case 'nonCompliant': return 'destructive'; 
+    case 'published': return 'default';
     case 'pending':
     case 'needsManualReview':
         return 'secondary';
@@ -50,11 +51,14 @@ interface KanbanColumnProps {
   title: string;
   icon: React.ElementType;
   blogs: BlogDocument[];
-  columnId: 'backlog' | 'approved' | 'disapproved';
-  workspaceId?: string | null; // Pass workspaceId for linking
+  columnId: 'backlog' | 'approved' | 'disapproved' | 'published';
+  workspaceId?: string | null;
+  onPublish?: (blogId: string) => void;
+  isPublishing?: boolean;
+  publishingBlogId?: string | null;
 }
 
-const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, columnId, workspaceId }) => {
+const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, columnId, workspaceId, onPublish, isPublishing, publishingBlogId }) => {
   return (
     <Card className="flex-1 min-w-[300px] md:min-w-[350px] shadow-md bg-muted/30">
       <CardHeader className="border-b">
@@ -78,7 +82,7 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                   <span>
                     Compliance Status: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus?.replace('needsManualReview', 'Needs Review') || 'Pending'}</Badge>
                   </span>
-                  {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                  {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant' || blog.complianceStatus === 'published') && (
                      <span className="block">Finalized by: {blog.complianceOfficerName}</span>
                   )}
                    {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
@@ -96,7 +100,19 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                   {createSnippetFromHtml(blog.contentHtml, 80)}
                 </p>
               </CardContent>
-              <CardFooter className="pt-0 pb-3 flex justify-end">
+              <CardFooter className="pt-0 pb-3 flex justify-end gap-2">
+                {columnId === 'approved' && onPublish && (
+                  <Button
+                    variant="default"
+                    size="sm"
+                    className="bg-green-600 hover:bg-green-700"
+                    onClick={() => onPublish(blog.id)}
+                    disabled={isPublishing && publishingBlogId === blog.id}
+                  >
+                    {isPublishing && publishingBlogId === blog.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
+                    Publish
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" asChild>
                   {/* Pass workspaceId to the link if available, though blog page can also derive it from blog data */}
                   <Link href={`/dashboard/blogs/${blog.id}?view=compliance${workspaceId ? `&workspaceId=${workspaceId}` : ''}`}>
@@ -160,6 +176,20 @@ export default function CompliancePage() {
     setSelectedWorkspaceId(workspaceId);
     queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', workspaceId]});
   };
+  
+    const { mutate: performPublish, isPending: isPublishing, variables: publishingVariables } = useMutation({
+        mutationFn: (blogId: string) => {
+            if (!user?.uid) throw new Error("User not authenticated.");
+            return publishBlog(blogId, user.uid);
+        },
+        onSuccess: (_, blogId) => {
+            toast({ title: "Blog Published!", description: "The blog has been marked as published." });
+            queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', selectedWorkspaceId] });
+        },
+        onError: (error: Error) => {
+            toast({ title: "Publish Failed", description: error.message, variant: "destructive" });
+        }
+    });
 
   const isAllowedRole = userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE || userRole === ROLES.REVIEWER;
 
@@ -206,8 +236,9 @@ export default function CompliancePage() {
 
   const compliantBlogs = pipelineBlogs?.filter(b => b.complianceStatus === 'compliant') || [];
   const nonCompliantBlogs = pipelineBlogs?.filter(b => b.complianceStatus === 'nonCompliant') || [];
+  const publishedBlogs = pipelineBlogs?.filter(b => b.complianceStatus === 'published') || [];
   
-  const processedIds = new Set([...compliantBlogs.map(b => b.id), ...nonCompliantBlogs.map(b => b.id)]);
+  const processedIds = new Set([...compliantBlogs.map(b => b.id), ...nonCompliantBlogs.map(b => b.id), ...publishedBlogs.map(b => b.id)]);
 
   const backlogBlogs = pipelineBlogs?.filter(
     blog => 
@@ -271,7 +302,17 @@ export default function CompliancePage() {
       {selectedWorkspaceId && !blogsLoading && pipelineBlogs && (
         <div className="flex flex-1 gap-6 overflow-x-auto pb-4">
           <KanbanColumn title="Backlog (Needs Review)" icon={ListTodo} blogs={backlogBlogs} columnId="backlog" workspaceId={selectedWorkspaceId} />
-          <KanbanColumn title="Approved (Compliant)" icon={CheckCircle} blogs={compliantBlogs} columnId="approved" workspaceId={selectedWorkspaceId} />
+          <KanbanColumn 
+            title="Approved (Compliant)" 
+            icon={CheckCircle} 
+            blogs={compliantBlogs} 
+            columnId="approved" 
+            workspaceId={selectedWorkspaceId}
+            onPublish={performPublish}
+            isPublishing={isPublishing}
+            publishingBlogId={publishingVariables}
+          />
+          <KanbanColumn title="Published" icon={Rocket} blogs={publishedBlogs} columnId="published" workspaceId={selectedWorkspaceId} />
           <KanbanColumn title="Disapproved (Non-Compliant)" icon={XCircle} blogs={nonCompliantBlogs} columnId="disapproved" workspaceId={selectedWorkspaceId} />
         </div>
       )}

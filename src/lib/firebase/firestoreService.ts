@@ -53,7 +53,7 @@ export interface BlogData {
   reviewerId?: string | null;
   reviewerName?: string | null;
   comments?: Comment[];
-  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | null;
+  complianceStatus?: 'pending' | 'compliant' | 'nonCompliant' | 'needsManualReview' | 'published' | null;
   complianceCheckedBy?: string | null;
   complianceOfficerName?: string | null;
   complianceCheckedAt?: Timestamp | null;
@@ -61,6 +61,8 @@ export interface BlogData {
   complianceRejectionReason?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  publishedAt?: Timestamp | null;
+  publishedBy?: string | null;
 }
 
 export interface BlogDocument extends BlogData {
@@ -290,11 +292,13 @@ export const getBlogsForCompliancePipeline = async (workspaceId: string): Promis
     const q1 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('reviewStatus', '==', 'approved'));
     const q2 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'compliant'));
     const q3 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'nonCompliant'));
+    const q4 = query(blogsCollection, where('workspaceId', '==', workspaceId), where('complianceStatus', '==', 'published'));
 
-    const [snapshot1, snapshot2, snapshot3] = await Promise.all([
+    const [snapshot1, snapshot2, snapshot3, snapshot4] = await Promise.all([
       getDocs(q1),
       getDocs(q2),
       getDocs(q3),
+      getDocs(q4),
     ]);
 
     const blogMap = new Map<string, BlogDocument>();
@@ -308,6 +312,7 @@ export const getBlogsForCompliancePipeline = async (workspaceId: string): Promis
     processSnapshot(snapshot1);
     processSnapshot(snapshot2);
     processSnapshot(snapshot3);
+    processSnapshot(snapshot4);
 
     const blogs = Array.from(blogMap.values());
 
@@ -785,6 +790,21 @@ export const updateBlogComplianceStatus = async (
   } catch (error) {
     console.error(`Error updating compliance status for blog ${blogId}: `, error);
     throw new Error('Could not update blog compliance status.');
+  }
+};
+
+export const publishBlog = async (blogId: string, publisherId: string): Promise<void> => {
+  try {
+    const blogRef = doc(db, 'blogs', blogId);
+    await updateDoc(blogRef, {
+      complianceStatus: 'published',
+      publishedAt: serverTimestamp(),
+      publishedBy: publisherId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.error(`Error publishing blog ${blogId}:`, error);
+    throw new Error('Could not publish blog.');
   }
 };
 
