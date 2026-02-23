@@ -75,10 +75,23 @@ const getCombinedStatusBadgeVariant = (status: CombinedStatus) => {
 };
 
 
-const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, comparisonLabel }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, previousValue?: string | number, comparisonLabel?: string }) => {
+const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue }: { title: string, value: string | number, icon: React.ElementType, comparisonValue?: number, previousValue?: string | number }) => {
   const hasComparison = typeof comparisonValue === 'number' && isFinite(comparisonValue);
   const isPositive = hasComparison && comparisonValue >= 0;
   const isNegative = hasComparison && comparisonValue < 0;
+
+  const comparisonContent = hasComparison ? (
+    <div className="text-xs text-muted-foreground">
+      <div className="flex items-center gap-1">
+        <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
+          {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
+          {Math.abs(comparisonValue)}%
+        </span>
+        <span>vs. prev. period</span>
+      </div>
+      {typeof previousValue !== 'undefined' ? <div className="mt-1">({previousValue} in comparison)</div> : null}
+    </div>
+  ) : null;
 
   return (
     <Card>
@@ -88,22 +101,12 @@ const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, co
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-bold">{value}</div>
-        {hasComparison ? (
-          <div className="text-xs text-muted-foreground">
-            <div className="flex items-center gap-1">
-                <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
-                    {isPositive ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
-                    {Math.abs(comparisonValue)}%
-                </span>
-                <span>vs. prev. period</span>
-            </div>
-             {typeof previousValue !== 'undefined' ? <div className="mt-1">({previousValue} in comparison)</div> : null}
-          </div>
-        ) : null}
+        {comparisonContent}
       </CardContent>
     </Card>
   );
 };
+
 
 function calculateMetrics(blogs: BlogDocument[] | undefined) {
     if (!blogs) return {
@@ -592,7 +595,7 @@ export default function AdminDashboardPage() {
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
+         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Requirements</CardTitle>
             <div className="flex items-center gap-1">
@@ -605,8 +608,8 @@ export default function AdminDashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalRequirementsInPeriod}</div>
-            {showComparisonMetrics ? (
-              <div className="text-xs text-muted-foreground">
+             {showComparisonMetrics ? (
+               <div className="text-xs text-muted-foreground">
                 <div className="flex items-center gap-1">
                     <span className={cn("font-semibold", getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements) >= 0 ? "text-green-600" : "text-red-600")}>
                         {getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements) >= 0 ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
@@ -759,7 +762,7 @@ export default function AdminDashboardPage() {
                                     {format(newRequirementsDateRange.to, "LLL dd, y")}
                                     </>
                                 ) : (
-                                    format(newRequirementsDateRange.from, "LLL dd, y")
+                                    `${format(newRequirementsDateRange.from, "LLL dd, y")} - Pick end date`
                                 )
                                 ) : (
                                 <span>Pick a date range</span>
@@ -772,7 +775,7 @@ export default function AdminDashboardPage() {
                                 mode="range"
                                 selected={newRequirementsDateRange}
                                 onSelect={setNewRequirementsDateRange}
-                                numberOfMonths={1}
+                                numberOfMonths={2}
                             />
                         </PopoverContent>
                     </Popover>
