@@ -223,7 +223,7 @@ export const assignBlogToWorkspace = async (blogId: string, workspaceId: string,
 
     await updateDoc(blogRef, {
       workspaceId: workspaceId,
-      reviewStatus: 'draft', // Set to draft when first sent to workspace
+      reviewStatus: 'inReview', // Set to inReview when first sent to workspace
       reviewerId: null,
       reviewerName: null,
       updatedAt: serverTimestamp() as Timestamp,
