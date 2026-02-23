@@ -151,6 +151,7 @@ export interface Requirement {
   startDate: Timestamp;
   endDate: Timestamp;
   authorId: string;
+  workspaceId?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -1065,7 +1066,7 @@ export const getAllWorkspaceMembersForAdmin = async (): Promise<WorkspaceMember[
   }
 };
 
-export const saveRequirement = async (data: { count: number; startDate: Date; endDate: Date; userId: string }): Promise<string> => {
+export const saveRequirement = async (data: { count: number; startDate: Date; endDate: Date; userId: string; workspaceId: string }): Promise<string> => {
   try {
     const requirementsCollection = collection(db, 'requirements');
     const docRef = await addDoc(requirementsCollection, {
@@ -1073,6 +1074,7 @@ export const saveRequirement = async (data: { count: number; startDate: Date; en
       startDate: Timestamp.fromDate(data.startDate),
       endDate: Timestamp.fromDate(data.endDate),
       authorId: data.userId,
+      workspaceId: data.workspaceId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

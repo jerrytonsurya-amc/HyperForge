@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone, Download, ListChecks, PlusCircle } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone, Download, ListChecks, PlusCircle, Briefcase } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -138,10 +138,13 @@ export default function AdminDashboardPage() {
   const [comparisonDateRange, setComparisonDateRange] = useState<DateRange | undefined>();
   const [compare, setCompare] = useState(false);
   const [selectedAuthor, setSelectedAuthor] = useState<string>('all');
+  const [selectedWorkspace, setSelectedWorkspace] = useState<string>('all');
   
   const [isRequirementsDialogOpen, setIsRequirementsDialogOpen] = useState(false);
   const [newRequirementsCount, setNewRequirementsCount] = useState<number | string>('');
   const [newRequirementsDateRange, setNewRequirementsDateRange] = useState<DateRange | undefined>();
+  const [newRequirementsWorkspaceId, setNewRequirementsWorkspaceId] = useState<string>('');
+
 
   useEffect(() => {
     if (!authLoading && userRole !== ROLES.ADMIN) {
@@ -179,12 +182,14 @@ export default function AdminDashboardPage() {
       if (!user?.uid) throw new Error("User not authenticated.");
       if (isNaN(count) || count <= 0) throw new Error("Requirements count must be a positive number.");
       if (!newRequirementsDateRange?.from || !newRequirementsDateRange?.to) throw new Error("Please select a valid date range.");
+      if (!newRequirementsWorkspaceId) throw new Error("Please select a workspace.");
       
       await saveRequirement({
         count: count,
         startDate: newRequirementsDateRange.from,
         endDate: newRequirementsDateRange.to,
         userId: user.uid,
+        workspaceId: newRequirementsWorkspaceId,
       });
     },
     onSuccess: () => {
@@ -193,6 +198,7 @@ export default function AdminDashboardPage() {
       setIsRequirementsDialogOpen(false);
       setNewRequirementsCount("");
       setNewRequirementsDateRange(undefined);
+      setNewRequirementsWorkspaceId('');
     },
     onError: (error: Error) => {
       toast({ title: "Save Failed", description: error.message, variant: "destructive" });
@@ -234,13 +240,9 @@ export default function AdminDashboardPage() {
 
   const { filteredBlogs, comparisonPeriodBlogs } = useMemo(() => {
     if (!allBlogs) {
-      return { filteredBlogs: [], comparisonPeriodBlogs: [] };
+        return { filteredBlogs: [], comparisonPeriodBlogs: [] };
     }
 
-    const authorFilteredBlogs = selectedAuthor === 'all'
-        ? allBlogs
-        : allBlogs.filter(blog => blog.userId === selectedAuthor);
-    
     const filterBlogsByDate = (blogs: BlogDocument[], range: DateRange | undefined) => {
         if (!range?.from || !range?.to) {
             return [];
@@ -254,12 +256,27 @@ export default function AdminDashboardPage() {
             return blogDate && blogDate >= from && blogDate <= to;
         });
     };
-    
-    const currentPeriodBlogs = filterBlogsByDate(authorFilteredBlogs, dateRange);
-    const prevPeriodBlogs = compare ? filterBlogsByDate(authorFilteredBlogs, comparisonDateRange) : [];
+
+    let currentPeriodBlogs = allBlogs;
+    if (selectedAuthor !== 'all') {
+        currentPeriodBlogs = currentPeriodBlogs.filter(b => b.userId === selectedAuthor);
+    }
+    if (selectedWorkspace !== 'all') {
+        currentPeriodBlogs = currentPeriodBlogs.filter(b => b.workspaceId === selectedWorkspace);
+    }
+    currentPeriodBlogs = filterBlogsByDate(currentPeriodBlogs, dateRange);
+
+    let prevPeriodBlogs = allBlogs;
+     if (selectedAuthor !== 'all') {
+        prevPeriodBlogs = prevPeriodBlogs.filter(b => b.userId === selectedAuthor);
+    }
+    if (selectedWorkspace !== 'all') {
+        prevPeriodBlogs = prevPeriodBlogs.filter(b => b.workspaceId === selectedWorkspace);
+    }
+    prevPeriodBlogs = compare ? filterBlogsByDate(prevPeriodBlogs, comparisonDateRange) : [];
 
     return { filteredBlogs: currentPeriodBlogs, comparisonPeriodBlogs: prevPeriodBlogs };
-  }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor]);
+  }, [allBlogs, dateRange, compare, comparisonDateRange, selectedAuthor, selectedWorkspace]);
 
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
   const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
@@ -269,26 +286,30 @@ export default function AdminDashboardPage() {
       return { totalRequirementsInPeriod: 0, previousTotalRequirements: 0 };
     }
 
-    const calculateTotalForRange = (range: DateRange | undefined) => {
+    const calculateTotalForRange = (range: DateRange | undefined, workspaceFilter: string) => {
         if (!range?.from || !range?.to) return 0;
         const from = range.from;
         const to = new Date(range.to.getTime());
         to.setHours(23, 59, 59, 999);
 
-        const relevantRequirements = allRequirements.filter(req => {
+        let relevantRequirements = allRequirements.filter(req => {
             const reqStart = (req.startDate as Timestamp).toDate();
             const reqEnd = (req.endDate as Timestamp).toDate();
             return reqStart <= to && reqEnd >= from;
         });
+        
+        if (workspaceFilter !== 'all') {
+            relevantRequirements = relevantRequirements.filter(req => req.workspaceId === workspaceFilter);
+        }
 
         return relevantRequirements.reduce((sum, req) => sum + req.count, 0);
     }
     
     return {
-      totalRequirementsInPeriod: calculateTotalForRange(dateRange),
-      previousTotalRequirements: compare ? calculateTotalForRange(comparisonDateRange) : 0,
+      totalRequirementsInPeriod: calculateTotalForRange(dateRange, selectedWorkspace),
+      previousTotalRequirements: compare ? calculateTotalForRange(comparisonDateRange, selectedWorkspace) : 0,
     };
-  }, [allRequirements, dateRange, compare, comparisonDateRange]);
+  }, [allRequirements, dateRange, compare, comparisonDateRange, selectedWorkspace]);
 
   const topPerformers = useMemo(() => {
     if (!filteredBlogs || !allMembers || !workspaceMap || !allBlogs) return [];
@@ -409,6 +430,8 @@ export default function AdminDashboardPage() {
   };
 
   const authorWorkspaceCount = useMemo(() => {
+    if (selectedWorkspace !== 'all') return 1;
+
     if (selectedAuthor === 'all' || !allMembers) {
         return workspaces?.length ?? 0;
     }
@@ -419,7 +442,7 @@ export default function AdminDashboardPage() {
         }
     });
     return authorWorkspaces.size;
-  }, [selectedAuthor, allMembers, workspaces]);
+  }, [selectedAuthor, allMembers, workspaces, selectedWorkspace]);
   
   const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading || requirementsLoading;
 
@@ -460,6 +483,19 @@ export default function AdminDashboardPage() {
                     <SelectItem value="all">All Authors</SelectItem>
                     {uniqueAuthors.map(author => (
                         <SelectItem key={author.id} value={author.id}>{author.name}</SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
+
+            <Select value={selectedWorkspace} onValueChange={setSelectedWorkspace}>
+                <SelectTrigger className="w-[180px]">
+                    <Briefcase className="mr-2 h-4 w-4" />
+                    <SelectValue placeholder="Select a workspace" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">All Workspaces</SelectItem>
+                    {workspaces?.map(ws => (
+                        <SelectItem key={ws.id} value={ws.id}>{ws.name}</SelectItem>
                     ))}
                 </SelectContent>
             </Select>
@@ -690,6 +726,19 @@ export default function AdminDashboardPage() {
                 <div>
                     <Label htmlFor="req-count">Number of Requirements</Label>
                     <Input id="req-count" type="number" value={newRequirementsCount} onChange={e => setNewRequirementsCount(e.target.value === '' ? '' : Number(e.target.value))} placeholder="e.g., 50" />
+                </div>
+                 <div>
+                    <Label>Workspace</Label>
+                    <Select value={newRequirementsWorkspaceId} onValueChange={setNewRequirementsWorkspaceId}>
+                        <SelectTrigger>
+                            <SelectValue placeholder="Select a workspace" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {workspaces?.map(ws => (
+                                <SelectItem key={ws.id} value={ws.id}>{ws.name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div>
                     <Label>Date Range</Label>
