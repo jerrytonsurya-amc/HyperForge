@@ -67,7 +67,7 @@ function LoginPageContent() {
         case "auth/user-not-found":
         case "auth/wrong-password":
         case "auth/invalid-credential":
-          errorMessage = "Invalid email or password. User accounts are created by administrators.";
+          errorMessage = "Login failed. Your account may not exist in the new database. Please contact an administrator to have your account created in the new environment.";
           break;
         default:
           errorMessage = error.message || errorMessage;
