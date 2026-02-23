@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -83,7 +84,7 @@ export default function TeamDashboardPage() {
         enabled: !!selectedWorkspaceId,
     });
 
-    const filteredBlogs = useMemo(() => {
+    const activeBlogsInPeriod = useMemo(() => {
       if (!blogs) return [];
       if (!dateRange?.from || !dateRange?.to) return blogs;
 
@@ -92,14 +93,14 @@ export default function TeamDashboardPage() {
       to.setHours(23, 59, 59, 999);
 
       return blogs.filter(blog => {
-          const blogDate = (blog.createdAt as Timestamp)?.toDate();
-          return blogDate && blogDate >= from && blogDate <= to;
+          const activityDate = (blog.updatedAt as Timestamp)?.toDate() || (blog.createdAt as Timestamp)?.toDate();
+          return activityDate && activityDate >= from && activityDate <= to;
       });
     }, [blogs, dateRange]);
 
 
     const metrics = useMemo(() => {
-        if (!filteredBlogs || !members) {
+        if (!blogs || !members) { // Use raw `blogs` for some calcs
             return {
                 blogsGenerated: 0,
                 parkedForReview: 0,
@@ -114,20 +115,29 @@ export default function TeamDashboardPage() {
             };
         }
 
-        const blogsGenerated = filteredBlogs.length;
-        const parkedForReview = filteredBlogs.filter(b => b.reviewStatus === 'inReview').length;
-        const complianceApproved = filteredBlogs.filter(b => b.complianceStatus === 'compliant').length;
+        // "Blogs Generated" is specifically blogs CREATED in the date range.
+        const blogsGenerated = blogs.filter(b => {
+            if (!dateRange?.from || !dateRange?.to) return true;
+            const createdDate = (b.createdAt as Timestamp)?.toDate();
+            const toEndDate = new Date(dateRange.to.getTime());
+            toEndDate.setHours(23, 59, 59, 999);
+            return createdDate && createdDate >= dateRange.from && createdDate <= toEndDate;
+        }).length;
+        
+        // Other metrics are based on blogs ACTIVE in the period.
+        const parkedForReview = activeBlogsInPeriod.filter(b => b.reviewStatus === 'inReview').length;
+        const complianceApproved = activeBlogsInPeriod.filter(b => b.complianceStatus === 'compliant').length;
         const published = complianceApproved;
 
         const activeUsers = members.length;
         const blogsPublished = published;
         const blogsPerUser = activeUsers > 0 ? (blogsPublished / activeUsers).toFixed(1) : "0.0";
         
-        const reviewedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved' || b.reviewStatus === 'rejected').length;
-        const approvedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved').length;
+        const reviewedCount = activeBlogsInPeriod.filter(b => b.reviewStatus === 'approved' || b.reviewStatus === 'rejected').length;
+        const approvedCount = activeBlogsInPeriod.filter(b => b.reviewStatus === 'approved').length;
         const approvalRate = reviewedCount > 0 ? Math.round((approvedCount / reviewedCount) * 100) : 0;
 
-        const blogsWithScores = filteredBlogs.filter(b => typeof b.seoScore === 'number' && typeof b.authenticityScore === 'number');
+        const blogsWithScores = activeBlogsInPeriod.filter(b => typeof b.seoScore === 'number' && typeof b.authenticityScore === 'number');
         const avgSeoScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.seoScore!, 0) / blogsWithScores.length) : 0;
         const avgAiScore = blogsWithScores.length > 0 ? Math.round(blogsWithScores.reduce((sum, b) => sum + b.authenticityScore!, 0) / blogsWithScores.length) : 0;
 
@@ -145,13 +155,13 @@ export default function TeamDashboardPage() {
             avgAiScore
         };
 
-    }, [filteredBlogs, members]);
+    }, [blogs, activeBlogsInPeriod, members, dateRange]);
     
     const userLeaderboard = useMemo(() => {
-        if (!filteredBlogs || !members) return [];
+        if (!activeBlogsInPeriod || !members) return [];
 
         const authorStats: { [userId: string]: { blogs: number; approved: number; rejected: number; aiScores: number[] } } = {};
-        filteredBlogs.forEach(blog => {
+        activeBlogsInPeriod.forEach(blog => {
             if (!blog.userId) return;
             if (!authorStats[blog.userId]) {
                 authorStats[blog.userId] = { blogs: 0, approved: 0, rejected: 0, aiScores: [] };
@@ -176,7 +186,7 @@ export default function TeamDashboardPage() {
             }
         }).sort((a, b) => b.blogs - a.blogs).slice(0, 5);
 
-    }, [filteredBlogs, members]);
+    }, [activeBlogsInPeriod, members]);
 
     const isLoading = authLoading || workspacesLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading));
 
@@ -247,7 +257,7 @@ export default function TeamDashboardPage() {
                 </div>
             </div>
 
-            {selectedWorkspaceId && (!filteredBlogs || filteredBlogs.length === 0) ? (
+            {selectedWorkspaceId && (!activeBlogsInPeriod || activeBlogsInPeriod.length === 0) ? (
                 <Card>
                     <CardContent className="p-6 text-center text-muted-foreground">
                         No blog data available for this workspace in the selected date range.
