@@ -477,9 +477,7 @@ export default function EditBlogPage() {
       queryClient.invalidateQueries({ queryKey: ['blogPost', blogId] });
       if (blogWorkspaceId) {
         queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', blogWorkspaceId] });
-        if (params.newStatus === 'nonCompliant') {
-            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
-        }
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', blogWorkspaceId] });
       }
     },
     onError: (error: Error) => {
