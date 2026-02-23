@@ -88,7 +88,7 @@ const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, co
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-bold">{value}</div>
-        {hasComparison && (
+        {hasComparison ? (
           <div className="text-xs text-muted-foreground">
             <div className="flex items-center gap-1">
                 <span className={cn("font-semibold", isPositive && "text-green-600", isNegative && "text-red-600")}>
@@ -97,9 +97,9 @@ const StatCard = ({ title, value, icon: Icon, comparisonValue, previousValue, co
                 </span>
                 <span>vs. prev. period</span>
             </div>
-             {typeof previousValue !== 'undefined' && <div className="mt-1">({previousValue} in comparison)</div>}
+             {typeof previousValue !== 'undefined' ? <div className="mt-1">({previousValue} in comparison)</div> : null}
           </div>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -605,7 +605,7 @@ export default function AdminDashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{totalRequirementsInPeriod}</div>
-            {showComparisonMetrics && (
+            {showComparisonMetrics ? (
               <div className="text-xs text-muted-foreground">
                 <div className="flex items-center gap-1">
                     <span className={cn("font-semibold", getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements) >= 0 ? "text-green-600" : "text-red-600")}>
@@ -616,7 +616,7 @@ export default function AdminDashboardPage() {
                 </div>
                  <div className="mt-1">({previousTotalRequirements} in comparison)</div>
               </div>
-            )}
+            ) : null}
           </CardContent>
         </Card>
         <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} previousValue={showComparisonMetrics ? previousMetrics.totalBlogs : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} />
@@ -790,3 +790,5 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
+
+    
