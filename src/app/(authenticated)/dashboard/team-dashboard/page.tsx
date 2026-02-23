@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -22,20 +21,22 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 
 
-const StatCard = ({ title, value, subtext1, subtext2 }: { title: string, value: string, subtext1?: string, subtext2?: string }) => (
-    <Card className="h-full">
-        <CardHeader className="pb-2">
-            <CardDescription>{title}</CardDescription>
-            <CardTitle className="text-4xl font-bold">{value}</CardTitle>
-        </CardHeader>
-        { (subtext1 || subtext2) &&
-            <CardContent>
-                {subtext1 && <p className="text-xs text-muted-foreground">{subtext1}</p>}
-                {subtext2 && <p className="text-xs text-muted-foreground">{subtext2}</p>}
-            </CardContent>
-        }
-    </Card>
-);
+const StatCard = ({ title, value, subtext1, subtext2 }: { title: string, value: string, subtext1?: string, subtext2?: string }) => {
+    return (
+        <Card className="h-full">
+            <CardHeader className="pb-2">
+                <CardDescription>{title}</CardDescription>
+                <CardTitle className="text-4xl font-bold">{value}</CardTitle>
+            </CardHeader>
+            { (subtext1 || subtext2) && (
+                <CardContent>
+                    {subtext1 && <p className="text-xs text-muted-foreground">{subtext1}</p>}
+                    {subtext2 && <p className="text-xs text-muted-foreground">{subtext2}</p>}
+                </CardContent>
+            )}
+        </Card>
+    );
+};
 
 
 export default function TeamDashboardPage() {
@@ -208,6 +209,41 @@ export default function TeamDashboardPage() {
                             </SelectContent>
                         </Select>
                     </div>
+                     <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            variant={"outline"}
+                            className={cn(
+                            "w-[260px] justify-start text-left font-normal",
+                            !dateRange && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {dateRange?.from ? (
+                            dateRange.to ? (
+                                <>
+                                {format(dateRange.from, "LLL dd, y")} -{" "}
+                                {format(dateRange.to, "LLL dd, y")}
+                                </>
+                            ) : (
+                                format(dateRange.from, "LLL dd, y")
+                            )
+                            ) : (
+                            <span>Pick a date</span>
+                            )}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={dateRange?.from}
+                            selected={dateRange}
+                            onSelect={setDateRange}
+                            numberOfMonths={2}
+                        />
+                        </PopoverContent>
+                    </Popover>
                 </div>
             </div>
 
@@ -278,7 +314,7 @@ export default function TeamDashboardPage() {
                                     </TableHeader>
                                     <TableBody>
                                         <TableRow><TableCell>10 Ways AI is Revolutionizing Digital Marketing</TableCell><TableCell className="text-right">12,402</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">4.8%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
-                                        <TableRow><TableCell>The Future of Remote Work in 2024 and Beyond</TableCell><TableCell className="text-right">9,120</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">3.2%</TableCell><TableCell className="text-right"><ArrowRight className="h-4 w-4 text-gray-500 inline"/></TableCell></TableRow>
+                                        <TableRow><TableCell>The Future of Remote Work in 2024 and Beyond</TableCell><TableCell className="text-right">9,120</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">3.2%</Badge></TableCell><TableCell className="text-right"><ArrowRight className="h-4 w-4 text-gray-500 inline"/></TableCell></TableRow>
                                         <TableRow><TableCell>Mastering Prompt Engineering for Business Eff...</TableCell><TableCell className="text-right">8,450</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">5.1%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
                                         <TableRow><TableCell>Building Scalable SaaS Products: A Guide</TableCell><TableCell className="text-right">7,210</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300">2.1%</Badge></TableCell><TableCell className="text-right"><BarChartHorizontal className="h-4 w-4 text-yellow-500 inline transform rotate-90"/></TableCell></TableRow>
                                         <TableRow><TableCell>Sustainability in Tech: More Than a Buzzword</TableCell><TableCell className="text-right">6,980</TableCell><TableCell className="text-right"><Badge variant="secondary" className="bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300">3.5%</Badge></TableCell><TableCell className="text-right"><TrendingUp className="h-4 w-4 text-green-500 inline"/></TableCell></TableRow>
