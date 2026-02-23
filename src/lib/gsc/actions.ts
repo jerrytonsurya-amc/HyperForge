@@ -107,7 +107,6 @@ export async function fetchGscPageReport(
             endDate: toDate.toISOString().split('T')[0],
             type: 'web',
             dimensions: ['page'],
-            rowLimit: 25
         }
     });
 
