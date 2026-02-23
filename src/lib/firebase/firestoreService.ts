@@ -146,6 +146,19 @@ export interface GscConnectionDetails {
   initialTotalImpressions?: number;
 }
 
+export interface Requirement {
+  count: number;
+  startDate: Timestamp;
+  endDate: Timestamp;
+  authorId: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface RequirementDocument extends Requirement {
+  id: string;
+}
+
 
 // Function to save a new blog post (personal initially)
 export const saveBlogPost = async (
@@ -1049,5 +1062,35 @@ export const getAllWorkspaceMembersForAdmin = async (): Promise<WorkspaceMember[
   } catch (error) {
     console.error('Error fetching all workspace members for admin: ', error);
     throw new Error('Could not fetch all workspace members.');
+  }
+};
+
+export const saveRequirement = async (data: { count: number; startDate: Date; endDate: Date; userId: string }): Promise<string> => {
+  try {
+    const requirementsCollection = collection(db, 'requirements');
+    const docRef = await addDoc(requirementsCollection, {
+      count: data.count,
+      startDate: Timestamp.fromDate(data.startDate),
+      endDate: Timestamp.fromDate(data.endDate),
+      authorId: data.userId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return docRef.id;
+  } catch (error) {
+    console.error('Error saving requirement:', error);
+    throw new Error('Could not save requirement.');
+  }
+};
+
+export const getRequirements = async (): Promise<RequirementDocument[]> => {
+  try {
+    const requirementsCollection = collection(db, 'requirements');
+    const q = query(requirementsCollection);
+    const querySnapshot = await getDocs(q);
+    return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RequirementDocument));
+  } catch (error) {
+    console.error('Error fetching requirements:', error);
+    throw new Error('Could not fetch requirements.');
   }
 };

@@ -3,15 +3,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getAllBlogsForAdmin, getAllWorkspacesForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type Workspace, type WorkspaceMember } from "@/lib/firebase/firestoreService";
+import { getAllBlogsForAdmin, getAllWorkspacesForAdmin, getAllWorkspaceMembersForAdmin, getRequirements, saveRequirement, type BlogDocument, type Workspace, type WorkspaceMember, type RequirementDocument } from "@/lib/firebase/firestoreService";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone, Download } from "lucide-react";
+import { Loader2, Eye, BookOpen, ThumbsUp, ThumbsDown, ShieldCheck as ShieldCheckIcon, ShieldX, Users, FileText, ArrowDown, ArrowUp, Calendar as CalendarIcon, X, User, Trophy, TrafficCone, Download, ListChecks, PlusCircle } from "lucide-react";
 import { Timestamp } from "firebase/firestore";
 import { DateRange } from "react-day-picker";
 import { addDays, format } from "date-fns";
@@ -24,6 +24,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import * as XLSX from 'xlsx';
 import { useToast } from "@/hooks/use-toast";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 
 const formatDate = (timestamp: Timestamp | Date | undefined): string => {
@@ -124,9 +126,10 @@ function calculateMetrics(blogs: BlogDocument[] | undefined) {
 
 
 export default function AdminDashboardPage() {
-  const { userRole, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const router = useRouter();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: addDays(new Date(), -29),
@@ -135,6 +138,10 @@ export default function AdminDashboardPage() {
   const [comparisonDateRange, setComparisonDateRange] = useState<DateRange | undefined>();
   const [compare, setCompare] = useState(false);
   const [selectedAuthor, setSelectedAuthor] = useState<string>('all');
+  
+  const [isRequirementsDialogOpen, setIsRequirementsDialogOpen] = useState(false);
+  const [newRequirementsCount, setNewRequirementsCount] = useState<number | string>('');
+  const [newRequirementsDateRange, setNewRequirementsDateRange] = useState<DateRange | undefined>();
 
   useEffect(() => {
     if (!authLoading && userRole !== ROLES.ADMIN) {
@@ -158,6 +165,38 @@ export default function AdminDashboardPage() {
     queryKey: ['allWorkspaceMembersAdmin'],
     queryFn: getAllWorkspaceMembersForAdmin,
     enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+  const { data: allRequirements, isLoading: requirementsLoading, error: requirementsError } = useQuery<RequirementDocument[], Error>({
+    queryKey: ['allRequirements'],
+    queryFn: getRequirements,
+    enabled: !authLoading && userRole === ROLES.ADMIN,
+  });
+
+  const { mutate: saveNewRequirement, isPending: isSavingRequirement } = useMutation({
+    mutationFn: async () => {
+      const count = Number(newRequirementsCount);
+      if (!user?.uid) throw new Error("User not authenticated.");
+      if (isNaN(count) || count <= 0) throw new Error("Requirements count must be a positive number.");
+      if (!newRequirementsDateRange?.from || !newRequirementsDateRange?.to) throw new Error("Please select a valid date range.");
+      
+      await saveRequirement({
+        count: count,
+        startDate: newRequirementsDateRange.from,
+        endDate: newRequirementsDateRange.to,
+        userId: user.uid,
+      });
+    },
+    onSuccess: () => {
+      toast({ title: "Requirements Saved" });
+      queryClient.invalidateQueries({ queryKey: ['allRequirements'] });
+      setIsRequirementsDialogOpen(false);
+      setNewRequirementsCount("");
+      setNewRequirementsDateRange(undefined);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Save Failed", description: error.message, variant: "destructive" });
+    }
   });
 
 
@@ -224,6 +263,32 @@ export default function AdminDashboardPage() {
 
   const currentMetrics = useMemo(() => calculateMetrics(filteredBlogs), [filteredBlogs]);
   const previousMetrics = useMemo(() => calculateMetrics(comparisonPeriodBlogs), [comparisonPeriodBlogs]);
+
+  const { totalRequirementsInPeriod, previousTotalRequirements } = useMemo(() => {
+    if (!allRequirements) {
+      return { totalRequirementsInPeriod: 0, previousTotalRequirements: 0 };
+    }
+
+    const calculateTotalForRange = (range: DateRange | undefined) => {
+        if (!range?.from || !range?.to) return 0;
+        const from = range.from;
+        const to = new Date(range.to.getTime());
+        to.setHours(23, 59, 59, 999);
+
+        const relevantRequirements = allRequirements.filter(req => {
+            const reqStart = (req.startDate as Timestamp).toDate();
+            const reqEnd = (req.endDate as Timestamp).toDate();
+            return reqStart <= to && reqEnd >= from;
+        });
+
+        return relevantRequirements.reduce((sum, req) => sum + req.count, 0);
+    }
+    
+    return {
+      totalRequirementsInPeriod: calculateTotalForRange(dateRange),
+      previousTotalRequirements: compare ? calculateTotalForRange(comparisonDateRange) : 0,
+    };
+  }, [allRequirements, dateRange, compare, comparisonDateRange]);
 
   const topPerformers = useMemo(() => {
     if (!filteredBlogs || !allMembers || !workspaceMap || !allBlogs) return [];
@@ -304,6 +369,7 @@ export default function AdminDashboardPage() {
     
     // Sheet 2: Summary Metrics
     const summaryMetricsData = [
+      { Metric: "Total Requirements", Value: totalRequirementsInPeriod },
       { Metric: "Total Articles", Value: currentMetrics.totalBlogs },
       { Metric: "Review Approved", Value: currentMetrics.reviewApproved },
       { Metric: "Review Disapproved", Value: currentMetrics.reviewDisapproved },
@@ -355,7 +421,7 @@ export default function AdminDashboardPage() {
     return authorWorkspaces.size;
   }, [selectedAuthor, allMembers, workspaces]);
   
-  const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading;
+  const isLoading = authLoading || blogsLoading || workspacesLoading || membersLoading || requirementsLoading;
 
   if (isLoading || userRole !== ROLES.ADMIN) {
     return (
@@ -365,11 +431,11 @@ export default function AdminDashboardPage() {
     );
   }
 
-  if (blogsError || workspacesError || membersError) {
+  if (blogsError || workspacesError || membersError || requirementsError) {
     return (
       <Card>
         <CardContent className="p-6 text-center text-destructive">
-          <p>Error loading admin data: {blogsError?.message || workspacesError?.message || membersError?.message}</p>
+          <p>Error loading admin data: {blogsError?.message || workspacesError?.message || membersError?.message || requirementsError?.message}</p>
         </CardContent>
       </Card>
     );
@@ -489,7 +555,34 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Requirements</CardTitle>
+            <div className="flex items-center gap-1">
+              <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => setIsRequirementsDialogOpen(true)}>
+                <PlusCircle className="h-4 w-4" />
+                <span className="sr-only">Add Requirements</span>
+              </Button>
+              <ListChecks className="h-4 w-4 text-muted-foreground" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{totalRequirementsInPeriod}</div>
+            {showComparisonMetrics && (
+              <div className="text-xs text-muted-foreground">
+                <div className="flex items-center gap-1">
+                    <span className={cn("font-semibold", getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements) >= 0 ? "text-green-600" : "text-red-600")}>
+                        {getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements) >= 0 ? <ArrowUp className="inline h-3 w-3" /> : <ArrowDown className="inline h-3 w-3" />}
+                        {Math.abs(getComparisonPercentage(totalRequirementsInPeriod, previousTotalRequirements))}%
+                    </span>
+                    <span>vs. prev. period</span>
+                </div>
+                 <div className="mt-1">({previousTotalRequirements} in comparison)</div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
         <StatCard title="Total Articles" value={currentMetrics.totalBlogs} icon={BookOpen} previousValue={showComparisonMetrics ? previousMetrics.totalBlogs : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.totalBlogs, previousMetrics.totalBlogs) : undefined} />
         <StatCard title="Review Approved" value={currentMetrics.reviewApproved} icon={ThumbsUp} previousValue={showComparisonMetrics ? previousMetrics.reviewApproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewApproved, previousMetrics.reviewApproved) : undefined} />
         <StatCard title="Review Disapproved" value={currentMetrics.reviewDisapproved} icon={ThumbsDown} previousValue={showComparisonMetrics ? previousMetrics.reviewDisapproved : undefined} comparisonValue={showComparisonMetrics ? getComparisonPercentage(currentMetrics.reviewDisapproved, previousMetrics.reviewDisapproved) : undefined} />
@@ -586,6 +679,65 @@ export default function AdminDashboardPage() {
             </CardContent>
         </Card>
       </div>
+
+       <Dialog open={isRequirementsDialogOpen} onOpenChange={setIsRequirementsDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>Add New Requirements</DialogTitle>
+                <DialogDescription>Set the total number of requirements for a specific date range.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+                <div>
+                    <Label htmlFor="req-count">Number of Requirements</Label>
+                    <Input id="req-count" type="number" value={newRequirementsCount} onChange={e => setNewRequirementsCount(e.target.value === '' ? '' : Number(e.target.value))} placeholder="e.g., 50" />
+                </div>
+                <div>
+                    <Label>Date Range</Label>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                "w-full justify-start text-left font-normal",
+                                !newRequirementsDateRange && "text-muted-foreground"
+                                )}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {newRequirementsDateRange?.from ? (
+                                newRequirementsDateRange.to ? (
+                                    <>
+                                    {format(newRequirementsDateRange.from, "LLL dd, y")} -{" "}
+                                    {format(newRequirementsDateRange.to, "LLL dd, y")}
+                                    </>
+                                ) : (
+                                    format(newRequirementsDateRange.from, "LLL dd, y")
+                                )
+                                ) : (
+                                <span>Pick a date range</span>
+                                )}
+                            </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                                initialFocus
+                                mode="range"
+                                selected={newRequirementsDateRange}
+                                onSelect={setNewRequirementsDateRange}
+                                numberOfMonths={1}
+                            />
+                        </PopoverContent>
+                    </Popover>
+                </div>
+            </div>
+            <DialogFooter>
+                <Button variant="outline" onClick={() => setIsRequirementsDialogOpen(false)}>Cancel</Button>
+                <Button onClick={() => saveNewRequirement()} disabled={isSavingRequirement}>
+                    {isSavingRequirement && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    Save Requirement
+                </Button>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
     </div>
   );
 }
