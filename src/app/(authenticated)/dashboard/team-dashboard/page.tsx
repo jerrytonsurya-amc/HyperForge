@@ -410,14 +410,14 @@ export default function TeamDashboardPage() {
                                         <DialogTrigger asChild>
                                             <Button variant="link" className="text-xs">View All</Button>
                                         </DialogTrigger>
-                                        <DialogContent className="sm:max-w-[625px]">
+                                        <DialogContent className="sm:max-w-[800px]">
                                             <DialogHeader>
                                                 <DialogTitle>High Impact Content</DialogTitle>
                                                 <DialogDescription>
                                                     Top performing pages from Google Search Console for the selected period.
                                                 </DialogDescription>
                                             </DialogHeader>
-                                            <ScrollArea className="h-72">
+                                            <ScrollArea className="h-96">
                                                 <Table>
                                                     <TableHeader>
                                                         <TableRow>
@@ -427,9 +427,16 @@ export default function TeamDashboardPage() {
                                                         </TableRow>
                                                     </TableHeader>
                                                     <TableBody>
-                                                        {highImpactContentData?.map(row => (
+                                                        {highImpactContentLoading && (
+                                                            <TableRow>
+                                                                <TableCell colSpan={3} className="h-24 text-center">
+                                                                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        )}
+                                                        {!highImpactContentLoading && highImpactContentData?.map(row => (
                                                             <TableRow key={row.page}>
-                                                                <TableCell className="font-medium truncate">
+                                                                <TableCell className="font-medium truncate max-w-sm">
                                                                     <a href={row.page} target="_blank" rel="noopener noreferrer" className="hover:underline" title={row.page}>
                                                                         {row.page}
                                                                     </a>
@@ -438,6 +445,13 @@ export default function TeamDashboardPage() {
                                                                 <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
                                                             </TableRow>
                                                         ))}
+                                                        {!highImpactContentLoading && (!highImpactContentData || highImpactContentData.length === 0) && (
+                                                             <TableRow>
+                                                                <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
+                                                                    No page data from GSC for this period.
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        )}
                                                     </TableBody>
                                                 </Table>
                                             </ScrollArea>
