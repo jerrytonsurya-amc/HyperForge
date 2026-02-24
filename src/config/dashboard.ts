@@ -80,7 +80,7 @@ export const navItems: NavItem[] = [
     title: 'Workspaces',
     href: '/dashboard/workspaces',
     icon: Users,
-    allowedRoles: [ROLES.REVIEWER, ROLES.ADMIN, ROLES.COMPLIANCE], 
+    allowedRoles: [ROLES.REVIEWER, ROLES.ADMIN, ROLES.COMPLIANCE, ROLES.WRITER], 
   },
   {
     title: 'Google Integrations',

@@ -28,7 +28,8 @@ export default function WorkspacesPage() {
     if (!authLoading && userRole &&
         userRole !== ROLES.ADMIN &&
         userRole !== ROLES.REVIEWER &&
-        userRole !== ROLES.COMPLIANCE
+        userRole !== ROLES.COMPLIANCE &&
+        userRole !== ROLES.WRITER
     ) {
       toast({ title: "Access Denied", description: "You do not have permission to access Workspaces.", variant: "destructive" });
       router.replace('/dashboard'); // Default redirect for unhandled roles or direct access attempts
@@ -41,13 +42,14 @@ export default function WorkspacesPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading && [ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole as any),
+    enabled: !!user && !authLoading && [ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE, ROLES.WRITER].includes(userRole as any),
   });
 
   if (authLoading || (userRole &&
       userRole !== ROLES.ADMIN &&
       userRole !== ROLES.REVIEWER &&
-      userRole !== ROLES.COMPLIANCE
+      userRole !== ROLES.COMPLIANCE &&
+      userRole !== ROLES.WRITER
     )) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">

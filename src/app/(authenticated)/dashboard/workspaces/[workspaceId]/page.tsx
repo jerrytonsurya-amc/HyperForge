@@ -259,8 +259,12 @@ function CreateBriefDialog({ open, onOpenChange, workspaceId }: { open: boolean,
 
     const { mutate: addBrief, isPending } = useMutation({
         mutationFn: (values: BriefFormValues) => {
-            if (!user?.uid || !user.displayName) throw new Error("User not authenticated.");
-            return createBlogBrief(workspaceId, user.uid, user.displayName, values);
+            if (!user?.uid) throw new Error("User not authenticated.");
+            const writerName = user.displayName || user.email;
+            if (!writerName) {
+                throw new Error("Could not identify user. Display name or email is missing.");
+            }
+            return createBlogBrief(workspaceId, user.uid, writerName, values);
         },
         onSuccess: () => {
             toast({ title: "Blog Brief Created" });
@@ -337,7 +341,7 @@ export default function WorkspaceDetailPage() {
   const [isBriefDialogOpen, setIsBriefDialogOpen] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole)) {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE, ROLES.WRITER].includes(userRole)) {
       toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
       router.replace('/dashboard');
     }
@@ -540,7 +544,7 @@ export default function WorkspaceDetailPage() {
   }, [sharedBlogs]);
 
 
-  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole))) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE, ROLES.WRITER].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -807,4 +811,3 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
-    
