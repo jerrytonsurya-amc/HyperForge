@@ -208,7 +208,7 @@ function AiBlogWriter() {
             analysisResult.aiScore.score,
             analysisResult.seoScore.score,
             analysisResult.informationGain.score,
-            analysisResult.readinessScore,
+            analysisResult.readiness.score,
             briefId
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
