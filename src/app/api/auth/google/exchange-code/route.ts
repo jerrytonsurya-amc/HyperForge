@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
     let properties: { property: string, displayName: string }[] | undefined = undefined;
     let initialTotalSessions: number | undefined = undefined;
     let initialPropertyId: string | undefined = undefined;
+    let initialTotalRevenue: number | undefined = undefined;
 
     if (service === 'gsc') {
         const searchConsole = google.searchconsole({
@@ -80,6 +81,12 @@ export async function POST(req: NextRequest) {
             universeDomain: 'googleapis.com'
         });
 
+        const analyticsData = google.analyticsdata({
+            version: 'v1beta',
+            auth: oAuth2Client,
+            universeDomain: 'googleapis.com'
+        });
+
         const accounts = await analyticsAdmin.accountSummaries.list();
         properties = accounts.data.accountSummaries
             ?.flatMap(summary => summary.propertySummaries)
@@ -92,12 +99,6 @@ export async function POST(req: NextRequest) {
         if (properties.length > 0) {
             const propertyId = properties[0].property!.split('/')[1];
             initialPropertyId = propertyId;
-
-            const analyticsData = google.analyticsdata({
-                version: 'v1beta',
-                auth: oAuth2Client,
-                universeDomain: 'googleapis.com'
-            });
 
             const reportResponse = await analyticsData.properties.runReport({
                 property: `properties/${propertyId}`,
@@ -115,6 +116,26 @@ export async function POST(req: NextRequest) {
             } else {
                 initialTotalSessions = 0;
             }
+
+            const revenueResponse = await analyticsData.properties.runReport({
+                property: `properties/${propertyId}`,
+                requestBody: {
+                    dateRanges: [{ startDate: '29daysAgo', endDate: 'today', }],
+                    metrics: [{ name: 'totalRevenue' }],
+                    dimensionFilter: {
+                        filter: {
+                            fieldName: 'pagePath',
+                            stringFilter: { matchType: 'CONTAINS', value: '/articles/' }
+                        }
+                    }
+                }
+            });
+
+            if (revenueResponse.data.rows && revenueResponse.data.rows.length > 0) {
+                initialTotalRevenue = parseFloat(revenueResponse.data.rows[0].metricValues?.[0].value ?? '0');
+            } else {
+                initialTotalRevenue = 0;
+            }
         }
     }
     
@@ -129,6 +150,7 @@ export async function POST(req: NextRequest) {
         properties,
         initialTotalSessions,
         initialPropertyId,
+        initialTotalRevenue,
     });
 
   } catch (err: any) {

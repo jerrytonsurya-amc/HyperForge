@@ -5,11 +5,12 @@ import { useState, useMemo, useEffect } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails } from "@/lib/firebase/firestoreService";
+import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails, getGa4ConnectionDetails, type Ga4ConnectionDetails } from "@/lib/firebase/firestoreService";
 import { fetchGscReport, fetchGscPageReport, type GscReportRow } from "@/lib/gsc/actions";
+import { fetchGa4RevenueForArticles } from "@/lib/ga4/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, Sparkles, Search } from "lucide-react";
+import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, Sparkles, Search, DollarSign } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -108,6 +109,13 @@ export default function TeamDashboardPage() {
         enabled: !!user,
         staleTime: 5 * 60 * 1000,
     });
+
+    const { data: ga4ConnectionDetails, isLoading: ga4ConnectionLoading } = useQuery<Ga4ConnectionDetails | null, Error>({
+        queryKey: ['ga4ConnectionDetails', user?.uid],
+        queryFn: () => user?.uid ? getGa4ConnectionDetails(user.uid) : null,
+        enabled: !!user,
+        staleTime: 5 * 60 * 1000,
+    });
     
     useEffect(() => {
         if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0) {
@@ -127,6 +135,22 @@ export default function TeamDashboardPage() {
             return fetchGscReport(gscConnectionDetails.refreshToken, selectedGscSiteUrl, { from: dateRange.from, to: dateRange.to });
         },
         enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
+    });
+
+    const ga4PropertyId = ga4ConnectionDetails?.initialPropertyId;
+    const { data: ga4ReportData, isLoading: ga4ReportLoading, isError: ga4ReportError } = useQuery<{ totalRevenue: number } | null, Error>({
+        queryKey: ['ga4RevenueReport', ga4PropertyId, dateRange],
+        queryFn: () => {
+            if (!ga4ConnectionDetails?.refreshToken || !ga4PropertyId || !dateRange?.from || !dateRange?.to) {
+                return null;
+            }
+            return fetchGa4RevenueForArticles(
+                ga4ConnectionDetails.refreshToken,
+                ga4PropertyId,
+                { from: dateRange.from, to: dateRange.to }
+            );
+        },
+        enabled: !!ga4ConnectionDetails?.refreshToken && !!ga4PropertyId && !!dateRange?.from && !!dateRange?.to,
     });
 
     const { data: highImpactContentData, isLoading: highImpactContentLoading, isError: highImpactContentError } = useQuery<GscReportRow[], Error>({
@@ -176,6 +200,7 @@ export default function TeamDashboardPage() {
                 totalRequirementsInPeriod: 0,
                 totalTraffic: 0,
                 avgCtr: 0,
+                totalRevenue: 0,
             };
         }
 
@@ -231,6 +256,8 @@ export default function TeamDashboardPage() {
             ? (gscReportData.totalClicks / gscReportData.totalImpressions) * 100
             : 0;
 
+        const totalRevenue = ga4ReportData?.totalRevenue ?? 0;
+
         return {
             blogsGenerated,
             parkedForReview,
@@ -245,9 +272,10 @@ export default function TeamDashboardPage() {
             totalRequirementsInPeriod,
             totalTraffic,
             avgCtr,
+            totalRevenue,
         };
 
-    }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId, gscReportData]);
+    }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId, gscReportData, ga4ReportData]);
     
     const userLeaderboard = useMemo(() => {
         if (!activeBlogsInPeriod || !members) return [];
@@ -280,7 +308,7 @@ export default function TeamDashboardPage() {
 
     }, [activeBlogsInPeriod, members]);
 
-    const isLoading = authLoading || workspacesLoading || gscConnectionLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading || requirementsLoading));
+    const isLoading = authLoading || workspacesLoading || gscConnectionLoading || ga4ConnectionLoading || (!!selectedWorkspaceId && (blogsLoading || membersLoading || requirementsLoading));
 
     if (isLoading) {
         return (
@@ -400,7 +428,12 @@ export default function TeamDashboardPage() {
                         />
                         <StatCard title="LEADS" value="-" subtext1="Data not available" />
                         <StatCard title="CONVERSIONS" value="-" subtext1="Data not available" />
-                        <StatCard title="REVENUE" value="-" subtext1="Data not available" />
+                        <StatCard 
+                            title="REVENUE" 
+                            value={ga4ReportLoading ? "..." : `$${metrics.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            subtext1={!ga4ConnectionDetails ? 'Connect GA4' : (ga4ReportError ? "Error loading" : "From Article Pages")}
+                            href={!ga4ConnectionDetails ? "/dashboard/ga4-integration" : undefined}
+                        />
                     </div>
                 </div>
 

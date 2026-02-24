@@ -25,6 +25,7 @@ export interface Ga4ConnectionDetails {
   properties: Ga4Property[];
   initialTotalSessions?: number;
   initialPropertyId?: string;
+  initialTotalRevenue?: number;
 }
 
 export interface Comment {
@@ -1015,7 +1016,7 @@ export const isGa4Connected = async (userId: string): Promise<boolean> => {
 export const isGscConnected = async (userId: string): Promise<boolean> => {
   try {
     const tokenDocRef = doc(db, 'gsc_tokens', userId);
-    const docSnap = await getDoc(docDocRef);
+    const docSnap = await getDoc(tokenDocRef);
     return docSnap.exists();
   } catch (error) {
     console.error("Error checking GSC connection status:", error);
@@ -1067,7 +1068,7 @@ export const getGscConnectionDetails = async (userId: string): Promise<GscConnec
 export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4ConnectionDetails | null> => {
   try {
     const tokenDocRef = doc(db, 'ga4_tokens', userId);
-    const docSnap = await getDoc(docDocRef);
+    const docSnap = await getDoc(tokenDocRef);
     if (docSnap.exists()) {
       const data = docSnap.data();
       return {
@@ -1075,6 +1076,7 @@ export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4Connec
         properties: data.properties || [],
         initialTotalSessions: data.initialTotalSessions ?? 0,
         initialPropertyId: data.initialPropertyId || '',
+        initialTotalRevenue: data.initialTotalRevenue ?? 0,
       };
     }
     return null;
