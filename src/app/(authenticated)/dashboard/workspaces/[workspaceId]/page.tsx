@@ -567,7 +567,7 @@ export default function WorkspaceDetailPage() {
     });
 
     return { 
-      categorizedBlogs: { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant },
+      categorizedBlogs: categorizedBlogs || initialCategorized,
       briefStatusMap: statusMap
     };
   }, [sharedBlogs]);
@@ -666,8 +666,8 @@ export default function WorkspaceDetailPage() {
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
                   <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onOpenCreateBrief={() => setIsBriefDialogOpen(true)} briefStatusMap={briefStatusMap} />
-                  <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
-                  <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
+                  <WorkspaceKanbanColumn title="In review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
+                  <WorkspaceKanbanColumn title="In Compliance review" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />
                   <WorkspaceKanbanColumn title="Published" icon={Rocket} blogs={categorizedBlogs.published} workspaceId={workspaceId} columnId="published" />
                   <WorkspaceKanbanColumn title="Review Rejected" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} columnId="rejected" />
