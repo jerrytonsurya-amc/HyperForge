@@ -430,7 +430,7 @@ export default function TeamDashboardPage() {
                         <StatCard title="CONVERSIONS" value="-" subtext1="Data not available" />
                         <StatCard 
                             title="REVENUE" 
-                            value={ga4ReportLoading ? "..." : `$${metrics.totalRevenue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                            value={ga4ReportLoading ? "..." : metrics.totalRevenue.toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                             subtext1={!ga4ConnectionDetails ? 'Connect GA4' : (ga4ReportError ? "Error loading" : "From Article Pages")}
                             href={!ga4ConnectionDetails ? "/dashboard/ga4-integration" : undefined}
                         />
@@ -596,5 +596,7 @@ export default function TeamDashboardPage() {
         </div>
     );
 }
+
+    
 
     
