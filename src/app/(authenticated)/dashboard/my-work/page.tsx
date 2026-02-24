@@ -29,7 +29,7 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { format, addDays, formatDistanceToNow, startOfQuarter, endOfQuarter } from 'date-fns';
+import { format, addDays, formatDistanceToNow, startOfQuarter, endOfQuarter, isToday, isTomorrow, isPast } from 'date-fns';
 import { cn } from "@/lib/utils";
 
 
@@ -238,6 +238,22 @@ export default function MyWorkPage() {
         return blogs.filter(b => b.complianceStatus !== 'published').sort((a,b) => b.updatedAt.seconds - a.updatedAt.seconds).slice(0, 5);
     }, [blogs]);
 
+    const myQueue = useMemo(() => {
+        if (!blogs) return [];
+        return blogs
+            .filter(b => b.reviewStatus === 'brief')
+            .sort((a, b) => (a.dueDate?.seconds ?? Infinity) - (b.dueDate?.seconds ?? Infinity));
+    }, [blogs]);
+
+    const formatDueDateText = (dueDate: Timestamp | undefined): { text: string; isUrgent: boolean } => {
+        if (!dueDate) return { text: 'No due date', isUrgent: false };
+        const date = dueDate.toDate();
+        if (isPast(date) && !isToday(date)) return { text: 'OVERDUE', isUrgent: true };
+        if (isToday(date)) return { text: 'DUE TODAY', isUrgent: true };
+        if (isTomorrow(date)) return { text: 'DUE TOMORROW', isUrgent: true };
+        return { text: format(date, 'MMM dd, yyyy').toUpperCase(), isUrgent: false };
+    };
+
     const isLoading = authLoading || blogsLoading || requirementsLoading || gscConnectionLoading || ga4ConnectionLoading;
 
     if (isLoading) {
@@ -324,8 +340,8 @@ export default function MyWorkPage() {
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                     <MetricCard 
                         title="Revenue Generated" 
-                        value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (INR)`}
-                        footer="Attributed to your content"
+                        value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                        footer="Attributed to your content (INR)"
                     />
                     <MetricCard title="Leads from My Blogs" value="186" footer="Qualified leads this month">
                         <Users className="h-5 w-5 text-muted-foreground" />
@@ -379,32 +395,26 @@ export default function MyWorkPage() {
                 <Card>
                     <CardHeader>
                          <CardTitle className="flex justify-between items-center">
-                            <span>MY QUEUE & DEADLINES</span>
-                            <span className="text-sm font-medium text-muted-foreground">4 ACTIVE ITEMS</span>
+                            <span>MY QUEUE &amp; DEADLINES</span>
+                            <span className="text-sm font-medium text-muted-foreground">{myQueue.length} ACTIVE ITEMS</span>
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="p-3 rounded-md bg-blue-100 dark:bg-blue-900/30 border-l-4 border-blue-500">
-                            <p className="text-xs text-blue-600 dark:text-blue-400">DUE TOMORROW</p>
-                            <p className="font-semibold">The Psychology of Money</p>
-                            <Badge variant="secondary">Strategy</Badge>
-                        </div>
-                         <div className="space-y-1">
-                            <p className="text-xs text-muted-foreground">OCT 28, 2023</p>
-                            <p className="font-semibold">The Psychology of Money</p>
-                            <Badge variant="outline">Investing</Badge>
-                        </div>
-                         <div className="space-y-1">
-                            <p className="text-xs text-muted-foreground">NOV 02, 2023</p>
-                            <p className="font-semibold">The Psychology of Money</p>
-                             <Badge variant="outline">Innovation</Badge>
-                        </div>
+                         {myQueue.length > 0 ? myQueue.map(brief => {
+                            const { text: dueDateText, isUrgent } = formatDueDateText(brief.dueDate);
+                            return (
+                                <div key={brief.id} className={cn("p-3 rounded-md border-l-4", isUrgent ? "bg-blue-100 dark:bg-blue-900/30 border-blue-500" : "bg-muted/30 border-muted-foreground/30")}>
+                                    <p className={cn("text-xs font-semibold", isUrgent ? "text-blue-600 dark:text-blue-400" : "text-muted-foreground")}>{dueDateText}</p>
+                                    <p className="font-semibold">{brief.title}</p>
+                                    {brief.primaryKeyword && <Badge variant="secondary">{brief.primaryKeyword}</Badge>}
+                                </div>
+                            );
+                        }) : (
+                            <p className="text-sm text-muted-foreground text-center py-4">You have no active briefs in your queue.</p>
+                        )}
                     </CardContent>
                 </Card>
             </div>
         </div>
     );
 }
-
-    
-
