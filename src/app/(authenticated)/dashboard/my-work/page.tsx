@@ -5,8 +5,18 @@ import { useState, useMemo, useEffect } from "react";
 import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { getUserBlogs, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails, type BlogDocument } from "@/lib/firebase/firestoreService";
+import { 
+    getUserBlogs, 
+    getRequirements, 
+    type RequirementDocument, 
+    getGscConnectionDetails, 
+    type GscConnectionDetails, 
+    type BlogDocument,
+    getGa4ConnectionDetails,
+    type Ga4ConnectionDetails
+} from "@/lib/firebase/firestoreService";
 import { fetchGscReport } from "@/lib/gsc/actions";
+import { fetchGa4RevenueForArticles } from "@/lib/ga4/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
 import { Loader2, File as FileIcon, MessageSquare, ShieldCheck, CheckCircle, Target, Check, BarChart, TrendingUp, DollarSign, Users, LineChart, PlusCircle, ExternalLink } from "lucide-react";
@@ -38,7 +48,7 @@ const WorkflowCard = ({ title, value, icon: Icon, isLast = false }: { title: str
     </div>
 );
 
-const MetricCard = ({ title, value, footer, children }: { title: string, value: string | number, footer?: string, children?: React.ReactNode }) => (
+const MetricCard = ({ title, value, footer, children }: { title: string, value: string | number | React.ReactNode, footer?: string, children?: React.ReactNode }) => (
     <Card>
         <CardHeader className="pb-2">
             <CardDescription>{title}</CardDescription>
@@ -100,6 +110,12 @@ export default function MyWorkPage() {
         enabled: !!user,
     });
 
+    const { data: ga4ConnectionDetails, isLoading: ga4ConnectionLoading } = useQuery<Ga4ConnectionDetails | null, Error>({
+        queryKey: ['ga4ConnectionDetails', user?.uid],
+        queryFn: () => user?.uid ? getGa4ConnectionDetails(user.uid) : null,
+        enabled: !!user,
+    });
+
     const publishedBlogUrls = useMemo(() => {
         if (!blogs) return [];
         return blogs
@@ -125,6 +141,26 @@ export default function MyWorkPage() {
         },
         enabled: !!gscConnectionDetails?.refreshToken && !!gscConnectionDetails?.initialReportSite && !blogsLoading,
     });
+
+    const ga4PropertyId = ga4ConnectionDetails?.initialPropertyId;
+    const { data: ga4ReportData, isLoading: ga4ReportLoading } = useQuery<{ totalRevenue: number } | null, Error>({
+        queryKey: ['ga4RevenueMyWork', publishedBlogUrls, dateRange],
+        queryFn: () => {
+            if (!ga4ConnectionDetails?.refreshToken || !ga4PropertyId || !dateRange?.from || !dateRange?.to) {
+                return null;
+            }
+            if (publishedBlogUrls.length === 0) {
+                return { totalRevenue: 0 };
+            }
+            return fetchGa4RevenueForArticles(
+                ga4ConnectionDetails.refreshToken,
+                ga4PropertyId,
+                { from: dateRange.from, to: dateRange.to },
+                publishedBlogUrls
+            );
+        },
+        enabled: !!ga4ConnectionDetails?.refreshToken && !!ga4PropertyId && !blogsLoading,
+    });
     
     const filteredBlogs = useMemo(() => {
       if (!blogs) return [];
@@ -142,7 +178,7 @@ export default function MyWorkPage() {
 
     const metrics = useMemo(() => {
         if (!blogs) {
-            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0, avgTimeToPublish: 0 };
+            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0, avgTimeToPublish: 0, totalRevenue: 0 };
         }
 
         const drafted = blogs.filter(b => b.reviewStatus === 'draft').length;
@@ -192,16 +228,17 @@ export default function MyWorkPage() {
         }
         
         const totalSessions = gscReportData?.totalClicks ?? 0;
+        const totalRevenue = ga4ReportData?.totalRevenue ?? 0;
 
-        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions, avgTimeToPublish };
-    }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData]);
+        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions, avgTimeToPublish, totalRevenue };
+    }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData, ga4ReportData]);
     
     const activeDrafts = useMemo(() => {
         if (!blogs) return [];
         return blogs.filter(b => b.complianceStatus !== 'published').sort((a,b) => b.updatedAt.seconds - a.updatedAt.seconds).slice(0, 5);
     }, [blogs]);
 
-    const isLoading = authLoading || blogsLoading || requirementsLoading || gscConnectionLoading;
+    const isLoading = authLoading || blogsLoading || requirementsLoading || gscConnectionLoading || ga4ConnectionLoading;
 
     if (isLoading) {
         return (
@@ -285,7 +322,10 @@ export default function MyWorkPage() {
             <div className="space-y-2">
                 <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">BUSINESS IMPACT</h2>
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                    <MetricCard title="Revenue Generated" value="$12,450" footer="Attributed to your content">
+                    <MetricCard 
+                        title="Revenue Generated" 
+                        value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (INR)`}
+                        footer="Attributed to your content">
                         <DollarSign className="h-5 w-5 text-muted-foreground" />
                     </MetricCard>
                     <MetricCard title="Leads from My Blogs" value="186" footer="Qualified leads this month">

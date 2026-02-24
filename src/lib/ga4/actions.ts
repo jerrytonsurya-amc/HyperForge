@@ -69,7 +69,8 @@ export async function fetchGa4Report(
 export async function fetchGa4RevenueForArticles(
   refreshToken: string,
   propertyId: string,
-  dateRange: { from: Date | string; to: Date | string }
+  dateRange: { from: Date | string; to: Date | string },
+  pageUrls?: string[]
 ): Promise<{ totalRevenue: number }> {
   if (!refreshToken) {
     throw new Error('A valid refresh token is required.');
@@ -97,26 +98,52 @@ export async function fetchGa4RevenueForArticles(
     const fromDate = new Date(dateRange.from);
     const toDate = new Date(dateRange.to);
 
-    const revenueResponse = await analyticsData.properties.runReport({
-        property: `properties/${propertyId}`,
-        requestBody: {
-            dateRanges: [
-                {
-                    startDate: fromDate.toISOString().split('T')[0],
-                    endDate: toDate.toISOString().split('T')[0],
-                },
-            ],
-            metrics: [{ name: 'totalRevenue' }],
-            dimensionFilter: {
+    const requestBody: any = { // Use 'any' to build dynamically
+        dateRanges: [
+            {
+                startDate: fromDate.toISOString().split('T')[0],
+                endDate: toDate.toISOString().split('T')[0],
+            },
+        ],
+        metrics: [{ name: 'totalRevenue' }],
+    };
+
+    if (pageUrls && pageUrls.length > 0) {
+        const pagePaths = pageUrls.map(url => {
+            try {
+                return new URL(url).pathname;
+            } catch (e) {
+                console.warn(`Invalid URL provided for GA4 filter: ${url}`);
+                return null;
+            }
+        }).filter((path): path is string => path !== null);
+
+        if (pagePaths.length > 0) {
+            requestBody.dimensionFilter = {
                 filter: {
                     fieldName: 'pagePath',
-                    stringFilter: {
-                        matchType: 'CONTAINS',
-                        value: '/articles/'
+                    inListFilter: {
+                        values: pagePaths
                     }
                 }
-            }
+            };
         }
+    } else {
+        // Fallback to original filter if no specific URLs are given
+        requestBody.dimensionFilter = {
+            filter: {
+                fieldName: 'pagePath',
+                stringFilter: {
+                    matchType: 'CONTAINS',
+                    value: '/articles/'
+                }
+            }
+        };
+    }
+    
+    const revenueResponse = await analyticsData.properties.runReport({
+        property: `properties/${propertyId}`,
+        requestBody
     });
     
     let totalRevenue = 0;
