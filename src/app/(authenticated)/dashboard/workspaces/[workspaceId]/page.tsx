@@ -109,17 +109,26 @@ interface KanbanColumnProps {
   onGenerate?: (brief: WorkspaceBlogDocument) => void;
   isGenerating?: boolean;
   generatingBriefId?: string | null;
+  onOpenCreateBrief?: () => void;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onGenerate, isGenerating, generatingBriefId }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onGenerate, isGenerating, generatingBriefId, onOpenCreateBrief }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
-        <CardTitle className="text-lg font-semibold flex items-center gap-2">
-          <Icon className="h-5 w-5 text-primary" />
-          {title}
-          <Badge variant="secondary" className="ml-auto">{blogs.length}</Badge>
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-lg font-semibold flex items-center gap-2">
+            <Icon className="h-5 w-5 text-primary" />
+            {title}
+            <Badge variant="secondary">{blogs.length}</Badge>
+          </CardTitle>
+          {columnId === 'brief' && onOpenCreateBrief && (
+            <Button variant="ghost" size="icon" onClick={onOpenCreateBrief} className="h-7 w-7">
+              <PlusCircle className="h-5 w-5" />
+              <span className="sr-only">Create Brief</span>
+            </Button>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="p-4 space-y-4 overflow-y-auto flex-grow">
         {blogs.length === 0 ? (
@@ -636,7 +645,7 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
-                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onGenerate={generateFromBrief} isGenerating={isGenerating} generatingBriefId={generatingVariables?.id} />
+                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onGenerate={generateFromBrief} isGenerating={isGenerating} generatingBriefId={generatingVariables?.id} onOpenCreateBrief={() => setIsBriefDialogOpen(true)} />
                   <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
                   <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />
