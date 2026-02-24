@@ -27,7 +27,8 @@ export default function WorkspacesPage() {
   useEffect(() => {
     if (!authLoading && userRole &&
         userRole !== ROLES.ADMIN &&
-        userRole !== ROLES.REVIEWER
+        userRole !== ROLES.REVIEWER &&
+        userRole !== ROLES.COMPLIANCE
     ) {
       toast({ title: "Access Denied", description: "You do not have permission to access Workspaces.", variant: "destructive" });
       router.replace('/dashboard'); // Default redirect for unhandled roles or direct access attempts
@@ -40,12 +41,13 @@ export default function WorkspacesPage() {
       if (!user?.uid) throw new Error("User not authenticated");
       return getUserWorkspaces(user.uid);
     },
-    enabled: !!user && !authLoading && (userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER),
+    enabled: !!user && !authLoading && [ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole as any),
   });
 
   if (authLoading || (userRole &&
       userRole !== ROLES.ADMIN &&
-      userRole !== ROLES.REVIEWER
+      userRole !== ROLES.REVIEWER &&
+      userRole !== ROLES.COMPLIANCE
     )) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -54,7 +56,7 @@ export default function WorkspacesPage() {
     );
   }
 
-  if (workspacesLoading && !workspaces && !workspacesError && (userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER)) {
+  if (workspacesLoading && !workspaces && !workspacesError) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -75,7 +77,6 @@ export default function WorkspacesPage() {
     );
   }
 
-  // Determine if the "Create Workspace" button should be visible
   const canCreateWorkspace = userRole === ROLES.ADMIN;
 
   return (

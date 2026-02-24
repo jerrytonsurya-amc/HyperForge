@@ -16,9 +16,10 @@ import {
   type BlogDocument as WorkspaceBlogDocument,
   type WorkspaceMemberRole,
   updateWorkspaceMemberRole,
+  publishBlog,
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
@@ -37,6 +38,15 @@ import {
 import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 
 
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
@@ -71,7 +81,8 @@ const getReviewStatusBadgeVariant = (status: WorkspaceBlogDocument['reviewStatus
 const getComplianceStatusBadgeVariant = (status: WorkspaceBlogDocument['complianceStatus']) => {
     switch (status) {
         case 'compliant': return 'default'; 
-        case 'nonCompliant': return 'destructive'; 
+        case 'nonCompliant': return 'destructive';
+        case 'published': return 'default'; 
         case 'pending':
         case 'needsManualReview':
             return 'secondary'; 
@@ -84,9 +95,13 @@ interface KanbanColumnProps {
   icon: React.ElementType;
   blogs: WorkspaceBlogDocument[];
   workspaceId: string;
+  columnId: 'needsAction' | 'approvedForCompliance' | 'compliant' | 'published' | 'rejected' | 'nonCompliant';
+  onPublish?: (blog: WorkspaceBlogDocument) => void;
+  isPublishing?: boolean;
+  publishingBlogId?: string | null;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
@@ -100,59 +115,86 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
         {blogs.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-4">No blogs in this category.</p>
         ) : (
-          blogs.map((blog) => (
-            <Card key={blog.id} className="shadow-lg bg-background">
-              <CardHeader className="pb-3">
-                <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
-                <CardDescription className="text-xs space-y-0.5">
-                  <span>By: {blog.writerName}</span> <br />
-                  <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span> <br />
-                  <div className='flex flex-wrap gap-1 items-center'>
-                    <span>
-                      Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
-                    </span>
-                     {typeof blog.authenticityScore === 'number' && (
-                        <span>
-                            AI Score: <Badge variant="secondary" className="ml-1 text-xs px-1.5 py-0.5">{blog.authenticityScore}%</Badge>
-                        </span>
+          blogs.map((blog) => {
+            const isApprovedForCompliance = columnId === 'approvedForCompliance';
+            const isReadyToPublish = columnId === 'compliant';
+            
+            let reviewLink = `/dashboard/blogs/${blog.id}?workspaceView=true&workspaceId=${workspaceId}`;
+            let reviewLinkText = 'Review / Edit';
+            
+            if (isApprovedForCompliance) {
+              reviewLink = `/dashboard/blogs/${blog.id}?view=compliance&workspaceId=${workspaceId}`;
+              reviewLinkText = 'Start Compliance Review';
+            } else if (columnId === 'compliant' || columnId === 'published' || columnId === 'nonCompliant' || blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected' ) {
+              reviewLinkText = 'View Details';
+            }
+
+            return (
+              <Card key={blog.id} className="shadow-lg bg-background">
+                <CardHeader className="pb-3">
+                  <CardTitle className="font-headline text-md line-clamp-2">{blog.title}</CardTitle>
+                  <CardDescription className="text-xs space-y-0.5">
+                    <span>By: {blog.writerName}</span> <br />
+                    <span>Last Updated: {formatWorkspaceBlogDate(blog.updatedAt)}</span> <br />
+                    <div className='flex flex-wrap gap-1 items-center'>
+                      <span>
+                        Status: <Badge variant={getReviewStatusBadgeVariant(blog.reviewStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.reviewStatus?.replace('inReview', 'In Review') || 'Draft'}</Badge>
+                      </span>
+                      {typeof blog.authenticityScore === 'number' && (
+                          <span>
+                              AI Score: <Badge variant="secondary" className="ml-1 text-xs px-1.5 py-0.5">{blog.authenticityScore}%</Badge>
+                          </span>
+                      )}
+                    </div>
+                    {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
+                      <span className="block text-xs text-muted-foreground mt-0.5">
+                        {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
+                      </span>
                     )}
-                  </div>
-                  {(blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected') && blog.reviewerName && (
-                    <span className="block text-xs text-muted-foreground mt-0.5">
-                      {blog.reviewStatus === 'approved' ? 'Approved' : 'Rejected'} by: {blog.reviewerName}
-                    </span>
+                    {blog.reviewStatus === 'approved' && blog.complianceStatus && (
+                      <span className="block mt-0.5">
+                          Compliance: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus.replace('needsManualReview', 'Needs Review')}</Badge>
+                          {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
+                              <span className="block text-xs text-muted-foreground">Finalized by: {blog.complianceOfficerName}</span>
+                          )}
+                      </span>
+                    )}
+                    {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
+                      <div className="mt-1 p-1.5 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
+                          <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
+                          <span>Compliance Rejection: {blog.complianceRejectionReason}</span>
+                      </div>
+                    )}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0 pb-3">
+                  <p className="text-sm text-muted-foreground line-clamp-2">
+                    {createWorkspaceBlogSnippet(blog.contentHtml, 80)}
+                  </p>
+                </CardContent>
+                <CardFooter className="pt-0 pb-3 flex justify-end gap-2">
+                  {isReadyToPublish && onPublish && (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      className="bg-green-600 hover:bg-green-700"
+                      onClick={() => onPublish(blog)}
+                      disabled={isPublishing}
+                    >
+                      {isPublishing && publishingBlogId === blog.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
+                      Publish
+                    </Button>
                   )}
-                  {blog.reviewStatus === 'approved' && blog.complianceStatus && (
-                    <span className="block mt-0.5">
-                        Compliance: <Badge variant={getComplianceStatusBadgeVariant(blog.complianceStatus)} className="capitalize ml-1 text-xs px-1.5 py-0.5">{blog.complianceStatus.replace('needsManualReview', 'Needs Review')}</Badge>
-                         {blog.complianceOfficerName && (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'nonCompliant') && (
-                            <span className="block text-xs text-muted-foreground">Finalized by: {blog.complianceOfficerName}</span>
-                        )}
-                    </span>
-                  )}
-                  {blog.complianceStatus === 'nonCompliant' && blog.complianceRejectionReason && (
-                     <div className="mt-1 p-1.5 text-xs bg-destructive/10 text-destructive rounded-md border border-destructive/20 flex items-start gap-1.5">
-                        <AlertCircle className="h-3.5 w-3.5 flex-shrink-0 mt-px" />
-                        <span>Compliance Rejection: {blog.complianceRejectionReason}</span>
-                     </div>
-                  )}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="pt-0 pb-3">
-                <p className="text-sm text-muted-foreground line-clamp-2">
-                  {createWorkspaceBlogSnippet(blog.contentHtml, 80)}
-                </p>
-              </CardContent>
-              <CardFooter className="pt-0 pb-3 flex justify-end">
-                <Button variant="outline" size="sm" asChild>
-                  <Link href={`/dashboard/blogs/${blog.id}?workspaceView=true&workspaceId=${workspaceId}`}>
-                    <Eye className="mr-2 h-4 w-4" />
-                    {blog.reviewStatus === 'approved' || blog.reviewStatus === 'rejected' ? 'View Details' : 'Review / Edit'}
-                  </Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          ))
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={reviewLink}>
+                      <Eye className="mr-2 h-4 w-4" />
+                      {reviewLinkText}
+                    </Link>
+                  </Button>
+                </CardFooter>
+              </Card>
+            );
+          })
         )}
       </CardContent>
     </Card>
@@ -172,14 +214,15 @@ export default function WorkspaceDetailPage() {
   const [generatedLinkRole, setGeneratedLinkRole] = useState<WorkspaceMemberRole | null>(null);
   const [isGeneratingLink, setIsGeneratingLink] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
+  const [blogToPublish, setBlogToPublish] = useState<WorkspaceBlogDocument | null>(null);
+  const [publishUrl, setPublishUrl] = useState('');
 
   useEffect(() => {
-    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.REVIEWER) {
+    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole)) {
       toast({ title: "Access Denied", description: "You do not have permission to view this workspace.", variant: "destructive" });
-       router.replace('/dashboard');
+      router.replace('/dashboard');
     }
   }, [userRole, authLoading, router, toast]);
-
 
   const { data: workspace, isLoading: workspaceLoading, error: workspaceError } = useQuery<Workspace | null, Error>({
     queryKey: ['workspace', workspaceId, user?.uid],
@@ -229,9 +272,6 @@ export default function WorkspaceDetailPage() {
       if (!roleToAssign || !['reviewer', 'compliance', 'editor', 'member', 'writer'].includes(roleToAssign)) {
         throw new Error("A valid role (reviewer, compliance, editor, member, writer) must be specified for the invite link.");
       }
-      if (!workspaceId || !user.uid || !roleToAssign) { // Stricter check
-        throw new Error("Critical: Missing parameter for token generation.");
-      }
       return generateWorkspaceInvitationToken(workspaceId, user.uid, roleToAssign);
     },
     onSuccess: (token, roleToAssign) => {
@@ -279,11 +319,43 @@ export default function WorkspaceDetailPage() {
     },
   });
 
+  const { mutate: performPublish, isPending: isPublishing, variables: publishingVariables } = useMutation({
+    mutationFn: ({ blogId, blogUrl }: { blogId: string; blogUrl: string }) => {
+        if (!user?.uid) throw new Error("User not authenticated.");
+        try {
+          new URL(blogUrl);
+        } catch (_) {
+          throw new Error("Please enter a valid URL.");
+        }
+        return publishBlog(blogId, user.uid, blogUrl);
+    },
+    onSuccess: () => {
+        toast({ title: "Blog Published!", description: "The blog has been marked as published." });
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
+        setBlogToPublish(null);
+        setPublishUrl('');
+    },
+    onError: (error: Error) => {
+        toast({ title: "Publish Failed", description: error.message, variant: "destructive" });
+    }
+  });
+
+  const handleOpenPublishDialog = (blog: WorkspaceBlogDocument) => {
+    setBlogToPublish(blog);
+    setPublishUrl(blog.blogUrl || '');
+  };
+
+  const handleConfirmPublish = () => {
+      if (blogToPublish) {
+          performPublish({ blogId: blogToPublish.id, blogUrl: publishUrl });
+      }
+  };
+
   const handleGenerateInviteLink = (roleToAssign: WorkspaceMemberRole) => {
     setIsGeneratingLink(true);
-    setInviteLink(null); // Clear previous link
+    setInviteLink(null);
     setGeneratedLinkRole(null);
-    if (user && user.uid && workspaceId) { // Check if user and workspaceId exist
+    if (user && user.uid && workspaceId) {
       generateTokenMutation(roleToAssign);
     } else {
       toast({ title: "Error", description: "Cannot generate link: User or Workspace ID missing.", variant: "destructive" });
@@ -305,25 +377,35 @@ export default function WorkspaceDetailPage() {
   };
 
   const categorizedBlogs = useMemo(() => {
-    if (!sharedBlogs) return { needsAction: [], approved: [], rejected: [] };
+    if (!sharedBlogs) return { needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [] };
     const needsAction: WorkspaceBlogDocument[] = [];
-    const approved: WorkspaceBlogDocument[] = [];
+    const approvedForCompliance: WorkspaceBlogDocument[] = [];
+    const compliant: WorkspaceBlogDocument[] = [];
+    const published: WorkspaceBlogDocument[] = [];
     const rejected: WorkspaceBlogDocument[] = [];
+    const nonCompliant: WorkspaceBlogDocument[] = [];
 
     sharedBlogs.forEach(blog => {
-      if (blog.reviewStatus === 'draft' || blog.reviewStatus === 'inReview') {
-        needsAction.push(blog);
-      } else if (blog.reviewStatus === 'approved') {
-        approved.push(blog);
-      } else if (blog.reviewStatus === 'rejected') {
+      if (blog.reviewStatus === 'rejected') {
         rejected.push(blog);
+      } else if (blog.complianceStatus === 'nonCompliant') {
+        nonCompliant.push(blog);
+      } else if (blog.complianceStatus === 'published') {
+        published.push(blog);
+      } else if (blog.complianceStatus === 'compliant') {
+        compliant.push(blog);
+      } else if (blog.reviewStatus === 'approved') {
+        approvedForCompliance.push(blog);
+      } else {
+        needsAction.push(blog);
       }
     });
-    return { needsAction, approved, rejected };
+
+    return { needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant };
   }, [sharedBlogs]);
 
 
-  if (authLoading || (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.REVIEWER)) {
+  if (authLoading || (userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole))) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -331,14 +413,13 @@ export default function WorkspaceDetailPage() {
     );
   }
   
-  if ((workspaceLoading && !workspace && !workspaceError && !isGeneratingTokenMutation) || (membersLoading && !members && !membersError) || (sharedBlogsLoading && !sharedBlogs && !sharedBlogsError)) {
-    if(userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER){
-        return (
-          <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
-            <Loader2 className="h-12 w-12 animate-spin text-primary" />
-          </div>
-        );
-    }
+  const isLoadingData = workspaceLoading || membersLoading || sharedBlogsLoading;
+  if (isLoadingData) {
+      return (
+        <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
+      );
   }
 
 
@@ -358,7 +439,7 @@ export default function WorkspaceDetailPage() {
     );
   }
 
-  if (!workspace && (userRole === ROLES.ADMIN || userRole === ROLES.REVIEWER)) {
+  if (!workspace) {
     return (
       <Card>
         <CardHeader>
@@ -374,15 +455,6 @@ export default function WorkspaceDetailPage() {
     );
   }
   
-  if(!workspace) {
-      return (
-        <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
-            <Loader2 className="h-12 w-12 animate-spin text-primary" />
-        </div>
-    );
-  }
-
-
   const actualIsGenerating = isGeneratingLink || isGeneratingTokenMutation;
   const isOwner = user?.uid === workspace.ownerId;
   const availableRoles: WorkspaceMemberRole[] = ['writer', 'reviewer', 'compliance', 'admin', 'owner'];
@@ -419,9 +491,12 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
-                  <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} />
-                  <WorkspaceKanbanColumn title="Approved (by Workspace)" icon={ThumbsUp} blogs={categorizedBlogs.approved} workspaceId={workspaceId} />
-                  <WorkspaceKanbanColumn title="Rejected (by Workspace)" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} />
+                  <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
+                  <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
+                  <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />
+                  <WorkspaceKanbanColumn title="Published" icon={Rocket} blogs={categorizedBlogs.published} workspaceId={workspaceId} columnId="published" />
+                  <WorkspaceKanbanColumn title="Rejected (by Workspace)" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} columnId="rejected" />
+                  <WorkspaceKanbanColumn title="Disapproved (Non-Compliant)" icon={ShieldX} blogs={categorizedBlogs.nonCompliant} workspaceId={workspaceId} columnId="nonCompliant" />
                 </div>
               )}
                {!sharedBlogsLoading && !sharedBlogsError && (!sharedBlogs || sharedBlogs.length === 0) && (
@@ -543,23 +618,49 @@ export default function WorkspaceDetailPage() {
         </Card>
       </div>
 
-      {memberToRemove && (
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Remove Member</AlertDialogTitle>
-            <AlertDialogDescription>
-              Are you sure you want to remove <span className="font-semibold">{memberToRemove.email}</span> from this workspace? They will lose access to all shared content. This action cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isRemovingMember}>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmRemoveMember} disabled={isRemovingMember} className="bg-destructive hover:bg-destructive/90">
-              {isRemovingMember && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Remove Member
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      )}
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove Member</AlertDialogTitle>
+          <AlertDialogDescription>
+            Are you sure you want to remove <span className="font-semibold">{memberToRemove?.email}</span> from this workspace? They will lose access to all shared content. This action cannot be undone.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isRemovingMember}>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={handleConfirmRemoveMember} disabled={isRemovingMember} className="bg-destructive hover:bg-destructive/90">
+            {isRemovingMember && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Remove Member
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+
+      <Dialog open={!!blogToPublish} onOpenChange={(isOpen) => !isOpen && setBlogToPublish(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Publish Blog: "{blogToPublish?.title}"</DialogTitle>
+            <DialogDescription>
+              Please provide the final public URL for this blog post. This action will mark the blog as published.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-2">
+            <Label htmlFor="publishUrl">Blog URL</Label>
+            <Input
+                id="publishUrl"
+                value={publishUrl}
+                onChange={(e) => setPublishUrl(e.target.value)}
+                placeholder="https://example.com/blog/your-post-title"
+                disabled={isPublishing}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBlogToPublish(null)} disabled={isPublishing}>Cancel</Button>
+            <Button onClick={handleConfirmPublish} disabled={isPublishing || !publishUrl}>
+                {isPublishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Confirm & Publish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AlertDialog>
   );
 }
