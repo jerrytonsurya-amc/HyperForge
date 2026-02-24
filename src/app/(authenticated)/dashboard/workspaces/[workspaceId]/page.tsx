@@ -514,7 +514,10 @@ export default function WorkspaceDetailPage() {
   };
 
   const { categorizedBlogs, briefStatusMap } = useMemo(() => {
-    if (!sharedBlogs) return { briefs: [], needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [], briefStatusMap: new Map() };
+    const initialCategorized = { briefs: [], needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [] };
+    if (!sharedBlogs) {
+      return { categorizedBlogs: initialCategorized, briefStatusMap: new Map() };
+    }
     
     const briefs: WorkspaceBlogDocument[] = [];
     const needsAction: WorkspaceBlogDocument[] = [];
@@ -563,7 +566,10 @@ export default function WorkspaceDetailPage() {
       }
     });
 
-    return { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant, briefStatusMap: statusMap };
+    return { 
+      categorizedBlogs: { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant },
+      briefStatusMap: statusMap
+    };
   }, [sharedBlogs]);
 
 
