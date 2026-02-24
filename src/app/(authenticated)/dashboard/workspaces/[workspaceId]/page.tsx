@@ -106,9 +106,10 @@ interface KanbanColumnProps {
   isPublishing?: boolean;
   publishingBlogId?: string | null;
   onOpenCreateBrief?: () => void;
+  briefStatusMap?: Map<string, { status: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }>;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onOpenCreateBrief }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onOpenCreateBrief, briefStatusMap }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
@@ -130,28 +131,34 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
         {blogs.length === 0 ? (
           <p className="text-sm text-muted-foreground text-center py-4">No items in this category.</p>
         ) : columnId === 'brief' ? (
-          blogs.map((brief) => (
-            <Card key={brief.id} className="shadow-lg bg-background">
-              <CardHeader>
-                <CardTitle className="font-headline text-md">{brief.title}</CardTitle>
-                <CardDescription className="text-xs">
-                  By: {brief.writerName}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="text-xs text-muted-foreground space-y-1">
-                <p><strong>Primary Keyword:</strong> {brief.primaryKeyword}</p>
-                <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
-              </CardContent>
-              <CardFooter>
-                <Button size="sm" className="w-full" asChild>
-                    <Link href={`/dashboard/ai-blog-writer?title=${encodeURIComponent(brief.title)}&primaryKeyword=${encodeURIComponent(brief.primaryKeyword || '')}&secondaryKeyword=${encodeURIComponent(brief.secondaryKeyword || '')}&targetWordCount=${brief.targetWordCount || 1000}&blogStructure=${encodeURIComponent(brief.blogStructure || '')}`}>
-                        <Wand2 className="mr-2 h-4 w-4" />
-                        Generate
-                    </Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          ))
+          blogs.map((brief) => {
+            const briefStatus = briefStatusMap?.get(brief.id);
+            return (
+              <Card key={brief.id} className="shadow-lg bg-background">
+                <CardHeader>
+                  <div className="flex justify-between items-start">
+                    <CardTitle className="font-headline text-md">{brief.title}</CardTitle>
+                    {briefStatus && <Badge variant={briefStatus.variant}>{briefStatus.status}</Badge>}
+                  </div>
+                  <CardDescription className="text-xs">
+                    By: {brief.writerName}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="text-xs text-muted-foreground space-y-1">
+                  <p><strong>Primary Keyword:</strong> {brief.primaryKeyword}</p>
+                  <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
+                </CardContent>
+                <CardFooter>
+                  <Button size="sm" className="w-full" asChild>
+                      <Link href={`/dashboard/ai-blog-writer?briefId=${brief.id}&title=${encodeURIComponent(brief.title)}&primaryKeyword=${encodeURIComponent(brief.primaryKeyword || '')}&secondaryKeyword=${encodeURIComponent(brief.secondaryKeyword || '')}&targetWordCount=${brief.targetWordCount || 1000}&blogStructure=${encodeURIComponent(brief.blogStructure || '')}`}>
+                          <Wand2 className="mr-2 h-4 w-4" />
+                          Generate
+                      </Link>
+                  </Button>
+                </CardFooter>
+              </Card>
+            );
+          })
         ) : (
           blogs.map((blog) => {
             const isApprovedForCompliance = columnId === 'approvedForCompliance';
@@ -506,8 +513,9 @@ export default function WorkspaceDetailPage() {
     }
   };
 
-  const categorizedBlogs = useMemo(() => {
-    if (!sharedBlogs) return { briefs: [], needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [] };
+  const { categorizedBlogs, briefStatusMap } = useMemo(() => {
+    if (!sharedBlogs) return { briefs: [], needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [], briefStatusMap: new Map() };
+    
     const briefs: WorkspaceBlogDocument[] = [];
     const needsAction: WorkspaceBlogDocument[] = [];
     const approvedForCompliance: WorkspaceBlogDocument[] = [];
@@ -515,6 +523,27 @@ export default function WorkspaceDetailPage() {
     const published: WorkspaceBlogDocument[] = [];
     const rejected: WorkspaceBlogDocument[] = [];
     const nonCompliant: WorkspaceBlogDocument[] = [];
+
+    const statusMap = new Map<string, { status: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }>();
+
+    const generatedBlogs = sharedBlogs.filter(b => b.reviewStatus !== 'brief' && b.briefId);
+    for (const blog of generatedBlogs) {
+        if(blog.briefId) {
+            if (blog.complianceStatus === 'published') {
+                statusMap.set(blog.briefId, {status: 'Published', variant: 'default'});
+            } else if (blog.complianceStatus === 'compliant') {
+                statusMap.set(blog.briefId, {status: 'Compliant', variant: 'default'});
+            } else if (blog.complianceStatus === 'nonCompliant') {
+                statusMap.set(blog.briefId, {status: 'Non-Compliant', variant: 'destructive'});
+            } else if (blog.reviewStatus === 'rejected') {
+                statusMap.set(blog.briefId, {status: 'Rejected', variant: 'destructive'});
+            } else if (blog.reviewStatus === 'approved') {
+                statusMap.set(blog.briefId, {status: 'Approved', variant: 'secondary'});
+            } else if (blog.reviewStatus === 'inReview') {
+                statusMap.set(blog.briefId, {status: 'In Review', variant: 'secondary'});
+            }
+        }
+    }
 
     sharedBlogs.forEach(blog => {
       if (blog.reviewStatus === 'brief') {
@@ -534,7 +563,7 @@ export default function WorkspaceDetailPage() {
       }
     });
 
-    return { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant };
+    return { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant, briefStatusMap: statusMap };
   }, [sharedBlogs]);
 
 
@@ -630,7 +659,7 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
-                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onOpenCreateBrief={() => setIsBriefDialogOpen(true)} />
+                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onOpenCreateBrief={() => setIsBriefDialogOpen(true)} briefStatusMap={briefStatusMap} />
                   <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
                   <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />

@@ -68,6 +68,7 @@ export interface BlogData {
   secondaryKeyword?: string;
   targetWordCount?: number;
   blogStructure?: string;
+  briefId?: string | null;
 }
 
 export interface BlogDocument extends BlogData {
@@ -180,7 +181,8 @@ export const saveBlogPost = async (
   authenticityScore?: number | null,
   seoScore?: number | null,
   informationGainScore?: number | null,
-  readinessScore?: number | null
+  readinessScore?: number | null,
+  briefId?: string | null
 ): Promise<string> => {
   try {
     const docRef = await addDoc(collection(db, 'blogs'), {
@@ -201,6 +203,7 @@ export const saveBlogPost = async (
       complianceStatus: 'pending',
       createdAt: serverTimestamp() as Timestamp,
       updatedAt: serverTimestamp() as Timestamp,
+      briefId: briefId || null,
     });
     return docRef.id;
   } catch (error) {

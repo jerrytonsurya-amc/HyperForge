@@ -50,6 +50,7 @@ function AiBlogWriter() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
   const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
+  const [briefId, setBriefId] = useState<string | null>(null);
 
   const form = useForm<BlogGenerationFormValues>({
     resolver: zodResolver(blogGenerationSchema),
@@ -82,6 +83,11 @@ function AiBlogWriter() {
     const secondaryKeyword = searchParams.get('secondaryKeyword');
     const targetWordCount = searchParams.get('targetWordCount');
     const blogStructure = searchParams.get('blogStructure');
+    const briefIdFromParams = searchParams.get('briefId');
+
+    if (briefIdFromParams) {
+      setBriefId(briefIdFromParams);
+    }
 
     if (title) {
       reset({
@@ -202,7 +208,8 @@ function AiBlogWriter() {
             analysisResult.aiScore.score,
             analysisResult.seoScore.score,
             analysisResult.informationGain.score,
-            analysisResult.readiness.score
+            analysisResult.readinessScore,
+            briefId
           );
           toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
