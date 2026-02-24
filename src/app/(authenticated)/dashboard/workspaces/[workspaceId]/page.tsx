@@ -53,7 +53,6 @@ import {
 import { Label } from "@/components/ui/label";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
-import { generateContentForBrief } from "./actions";
 
 
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
@@ -106,13 +105,10 @@ interface KanbanColumnProps {
   onPublish?: (blog: WorkspaceBlogDocument) => void;
   isPublishing?: boolean;
   publishingBlogId?: string | null;
-  onGenerate?: (brief: WorkspaceBlogDocument) => void;
-  isGenerating?: boolean;
-  generatingBriefId?: string | null;
   onOpenCreateBrief?: () => void;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onGenerate, isGenerating, generatingBriefId, onOpenCreateBrief }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onOpenCreateBrief }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
@@ -147,9 +143,11 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                 <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
               </CardContent>
               <CardFooter>
-                 <Button size="sm" className="w-full" onClick={() => onGenerate?.(brief)} disabled={isGenerating}>
-                  {isGenerating && generatingBriefId === brief.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Wand2 className="mr-2 h-4 w-4" />}
-                  Generate
+                <Button size="sm" className="w-full" asChild>
+                    <Link href={`/dashboard/ai-blog-writer?title=${encodeURIComponent(brief.title)}&primaryKeyword=${encodeURIComponent(brief.primaryKeyword || '')}&secondaryKeyword=${encodeURIComponent(brief.secondaryKeyword || '')}&targetWordCount=${brief.targetWordCount || 1000}&blogStructure=${encodeURIComponent(brief.blogStructure || '')}`}>
+                        <Wand2 className="mr-2 h-4 w-4" />
+                        Generate
+                    </Link>
                 </Button>
               </CardFooter>
             </Card>
@@ -472,19 +470,6 @@ export default function WorkspaceDetailPage() {
     }
   });
 
-  const { mutate: generateFromBrief, isPending: isGenerating, variables: generatingVariables } = useMutation({
-    mutationFn: (brief: WorkspaceBlogDocument) => {
-      return generateContentForBrief(brief);
-    },
-    onSuccess: () => {
-      toast({ title: "Blog Generation Started", description: "The AI is creating your blog post. It will appear in the 'Needs Action' column shortly." });
-      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Generation Failed", description: error.message, variant: "destructive" });
-    }
-  });
-
   const handleOpenPublishDialog = (blog: WorkspaceBlogDocument) => {
     setBlogToPublish(blog);
     setPublishUrl(blog.blogUrl || '');
@@ -645,7 +630,7 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
-                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onGenerate={generateFromBrief} isGenerating={isGenerating} generatingBriefId={generatingVariables?.id} onOpenCreateBrief={() => setIsBriefDialogOpen(true)} />
+                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onOpenCreateBrief={() => setIsBriefDialogOpen(true)} />
                   <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
                   <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />

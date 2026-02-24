@@ -16,13 +16,13 @@ import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllK
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
 import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Loader2, Wand2, Info, BookText
 } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 
 const blogGenerationSchema = z.object({
@@ -40,11 +40,12 @@ type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
 const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'];
 
-export default function AiBlogWriterPage() {
+function AiBlogWriter() {
   const { toast } = useToast();
   const { user: currentUser, userRole, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
@@ -72,6 +73,32 @@ export default function AiBlogWriterPage() {
     },
     enabled: !!currentUser,
   });
+
+  useEffect(() => {
+    const title = searchParams.get('title');
+    const primaryKeyword = searchParams.get('primaryKeyword');
+    const secondaryKeyword = searchParams.get('secondaryKeyword');
+    const targetWordCount = searchParams.get('targetWordCount');
+    const blogStructure = searchParams.get('blogStructure');
+
+    if (title) {
+      form.reset({
+        blogTitle: title,
+        primaryKeyword: primaryKeyword || '',
+        secondaryKeyword: secondaryKeyword || '',
+        targetWordCount: targetWordCount ? parseInt(targetWordCount, 10) : 500,
+        blogStructure: blogStructure || '',
+        tone: form.getValues('tone') || 'Informative',
+        referenceUrls: form.getValues('referenceUrls') || '',
+        knowledgeBaseId: form.getValues('knowledgeBaseId') || 'none',
+      });
+      toast({
+        title: "Brief Loaded",
+        description: "Blog brief details have been pre-filled from your workspace.",
+      });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, form]);
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
@@ -282,7 +309,7 @@ export default function AiBlogWriterPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Tone</FormLabel>
-                      <Select onValueChange={field.onChange} defaultValue={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
+                      <Select onValueChange={field.onChange} value={field.value ?? 'Informative'} disabled={allOperationsDisabled}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder="Select a tone" />
@@ -384,7 +411,7 @@ export default function AiBlogWriterPage() {
                     render={({ field }) => (
                         <FormItem>
                         <FormLabel className="flex items-center gap-2"><BookText className="h-5 w-5 text-primary" /> Knowledge Base (Optional)</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isLoadingKnowledgeBases || allOperationsDisabled}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={isLoadingKnowledgeBases || allOperationsDisabled}>
                             <FormControl>
                             <SelectTrigger>
                                 <SelectValue placeholder="Select a knowledge base to use as a brain" />
@@ -435,4 +462,12 @@ export default function AiBlogWriterPage() {
       />
     </div>
   );
+}
+
+export default function AiBlogWriterPage() {
+  return (
+    <Suspense fallback={<div className="flex h-screen items-center justify-center"><Loader2 className="h-12 w-12 animate-spin text-primary" /></div>}>
+      <AiBlogWriter />
+    </Suspense>
+  )
 }
