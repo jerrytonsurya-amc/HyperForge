@@ -12,10 +12,15 @@ export interface GscReportRow {
   position: number;
 }
 
+function escapeRegex(string: string): string {
+    return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export async function fetchGscReport(
   refreshToken: string,
   siteUrl: string,
-  dateRange: { from: Date | string; to: Date | string }
+  dateRange: { from: Date | string; to: Date | string },
+  pageUrls?: string[]
 ): Promise<{ totalClicks: number, totalImpressions: number }> {
   if (!refreshToken) {
     throw new Error('A valid refresh token is required.');
@@ -40,21 +45,34 @@ export async function fetchGscReport(
       auth: oAuth2Client,
   });
 
+  const requestBody: any = {
+      startDate: fromDate.toISOString().split('T')[0],
+      endDate: toDate.toISOString().split('T')[0],
+      type: 'web',
+  };
+
+  if (pageUrls && pageUrls.length > 0) {
+      const pageRegex = pageUrls.map(escapeRegex).join('|');
+      requestBody.dimensionFilterGroups = [{
+          filters: [{
+              dimension: 'page',
+              operator: 'includingRegex',
+              expression: pageRegex,
+          }]
+      }];
+  }
+
   let totalClicks = 0;
   let totalImpressions = 0;
   try {
     const response = await searchConsole.searchanalytics.query({
         siteUrl: siteUrl,
-        requestBody: {
-            startDate: fromDate.toISOString().split('T')[0],
-            endDate: toDate.toISOString().split('T')[0],
-            type: 'web',
-        }
+        requestBody: requestBody,
     });
 
     if (response.data.rows && response.data.rows.length > 0) {
-        totalClicks = response.data.rows[0].clicks ?? 0;
-        totalImpressions = response.data.rows[0].impressions ?? 0;
+        totalClicks = response.data.rows.reduce((sum, row) => sum + (row.clicks ?? 0), 0);
+        totalImpressions = response.data.rows.reduce((sum, row) => sum + (row.impressions ?? 0), 0);
     }
     
     return { totalClicks, totalImpressions };

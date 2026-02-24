@@ -100,15 +100,30 @@ export default function MyWorkPage() {
         enabled: !!user,
     });
 
+    const publishedBlogUrls = useMemo(() => {
+        if (!blogs) return [];
+        return blogs
+            .filter(blog => blog.complianceStatus === 'published' && blog.blogUrl)
+            .map(blog => blog.blogUrl!);
+    }, [blogs]);
+
     const { data: gscReportData, isLoading: gscReportLoading } = useQuery<{ totalClicks: number; totalImpressions: number; } | null, Error>({
-        queryKey: ['gscReportMyWork', gscConnectionDetails?.initialReportSite, dateRange],
+        queryKey: ['gscReportMyWork', publishedBlogUrls, dateRange],
         queryFn: () => {
             if (!gscConnectionDetails?.refreshToken || !gscConnectionDetails?.initialReportSite || !dateRange?.from || !dateRange?.to) {
                 return null;
             }
-            return fetchGscReport(gscConnectionDetails.refreshToken, gscConnectionDetails.initialReportSite, { from: dateRange.from, to: dateRange.to });
+            if (publishedBlogUrls.length === 0) {
+                return { totalClicks: 0, totalImpressions: 0 };
+            }
+            return fetchGscReport(
+                gscConnectionDetails.refreshToken,
+                gscConnectionDetails.initialReportSite,
+                { from: dateRange.from, to: dateRange.to },
+                publishedBlogUrls
+            );
         },
-        enabled: !!gscConnectionDetails?.refreshToken && !!gscConnectionDetails?.initialReportSite,
+        enabled: !!gscConnectionDetails?.refreshToken && !!gscConnectionDetails?.initialReportSite && !blogsLoading,
     });
     
     const filteredBlogs = useMemo(() => {
@@ -175,8 +190,10 @@ export default function MyWorkPage() {
             }, 0);
             avgTimeToPublish = Math.round((totalMilliseconds / publishedFromBriefs.length) / (1000 * 60 * 60 * 24));
         }
+        
+        const totalSessions = gscReportData?.totalClicks ?? 0;
 
-        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions: gscReportData?.totalClicks ?? 0, avgTimeToPublish };
+        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions, avgTimeToPublish };
     }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData]);
     
     const activeDrafts = useMemo(() => {
