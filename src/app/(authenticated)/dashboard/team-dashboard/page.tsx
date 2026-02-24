@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -138,7 +139,7 @@ export default function TeamDashboardPage() {
     });
 
     const ga4PropertyId = ga4ConnectionDetails?.initialPropertyId;
-    const { data: ga4ReportData, isLoading: ga4ReportLoading, isError: ga4ReportError } = useQuery<{ totalRevenue: number } | null, Error>({
+    const { data: ga4ReportData, isLoading: ga4ReportLoading, isError: ga4ReportError } = useQuery<{ totalRevenue: number; totalLeads: number; totalSessions: number; } | null, Error>({
         queryKey: ['ga4RevenueReport', ga4PropertyId, dateRange],
         queryFn: () => {
             if (!ga4ConnectionDetails?.refreshToken || !ga4PropertyId || !dateRange?.from || !dateRange?.to) {
@@ -201,6 +202,8 @@ export default function TeamDashboardPage() {
                 totalTraffic: 0,
                 avgCtr: 0,
                 totalRevenue: 0,
+                totalLeads: 0,
+                conversionRate: 0,
             };
         }
 
@@ -257,6 +260,9 @@ export default function TeamDashboardPage() {
             : 0;
 
         const totalRevenue = ga4ReportData?.totalRevenue ?? 0;
+        const totalLeads = ga4ReportData?.totalLeads ?? 0;
+        const totalSessions = ga4ReportData?.totalSessions ?? 0;
+        const conversionRate = totalSessions > 0 ? (totalLeads / totalSessions) * 100 : 0;
 
         return {
             blogsGenerated,
@@ -273,6 +279,8 @@ export default function TeamDashboardPage() {
             totalTraffic,
             avgCtr,
             totalRevenue,
+            totalLeads,
+            conversionRate,
         };
 
     }, [blogs, activeBlogsInPeriod, members, dateRange, requirements, selectedWorkspaceId, gscReportData, ga4ReportData]);
@@ -426,8 +434,18 @@ export default function TeamDashboardPage() {
                             subtext1={!gscConnectionDetails ? 'Connect GSC' : (gscReportError ? "Error loading" : `Impressions: ${(gscReportData?.totalImpressions ?? 0).toLocaleString()}`)}
                             href={!gscConnectionDetails ? "/dashboard/ga4-integration" : undefined}
                         />
-                        <StatCard title="LEADS" value="-" subtext1="Data not available" />
-                        <StatCard title="CONVERSIONS" value="-" subtext1="Data not available" />
+                        <StatCard 
+                            title="LEADS" 
+                            value={ga4ReportLoading ? "..." : (metrics.totalLeads?.toLocaleString() ?? "-")}
+                            subtext1={!ga4ConnectionDetails ? 'Connect GA4' : (ga4ReportError ? "Error loading" : "From Article Pages")}
+                            href={!ga4ConnectionDetails ? "/dashboard/ga4-integration" : undefined}
+                        />
+                        <StatCard 
+                            title="CONVERSIONS" 
+                            value={ga4ReportLoading ? "..." : `${metrics.conversionRate?.toFixed(2) ?? '-'}%`}
+                            subtext1={!ga4ConnectionDetails ? 'Connect GA4' : (ga4ReportError ? "Error loading" : "Conversion Rate")}
+                            href={!ga4ConnectionDetails ? "/dashboard/ga4-integration" : undefined}
+                        />
                         <StatCard 
                             title="REVENUE" 
                             value={ga4ReportLoading ? "..." : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (INR)`}
@@ -600,3 +618,4 @@ export default function TeamDashboardPage() {
     
 
     
+
