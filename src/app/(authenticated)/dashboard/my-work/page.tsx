@@ -127,7 +127,7 @@ export default function MyWorkPage() {
 
     const metrics = useMemo(() => {
         if (!blogs) {
-            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0 };
+            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0, avgTimeToPublish: 0 };
         }
 
         const drafted = blogs.filter(b => b.reviewStatus === 'draft').length;
@@ -157,7 +157,26 @@ export default function MyWorkPage() {
         const blogsWithAIScore = filteredBlogs.filter(b => typeof b.authenticityScore === 'number');
         const avgAIScore = blogsWithAIScore.length > 0 ? Math.round(blogsWithAIScore.reduce((sum, b) => sum + b.authenticityScore!, 0) / blogsWithAIScore.length) : 0;
 
-        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions: gscReportData?.totalClicks ?? 0 };
+        const briefsMap = new Map<string, BlogDocument>(
+            blogs.filter(b => b.reviewStatus === 'brief').map(b => [b.id, b])
+        );
+
+        const publishedFromBriefs = blogs.filter(
+            b => b.complianceStatus === 'published' && b.publishedAt && b.briefId && briefsMap.has(b.briefId)
+        );
+
+        let avgTimeToPublish = 0;
+        if (publishedFromBriefs.length > 0) {
+            const totalMilliseconds = publishedFromBriefs.reduce((sum, blog) => {
+                const brief = briefsMap.get(blog.briefId!);
+                const publishedDate = (blog.publishedAt as Timestamp).toDate();
+                const createdDate = (brief!.createdAt as Timestamp).toDate();
+                return sum + (publishedDate.getTime() - createdDate.getTime());
+            }, 0);
+            avgTimeToPublish = Math.round((totalMilliseconds / publishedFromBriefs.length) / (1000 * 60 * 60 * 24));
+        }
+
+        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions: gscReportData?.totalClicks ?? 0, avgTimeToPublish };
     }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData]);
     
     const activeDrafts = useMemo(() => {
@@ -219,7 +238,7 @@ export default function MyWorkPage() {
                              <p className="text-xs">EFFICIENCY METRIC</p>
                         </CardHeader>
                         <CardContent className="p-4 pt-0">
-                            <p className="text-3xl font-bold">4 Days</p>
+                            <p className="text-3xl font-bold">{metrics.avgTimeToPublish} {metrics.avgTimeToPublish === 1 ? 'Day' : 'Days'}</p>
                             <p className="text-xs opacity-80">Avg Time to Publish</p>
                         </CardContent>
                     </Card>
@@ -330,3 +349,5 @@ export default function MyWorkPage() {
         </div>
     );
 }
+
+    
