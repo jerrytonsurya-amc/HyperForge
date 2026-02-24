@@ -169,7 +169,7 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                           ) : (
                             <Users className="mr-2 h-4 w-4" />
                           )}
-                          Assign to...
+                          <span className="truncate">{brief.writerName}</span>
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-56">
