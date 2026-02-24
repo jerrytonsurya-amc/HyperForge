@@ -49,7 +49,7 @@ export interface BlogData {
   informationGainScore?: number | null;
   readinessScore?: number | null;
   workspaceId?: string | null;
-  reviewStatus?: 'draft' | 'inReview' | 'approved' | 'rejected' | null;
+  reviewStatus?: 'brief' | 'draft' | 'inReview' | 'approved' | 'rejected' | null;
   reviewerId?: string | null;
   reviewerName?: string | null;
   comments?: Comment[];
@@ -64,6 +64,10 @@ export interface BlogData {
   publishedAt?: Timestamp | null;
   publishedBy?: string | null;
   blogUrl?: string | null;
+  primaryKeyword?: string;
+  secondaryKeyword?: string;
+  targetWordCount?: number;
+  blogStructure?: string;
 }
 
 export interface BlogDocument extends BlogData {
@@ -204,6 +208,43 @@ export const saveBlogPost = async (
     throw new Error('Could not save blog post.');
   }
 };
+
+export const createBlogBrief = async (
+  workspaceId: string,
+  userId: string,
+  writerName: string,
+  briefData: {
+    title: string;
+    primaryKeyword: string;
+    secondaryKeyword: string;
+    targetWordCount: number;
+    blogStructure: string;
+  }
+): Promise<string> => {
+  try {
+    const docRef = await addDoc(collection(db, 'blogs'), {
+      userId,
+      writerName,
+      workspaceId,
+      title: briefData.title,
+      primaryKeyword: briefData.primaryKeyword,
+      secondaryKeyword: briefData.secondaryKeyword,
+      targetWordCount: briefData.targetWordCount,
+      blogStructure: briefData.blogStructure,
+      contentHtml: '', // Start with empty content
+      metaTitle: '',
+      metaDescription: '',
+      reviewStatus: 'brief', // New status
+      createdAt: serverTimestamp() as Timestamp,
+      updatedAt: serverTimestamp() as Timestamp,
+    });
+    return docRef.id;
+  } catch (error) {
+    console.error('Error creating blog brief: ', error);
+    throw new Error('Could not create blog brief.');
+  }
+};
+
 
 // Function to assign a blog to a workspace for review
 export const assignBlogToWorkspace = async (blogId: string, workspaceId: string, userId: string): Promise<void> => {
@@ -355,17 +396,22 @@ export const updateBlogPostContent = async (
   metaTitle: string,
   metaDescription: string,
   authenticityScore?: number | null,
+  reviewStatus?: BlogDocument['reviewStatus']
 ): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
-    await updateDoc(blogRef, {
+    const dataToUpdate: any = {
       title,
       contentHtml,
       metaTitle,
       metaDescription,
       authenticityScore: authenticityScore ?? null,
       updatedAt: serverTimestamp() as Timestamp,
-    });
+    };
+    if (reviewStatus) {
+      dataToUpdate.reviewStatus = reviewStatus;
+    }
+    await updateDoc(blogRef, dataToUpdate);
   } catch (error) {
     console.error('Error updating blog post content: ', error);
     throw new Error('Could not update blog post content.');
@@ -1018,7 +1064,7 @@ export const getGscConnectionDetails = async (userId: string): Promise<GscConnec
 export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4ConnectionDetails | null> => {
   try {
     const tokenDocRef = doc(db, 'ga4_tokens', userId);
-    const docSnap = await getDoc(tokenDocRef);
+    const docSnap = await getDoc(docDocRef);
     if (docSnap.exists()) {
       const data = docSnap.data();
       return {
@@ -1118,3 +1164,4 @@ export const getRequirements = async (): Promise<RequirementDocument[]> => {
     throw new Error('Could not fetch requirements.');
   }
 };
+

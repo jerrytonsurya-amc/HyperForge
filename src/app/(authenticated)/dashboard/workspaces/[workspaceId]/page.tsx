@@ -17,12 +17,16 @@ import {
   type WorkspaceMemberRole,
   updateWorkspaceMemberRole,
   publishBlog,
+  createBlogBrief,
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket, ClipboardList, PlusCircle, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { useToast } from "@/hooks/use-toast";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
@@ -47,6 +51,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Textarea } from "@/components/ui/textarea";
+import { generateContentForBrief } from "./actions";
 
 
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
@@ -95,13 +102,16 @@ interface KanbanColumnProps {
   icon: React.ElementType;
   blogs: WorkspaceBlogDocument[];
   workspaceId: string;
-  columnId: 'needsAction' | 'approvedForCompliance' | 'compliant' | 'published' | 'rejected' | 'nonCompliant';
+  columnId: 'brief' | 'needsAction' | 'approvedForCompliance' | 'compliant' | 'published' | 'rejected' | 'nonCompliant';
   onPublish?: (blog: WorkspaceBlogDocument) => void;
   isPublishing?: boolean;
   publishingBlogId?: string | null;
+  onGenerate?: (brief: WorkspaceBlogDocument) => void;
+  isGenerating?: boolean;
+  generatingBriefId?: string | null;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onGenerate, isGenerating, generatingBriefId }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
@@ -113,7 +123,28 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
       </CardHeader>
       <CardContent className="p-4 space-y-4 overflow-y-auto flex-grow">
         {blogs.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-4">No blogs in this category.</p>
+          <p className="text-sm text-muted-foreground text-center py-4">No items in this category.</p>
+        ) : columnId === 'brief' ? (
+          blogs.map((brief) => (
+            <Card key={brief.id} className="shadow-lg bg-background">
+              <CardHeader>
+                <CardTitle className="font-headline text-md">{brief.title}</CardTitle>
+                <CardDescription className="text-xs">
+                  By: {brief.writerName}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground space-y-1">
+                <p><strong>Primary Keyword:</strong> {brief.primaryKeyword}</p>
+                <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
+              </CardContent>
+              <CardFooter>
+                 <Button size="sm" className="w-full" onClick={() => onGenerate?.(brief)} disabled={isGenerating}>
+                  {isGenerating && generatingBriefId === brief.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Wand2 className="mr-2 h-4 w-4" />}
+                  Generate
+                </Button>
+              </CardFooter>
+            </Card>
+          ))
         ) : (
           blogs.map((blog) => {
             const isApprovedForCompliance = columnId === 'approvedForCompliance';
@@ -201,6 +232,93 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
   );
 };
 
+const briefSchema = z.object({
+  title: z.string().min(10, "Title must be at least 10 characters."),
+  primaryKeyword: z.string().min(2, "Primary keyword is required."),
+  secondaryKeyword: z.string().min(2, "Secondary keyword is required."),
+  targetWordCount: z.coerce.number().min(100, "Target word count must be at least 100."),
+  blogStructure: z.string().optional(),
+});
+
+type BriefFormValues = z.infer<typeof briefSchema>;
+
+function CreateBriefDialog({ open, onOpenChange, workspaceId }: { open: boolean, onOpenChange: (open: boolean) => void, workspaceId: string }) {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const queryClient = useQueryClient();
+    const form = useForm<BriefFormValues>({
+        resolver: zodResolver(briefSchema),
+        defaultValues: {
+            title: '',
+            primaryKeyword: '',
+            secondaryKeyword: '',
+            targetWordCount: 1000,
+            blogStructure: '',
+        }
+    });
+
+    const { mutate: addBrief, isPending } = useMutation({
+        mutationFn: (values: BriefFormValues) => {
+            if (!user?.uid || !user.displayName) throw new Error("User not authenticated.");
+            return createBlogBrief(workspaceId, user.uid, user.displayName, values);
+        },
+        onSuccess: () => {
+            toast({ title: "Blog Brief Created" });
+            queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
+            onOpenChange(false);
+            form.reset();
+        },
+        onError: (error: Error) => {
+            toast({ title: "Error", description: error.message, variant: "destructive" });
+        }
+    });
+
+    const onSubmit = (values: BriefFormValues) => {
+        addBrief(values);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Create New Blog Brief</DialogTitle>
+                    <DialogDescription>
+                        Fill out the details for the new blog post you want to generate.
+                    </DialogDescription>
+                </DialogHeader>
+                <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        <FormField control={form.control} name="title" render={({ field }) => (
+                            <FormItem><FormLabel>Blog Title</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <FormField control={form.control} name="primaryKeyword" render={({ field }) => (
+                              <FormItem><FormLabel>Primary Keyword</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                          )} />
+                          <FormField control={form.control} name="secondaryKeyword" render={({ field }) => (
+                              <FormItem><FormLabel>Secondary Keyword</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                          )} />
+                        </div>
+                        <FormField control={form.control} name="targetWordCount" render={({ field }) => (
+                            <FormItem><FormLabel>Target Word Count</FormLabel><FormControl><Input type="number" {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                        <FormField control={form.control} name="blogStructure" render={({ field }) => (
+                            <FormItem><FormLabel>Blog Structure (Optional)</FormLabel><FormControl><Textarea rows={5} placeholder="H1: Main Title&#x0a;H2: Subheading 1&#x0a;H3: Point A" {...field} /></FormControl><FormMessage /></FormItem>
+                        )} />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={isPending}>Cancel</Button>
+                            <Button type="submit" disabled={isPending}>
+                                {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Create Brief
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 
 export default function WorkspaceDetailPage() {
   const params = useParams();
@@ -216,6 +334,7 @@ export default function WorkspaceDetailPage() {
   const [memberToRemove, setMemberToRemove] = useState<WorkspaceMember | null>(null);
   const [blogToPublish, setBlogToPublish] = useState<WorkspaceBlogDocument | null>(null);
   const [publishUrl, setPublishUrl] = useState('');
+  const [isBriefDialogOpen, setIsBriefDialogOpen] = useState(false);
 
   useEffect(() => {
     if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE].includes(userRole)) {
@@ -340,6 +459,19 @@ export default function WorkspaceDetailPage() {
     }
   });
 
+  const { mutate: generateFromBrief, isPending: isGenerating, variables: generatingVariables } = useMutation({
+    mutationFn: (brief: WorkspaceBlogDocument) => {
+      return generateContentForBrief(brief);
+    },
+    onSuccess: () => {
+      toast({ title: "Blog Generation Started", description: "The AI is creating your blog post. It will appear in the 'Needs Action' column shortly." });
+      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Generation Failed", description: error.message, variant: "destructive" });
+    }
+  });
+
   const handleOpenPublishDialog = (blog: WorkspaceBlogDocument) => {
     setBlogToPublish(blog);
     setPublishUrl(blog.blogUrl || '');
@@ -377,7 +509,8 @@ export default function WorkspaceDetailPage() {
   };
 
   const categorizedBlogs = useMemo(() => {
-    if (!sharedBlogs) return { needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [] };
+    if (!sharedBlogs) return { briefs: [], needsAction: [], approvedForCompliance: [], compliant: [], published: [], rejected: [], nonCompliant: [] };
+    const briefs: WorkspaceBlogDocument[] = [];
     const needsAction: WorkspaceBlogDocument[] = [];
     const approvedForCompliance: WorkspaceBlogDocument[] = [];
     const compliant: WorkspaceBlogDocument[] = [];
@@ -386,7 +519,9 @@ export default function WorkspaceDetailPage() {
     const nonCompliant: WorkspaceBlogDocument[] = [];
 
     sharedBlogs.forEach(blog => {
-      if (blog.reviewStatus === 'rejected') {
+      if (blog.reviewStatus === 'brief') {
+        briefs.push(blog);
+      } else if (blog.reviewStatus === 'rejected') {
         rejected.push(blog);
       } else if (blog.complianceStatus === 'nonCompliant') {
         nonCompliant.push(blog);
@@ -401,7 +536,7 @@ export default function WorkspaceDetailPage() {
       }
     });
 
-    return { needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant };
+    return { briefs, needsAction, approvedForCompliance, compliant, published, rejected, nonCompliant };
   }, [sharedBlogs]);
 
 
@@ -463,12 +598,18 @@ export default function WorkspaceDetailPage() {
   return (
     <AlertDialog open={!!memberToRemove} onOpenChange={(open) => !open && setMemberToRemove(null)}>
       <div className="space-y-6">
-        <Button variant="outline" size="sm" asChild className="mb-4">
-          <Link href="/dashboard/workspaces">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to All Workspaces
-          </Link>
-        </Button>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <Button variant="outline" size="sm" asChild>
+            <Link href="/dashboard/workspaces">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to All Workspaces
+            </Link>
+          </Button>
+           <Button onClick={() => setIsBriefDialogOpen(true)}>
+              <PlusCircle className="mr-2 h-4 w-4" /> Create Brief
+            </Button>
+        </div>
+
 
         <Card className="shadow-lg overflow-hidden">
           <CardHeader className="border-b">
@@ -491,6 +632,7 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
+                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onGenerate={generateFromBrief} isGenerating={isGenerating} generatingBriefId={generatingVariables?.id} />
                   <WorkspaceKanbanColumn title="Needs Action / In Review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
                   <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />
@@ -661,6 +803,7 @@ export default function WorkspaceDetailPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <CreateBriefDialog open={isBriefDialogOpen} onOpenChange={setIsBriefDialogOpen} workspaceId={workspaceId} />
     </AlertDialog>
   );
 }
