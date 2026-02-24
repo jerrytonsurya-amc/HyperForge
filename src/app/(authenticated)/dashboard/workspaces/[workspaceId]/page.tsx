@@ -18,6 +18,7 @@ import {
   updateWorkspaceMemberRole,
   publishBlog,
   createBlogBrief,
+  assignBriefToWriter,
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket, ClipboardList, PlusCircle, Wand2 } from "lucide-react";
@@ -107,9 +108,13 @@ interface KanbanColumnProps {
   publishingBlogId?: string | null;
   onOpenCreateBrief?: () => void;
   briefStatusMap?: Map<string, { status: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }>;
+  members?: WorkspaceMember[];
+  onAssignBrief?: (data: { blogId: string; newUserId: string; newWriterName: string }) => void;
+  isAssigningBrief?: boolean;
+  assigningBriefId?: string | null;
 }
 
-const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onOpenCreateBrief, briefStatusMap }) => {
+const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, workspaceId, columnId, onPublish, isPublishing, publishingBlogId, onOpenCreateBrief, briefStatusMap, members, onAssignBrief, isAssigningBrief, assigningBriefId }) => {
   return (
     <Card className="flex-1 min-w-[320px] md:min-w-[350px] shadow-md bg-muted/30 flex flex-col max-h-[calc(100vh-18rem)]">
       <CardHeader className="border-b sticky top-0 bg-muted/30 z-10">
@@ -148,13 +153,40 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                   <p><strong>Primary Keyword:</strong> {brief.primaryKeyword}</p>
                   <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
                 </CardContent>
-                <CardFooter>
+                <CardFooter className="flex-col items-stretch gap-2">
                   <Button size="sm" className="w-full" asChild>
                       <Link href={`/dashboard/ai-blog-writer?briefId=${brief.id}&title=${encodeURIComponent(brief.title)}&primaryKeyword=${encodeURIComponent(brief.primaryKeyword || '')}&secondaryKeyword=${encodeURIComponent(brief.secondaryKeyword || '')}&targetWordCount=${brief.targetWordCount || 1000}&blogStructure=${encodeURIComponent(brief.blogStructure || '')}`}>
                           <Wand2 className="mr-2 h-4 w-4" />
                           Generate
                       </Link>
                   </Button>
+                  {onAssignBrief && members && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="w-full" disabled={isAssigningBrief}>
+                          {isAssigningBrief && assigningBriefId === brief.id ? (
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Users className="mr-2 h-4 w-4" />
+                          )}
+                          Assign to...
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-56">
+                        <DropdownMenuLabel>Workspace Members</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        {members.filter(m => m.role === 'writer' || m.role === 'admin' || m.role === 'owner').map(member => (
+                          <DropdownMenuItem
+                            key={member.userId}
+                            onSelect={() => onAssignBrief({ blogId: brief.id, newUserId: member.userId, newWriterName: member.email })}
+                            disabled={isAssigningBrief}
+                          >
+                            {member.email}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </CardFooter>
               </Card>
             );
@@ -353,6 +385,7 @@ export default function WorkspaceDetailPage() {
   const [blogToPublish, setBlogToPublish] = useState<WorkspaceBlogDocument | null>(null);
   const [publishUrl, setPublishUrl] = useState('');
   const [isBriefDialogOpen, setIsBriefDialogOpen] = useState(false);
+  const [assigningBriefId, setAssigningBriefId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE, ROLES.WRITER].includes(userRole)) {
@@ -454,6 +487,23 @@ export default function WorkspaceDetailPage() {
     onError: (error: Error) => {
       toast({ title: "Role Change Failed", description: error.message, variant: "destructive" });
     },
+  });
+
+  const { mutate: assignBrief, isPending: isAssigningBrief } = useMutation({
+    mutationFn: async (data: { blogId: string; newUserId: string; newWriterName: string }) => {
+        setAssigningBriefId(data.blogId);
+        return assignBriefToWriter(data.blogId, data.newUserId, data.newWriterName);
+    },
+    onSuccess: () => {
+        toast({ title: "Brief Assigned", description: "The brief has been assigned to the writer." });
+        queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
+    },
+    onError: (error: Error) => {
+        toast({ title: "Assignment Failed", description: error.message, variant: "destructive" });
+    },
+    onSettled: () => {
+        setAssigningBriefId(null);
+    }
   });
 
   const { mutate: performPublish, isPending: isPublishing, variables: publishingVariables } = useMutation({
@@ -675,7 +725,19 @@ export default function WorkspaceDetailPage() {
               
               {!sharedBlogsLoading && !sharedBlogsError && (
                 <div className="flex gap-4 p-4 overflow-x-auto">
-                  <WorkspaceKanbanColumn title="Blog Brief" icon={ClipboardList} blogs={categorizedBlogs.briefs} workspaceId={workspaceId} columnId="brief" onOpenCreateBrief={() => setIsBriefDialogOpen(true)} briefStatusMap={briefStatusMap} />
+                  <WorkspaceKanbanColumn 
+                    title="Blog Brief" 
+                    icon={ClipboardList} 
+                    blogs={categorizedBlogs.briefs} 
+                    workspaceId={workspaceId} 
+                    columnId="brief" 
+                    onOpenCreateBrief={() => setIsBriefDialogOpen(true)} 
+                    briefStatusMap={briefStatusMap} 
+                    members={uniqueMembers} 
+                    onAssignBrief={assignBrief}
+                    isAssigningBrief={isAssigningBrief}
+                    assigningBriefId={assigningBriefId}
+                  />
                   <WorkspaceKanbanColumn title="In review" icon={FileEdit} blogs={categorizedBlogs.needsAction} workspaceId={workspaceId} columnId="needsAction" />
                   <WorkspaceKanbanColumn title="In Compliance review" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />

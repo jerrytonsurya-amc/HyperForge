@@ -249,6 +249,41 @@ export const createBlogBrief = async (
   }
 };
 
+export const assignBriefToWriter = async (blogId: string, newUserId: string, newWriterName: string): Promise<void> => {
+  const blogRef = doc(db, 'blogs', blogId);
+  try {
+    const blogSnap = await getDoc(blogRef);
+    if (!blogSnap.exists() || blogSnap.data()?.reviewStatus !== 'brief') {
+      throw new Error("Blog brief not found or it is not a brief.");
+    }
+
+    const workspaceId = blogSnap.data()?.workspaceId;
+    if (!workspaceId) {
+        throw new Error("Brief is not associated with any workspace.");
+    }
+    const memberQuery = query(
+      collection(db, 'workspaceMembers'),
+      where('workspaceId', '==', workspaceId),
+      where('userId', '==', newUserId),
+      where('status', '==', 'active')
+    );
+    const memberSnap = await getDocs(memberQuery);
+    if (memberSnap.empty) {
+      throw new Error("The selected user is not an active member of this workspace.");
+    }
+
+    await updateDoc(blogRef, {
+      userId: newUserId,
+      writerName: newWriterName,
+      updatedAt: serverTimestamp() as Timestamp,
+    });
+  } catch (error) {
+    console.error(`Error assigning brief ${blogId} to user ${newUserId}: `, error);
+    if (error instanceof Error) throw error;
+    throw new Error('Could not assign the brief to the writer.');
+  }
+};
+
 
 // Function to assign a blog to a workspace for review
 export const assignBlogToWorkspace = async (blogId: string, workspaceId: string, userId: string): Promise<void> => {
