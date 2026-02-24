@@ -495,7 +495,7 @@ export default function WorkspaceDetailPage() {
                   <WorkspaceKanbanColumn title="Approved (Needs Compliance)" icon={ThumbsUp} blogs={categorizedBlogs.approvedForCompliance} workspaceId={workspaceId} columnId="approvedForCompliance" />
                   <WorkspaceKanbanColumn title="Approved (Compliant)" icon={ShieldCheck} blogs={categorizedBlogs.compliant} workspaceId={workspaceId} columnId="compliant" onPublish={handleOpenPublishDialog} isPublishing={isPublishing} publishingBlogId={publishingVariables?.blogId} />
                   <WorkspaceKanbanColumn title="Published" icon={Rocket} blogs={categorizedBlogs.published} workspaceId={workspaceId} columnId="published" />
-                  <WorkspaceKanbanColumn title="Rejected (by Workspace)" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} columnId="rejected" />
+                  <WorkspaceKanbanColumn title="Review Rejected" icon={ThumbsDown} blogs={categorizedBlogs.rejected} workspaceId={workspaceId} columnId="rejected" />
                   <WorkspaceKanbanColumn title="Disapproved (Non-Compliant)" icon={ShieldX} blogs={categorizedBlogs.nonCompliant} workspaceId={workspaceId} columnId="nonCompliant" />
                 </div>
               )}
@@ -664,3 +664,4 @@ export default function WorkspaceDetailPage() {
     </AlertDialog>
   );
 }
+    
