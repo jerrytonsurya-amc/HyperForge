@@ -1,4 +1,5 @@
 
+
 import { db } from '@/lib/firebase';
 import { collection, addDoc, serverTimestamp, query, where, getDocs, doc, updateDoc, deleteDoc, Timestamp, writeBatch, getDoc, FieldPath, documentId, type FieldValue, arrayUnion, arrayRemove, limit } from 'firebase/firestore';
 
@@ -70,6 +71,7 @@ export interface BlogData {
   targetWordCount?: number;
   blogStructure?: string;
   briefId?: string | null;
+  dueDate?: Timestamp;
 }
 
 export interface BlogDocument extends BlogData {
@@ -186,14 +188,14 @@ export const saveBlogPost = async (
   briefId?: string | null
 ): Promise<string> => {
   try {
-    const docRef = await addDoc(collection(db, 'blogs'), {
+    const docData: Omit<BlogData, 'createdAt' | 'updatedAt'> & { createdAt: FieldValue; updatedAt: FieldValue } = {
       userId,
       title,
       contentHtml,
       metaTitle,
       metaDescription,
       writerName,
-      tone: tone || null,
+      tone: tone || undefined,
       authenticityScore: authenticityScore ?? null,
       seoScore: seoScore ?? null,
       informationGainScore: informationGainScore ?? null,
@@ -202,10 +204,18 @@ export const saveBlogPost = async (
       reviewStatus: 'draft',
       comments: [],
       complianceStatus: 'pending',
-      createdAt: serverTimestamp() as Timestamp,
-      updatedAt: serverTimestamp() as Timestamp,
       briefId: briefId || null,
-    });
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    
+    const docRef = await addDoc(collection(db, 'blogs'), docData);
+    
+    if (briefId) {
+      const briefRef = doc(db, 'blogs', briefId);
+      await updateDoc(briefRef, { reviewStatus: 'inReview' });
+    }
+
     return docRef.id;
   } catch (error) {
     console.error('Error saving blog post: ', error);
@@ -222,7 +232,8 @@ export const createBlogBrief = async (
     primaryKeyword: string;
     secondaryKeyword: string;
     targetWordCount: number;
-    blogStructure: string;
+    blogStructure?: string;
+    dueDate: Date;
   }
 ): Promise<string> => {
   try {
@@ -234,7 +245,8 @@ export const createBlogBrief = async (
       primaryKeyword: briefData.primaryKeyword,
       secondaryKeyword: briefData.secondaryKeyword,
       targetWordCount: briefData.targetWordCount,
-      blogStructure: briefData.blogStructure,
+      blogStructure: briefData.blogStructure || '',
+      dueDate: Timestamp.fromDate(briefData.dueDate),
       contentHtml: '', // Start with empty content
       metaTitle: '',
       metaDescription: '',
@@ -1204,4 +1216,5 @@ export const getRequirements = async (): Promise<RequirementDocument[]> => {
     throw new Error('Could not fetch requirements.');
   }
 };
+
 

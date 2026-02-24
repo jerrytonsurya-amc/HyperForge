@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ import {
   assignBriefToWriter,
 } from "@/lib/firebase/firestoreService";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket, ClipboardList, PlusCircle, Wand2 } from "lucide-react";
+import { Loader2, ArrowLeft, Settings, Users, FileText, Link as LinkIcon, Share2, Copy, Trash2, UserX, Eye, AlertCircle, FileEdit, ThumbsUp, ThumbsDown, UserCheck, UserCog, PenSquare, ChevronDown, ChevronsUpDown, UserRoundCog, ShieldCheck, ShieldX, Rocket, ClipboardList, PlusCircle, Wand2, CalendarIcon as CalendarIconLucide } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState, useMemo, useEffect } from "react";
@@ -54,6 +55,10 @@ import {
 import { Label } from "@/components/ui/label";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Textarea } from "@/components/ui/textarea";
+import { format } from "date-fns";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { cn } from "@/lib/utils";
 
 
 const createWorkspaceBlogSnippet = (html: string | undefined, maxLength: number = 100): string => {
@@ -138,8 +143,9 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
         ) : columnId === 'brief' ? (
           blogs.map((brief) => {
             const briefStatus = briefStatusMap?.get(brief.id);
+            const isOverdue = brief.dueDate && brief.dueDate.toDate() < new Date() && brief.reviewStatus === 'brief';
             return (
-              <Card key={brief.id} className="shadow-lg bg-background">
+              <Card key={brief.id} className={cn("shadow-lg bg-background", isOverdue && "border-destructive bg-destructive/5")}>
                 <CardHeader>
                   <div className="flex justify-between items-start">
                     <CardTitle className="font-headline text-md">{brief.title}</CardTitle>
@@ -152,6 +158,13 @@ const WorkspaceKanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon,
                 <CardContent className="text-xs text-muted-foreground space-y-1">
                   <p><strong>Primary Keyword:</strong> {brief.primaryKeyword}</p>
                   <p><strong>Target Words:</strong> {brief.targetWordCount}</p>
+                  {brief.dueDate && (
+                    <div className={cn("flex items-center gap-1.5 pt-1", isOverdue && "text-destructive font-medium")}>
+                        <CalendarIconLucide className="h-3.5 w-3.5" />
+                        <span>Due: {format(brief.dueDate.toDate(), "MMM d, yyyy")}</span>
+                        {isOverdue && <Badge variant="destructive" className="h-5">Overdue</Badge>}
+                    </div>
+                  )}
                 </CardContent>
                 <CardFooter className="flex-col items-stretch gap-2">
                   <Button size="sm" className="w-full" asChild>
@@ -284,6 +297,9 @@ const briefSchema = z.object({
   secondaryKeyword: z.string().min(2, "Secondary keyword is required."),
   targetWordCount: z.coerce.number().min(100, "Target word count must be at least 100."),
   blogStructure: z.string().optional(),
+  dueDate: z.date({
+    required_error: "A due date is required.",
+  }),
 });
 
 type BriefFormValues = z.infer<typeof briefSchema>;
@@ -300,6 +316,7 @@ function CreateBriefDialog({ open, onOpenChange, workspaceId }: { open: boolean,
             secondaryKeyword: '',
             targetWordCount: 1000,
             blogStructure: '',
+            dueDate: undefined,
         }
     });
 
@@ -349,9 +366,52 @@ function CreateBriefDialog({ open, onOpenChange, workspaceId }: { open: boolean,
                               <FormItem><FormLabel>Secondary Keyword</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                           )} />
                         </div>
-                        <FormField control={form.control} name="targetWordCount" render={({ field }) => (
-                            <FormItem><FormLabel>Target Word Count</FormLabel><FormControl><Input type="number" {...field} /></FormControl><FormMessage /></FormItem>
-                        )} />
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <FormField control={form.control} name="targetWordCount" render={({ field }) => (
+                              <FormItem><FormLabel>Target Word Count</FormLabel><FormControl><Input type="number" {...field} /></FormControl><FormMessage /></FormItem>
+                          )} />
+                           <FormField
+                                control={form.control}
+                                name="dueDate"
+                                render={({ field }) => (
+                                    <FormItem className="flex flex-col">
+                                    <FormLabel>Due Date</FormLabel>
+                                    <Popover>
+                                        <PopoverTrigger asChild>
+                                        <FormControl>
+                                            <Button
+                                            variant={"outline"}
+                                            className={cn(
+                                                "w-full pl-3 text-left font-normal",
+                                                !field.value && "text-muted-foreground"
+                                            )}
+                                            >
+                                            {field.value ? (
+                                                format(field.value, "PPP")
+                                            ) : (
+                                                <span>Pick a date</span>
+                                            )}
+                                            <CalendarIconLucide className="ml-auto h-4 w-4 opacity-50" />
+                                            </Button>
+                                        </FormControl>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-auto p-0" align="start">
+                                        <Calendar
+                                            mode="single"
+                                            selected={field.value}
+                                            onSelect={field.onChange}
+                                            disabled={(date) =>
+                                                date < new Date(new Date().setHours(0,0,0,0))
+                                            }
+                                            initialFocus
+                                        />
+                                        </PopoverContent>
+                                    </Popover>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
                         <FormField control={form.control} name="blogStructure" render={({ field }) => (
                             <FormItem><FormLabel>Blog Structure (Optional)</FormLabel><FormControl><Textarea rows={5} placeholder="H1: Main Title&#x0a;H2: Subheading 1&#x0a;H3: Point A" {...field} /></FormControl><FormMessage /></FormItem>
                         )} />
