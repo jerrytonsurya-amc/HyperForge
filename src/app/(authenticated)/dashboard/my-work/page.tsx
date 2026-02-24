@@ -1,0 +1,332 @@
+
+"use client";
+
+import { useState, useMemo, useEffect } from "react";
+import { useAuth, ROLES } from "@/contexts/AuthContext";
+import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { getUserBlogs, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails, type BlogDocument } from "@/lib/firebase/firestoreService";
+import { fetchGscReport } from "@/lib/gsc/actions";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { Loader2, File as FileIcon, MessageSquare, ShieldCheck, CheckCircle, Target, Check, BarChart, TrendingUp, DollarSign, Users, LineChart, PlusCircle, ExternalLink } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { Button } from "@/components/ui/button";
+import { DateRange } from "react-day-picker";
+import { Timestamp } from "firebase/firestore";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { format, addDays, formatDistanceToNow, startOfQuarter, endOfQuarter } from 'date-fns';
+import { cn } from "@/lib/utils";
+
+
+const WorkflowCard = ({ title, value, icon: Icon, isLast = false }: { title: string, value: number, icon: React.ElementType, isLast?: boolean }) => (
+    <div className="flex items-center gap-4">
+        <Card className="w-40 text-center">
+            <CardHeader className="p-4">
+                <Icon className="h-8 w-8 mx-auto text-primary" />
+            </CardHeader>
+            <CardContent className="p-4 pt-0">
+                <p className="text-xs text-muted-foreground">{title}</p>
+                <p className="text-2xl font-bold">{value}</p>
+            </CardContent>
+        </Card>
+        {!isLast && <div className="text-muted-foreground">&gt;</div>}
+    </div>
+);
+
+const MetricCard = ({ title, value, footer, children }: { title: string, value: string | number, footer?: string, children?: React.ReactNode }) => (
+    <Card>
+        <CardHeader className="pb-2">
+            <CardDescription>{title}</CardDescription>
+            <CardTitle className="text-4xl font-bold">{value}</CardTitle>
+        </CardHeader>
+        <CardContent>
+            {children}
+            {footer && <p className="text-xs text-muted-foreground">{footer}</p>}
+        </CardContent>
+    </Card>
+);
+
+const getStatusBadge = (blog: BlogDocument) => {
+    if (blog.complianceStatus === 'nonCompliant') {
+        return <Badge variant="destructive">Needs Edits</Badge>;
+    }
+    if (blog.reviewStatus === 'inReview') {
+        return <Badge variant="secondary">In Review</Badge>;
+    }
+    if (blog.reviewStatus === 'draft' || !blog.reviewStatus) {
+        return <Badge variant="outline">Draft</Badge>;
+    }
+    return <Badge variant="outline">{blog.reviewStatus}</Badge>;
+};
+
+
+export default function MyWorkPage() {
+    const { user, userRole, loading: authLoading } = useAuth();
+    const router = useRouter();
+    const [dateRange, setDateRange] = useState<DateRange | undefined>({
+      from: addDays(new Date(), -30),
+      to: new Date(),
+    });
+
+    useEffect(() => {
+        if (!authLoading && userRole) {
+            const isAllowed = [ROLES.ADMIN, ROLES.WRITER].includes(userRole);
+            if (!isAllowed) {
+                router.replace('/dashboard');
+            }
+        }
+    }, [userRole, authLoading, router]);
+
+    const { data: blogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
+        queryKey: ['userBlogs', user?.uid],
+        queryFn: () => user?.uid ? getUserBlogs(user.uid) : [],
+        enabled: !!user,
+    });
+    
+    const { data: requirements, isLoading: requirementsLoading } = useQuery<RequirementDocument[], Error>({
+        queryKey: ['allRequirements'],
+        queryFn: getRequirements,
+        enabled: !!user,
+    });
+
+    const { data: gscConnectionDetails, isLoading: gscConnectionLoading } = useQuery<GscConnectionDetails | null, Error>({
+        queryKey: ['gscConnectionDetails', user?.uid],
+        queryFn: () => user?.uid ? getGscConnectionDetails(user.uid) : null,
+        enabled: !!user,
+    });
+
+    const { data: gscReportData, isLoading: gscReportLoading } = useQuery<{ totalClicks: number; totalImpressions: number; } | null, Error>({
+        queryKey: ['gscReportMyWork', gscConnectionDetails?.initialReportSite, dateRange],
+        queryFn: () => {
+            if (!gscConnectionDetails?.refreshToken || !gscConnectionDetails?.initialReportSite || !dateRange?.from || !dateRange?.to) {
+                return null;
+            }
+            return fetchGscReport(gscConnectionDetails.refreshToken, gscConnectionDetails.initialReportSite, { from: dateRange.from, to: dateRange.to });
+        },
+        enabled: !!gscConnectionDetails?.refreshToken && !!gscConnectionDetails?.initialReportSite,
+    });
+    
+    const filteredBlogs = useMemo(() => {
+      if (!blogs) return [];
+      if (!dateRange?.from) return blogs; // Return all if no date range
+      const to = dateRange.to || dateRange.from;
+      const toEndDate = new Date(to.getTime());
+      toEndDate.setHours(23, 59, 59, 999);
+
+      return blogs.filter(blog => {
+          const activityDate = (blog.updatedAt as Timestamp)?.toDate() || (blog.createdAt as Timestamp)?.toDate();
+          return activityDate && activityDate >= dateRange.from! && activityDate <= toEndDate;
+      });
+    }, [blogs, dateRange]);
+
+
+    const metrics = useMemo(() => {
+        if (!blogs) {
+            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0 };
+        }
+
+        const drafted = blogs.filter(b => b.reviewStatus === 'draft').length;
+        const pendingReview = blogs.filter(b => b.reviewStatus === 'inReview').length;
+        const complianceCheck = blogs.filter(b => b.reviewStatus === 'approved' && (b.complianceStatus === 'pending' || b.complianceStatus === 'needsManualReview')).length;
+        const published = blogs.filter(b => b.complianceStatus === 'published').length;
+        
+        const now = new Date();
+        const quarterStart = startOfQuarter(now);
+        const quarterEnd = endOfQuarter(now);
+
+        const publishedThisQuarter = blogs.filter(b => {
+            const publishedDate = (b.publishedAt as Timestamp)?.toDate();
+            return b.complianceStatus === 'published' && publishedDate && publishedDate >= quarterStart && publishedDate <= quarterEnd;
+        }).length;
+
+        const goalThisQuarter = requirements?.filter(r => {
+             const reqStart = (r.startDate as Timestamp).toDate();
+             const reqEnd = (r.endDate as Timestamp).toDate();
+             return r.authorId === user?.uid && reqStart <= quarterEnd && reqEnd >= quarterStart;
+        }).reduce((sum, req) => sum + req.count, 0) || 0;
+
+        const reviewedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved' || b.reviewStatus === 'rejected').length;
+        const approvedCount = filteredBlogs.filter(b => b.reviewStatus === 'approved').length;
+        const avgApprovalRate = reviewedCount > 0 ? Math.round((approvedCount / reviewedCount) * 100) : 0;
+        
+        const blogsWithAIScore = filteredBlogs.filter(b => typeof b.authenticityScore === 'number');
+        const avgAIScore = blogsWithAIScore.length > 0 ? Math.round(blogsWithAIScore.reduce((sum, b) => sum + b.authenticityScore!, 0) / blogsWithAIScore.length) : 0;
+
+        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions: gscReportData?.totalClicks ?? 0 };
+    }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData]);
+    
+    const activeDrafts = useMemo(() => {
+        if (!blogs) return [];
+        return blogs.filter(b => b.complianceStatus !== 'published').sort((a,b) => b.updatedAt.seconds - a.updatedAt.seconds).slice(0, 5);
+    }, [blogs]);
+
+    const isLoading = authLoading || blogsLoading || requirementsLoading || gscConnectionLoading;
+
+    if (isLoading) {
+        return (
+            <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
+                <Loader2 className="h-12 w-12 animate-spin text-primary" />
+            </div>
+        );
+    }
+    
+    return (
+        <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                 <div>
+                    <h1 className="text-2xl font-headline font-semibold">My Work</h1>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button asChild>
+                        <Link href="/dashboard/ai-blog-writer"><PlusCircle /> Create New Blog</Link>
+                    </Button>
+                    <Select defaultValue="all">
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="All Pages" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">All Pages</SelectItem>
+                        </SelectContent>
+                    </Select>
+                     <Select defaultValue="30" onValueChange={(value) => setDateRange({ from: addDays(new Date(), -parseInt(value)), to: new Date()})}>
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="Date range" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="30">Last 30 Days</SelectItem>
+                            <SelectItem value="90">Last 90 Days</SelectItem>
+                            <SelectItem value="365">Last Year</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+            </div>
+
+            {/* Workflow Funnel */}
+            <div className="space-y-2">
+                <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">MY WORKFLOW FUNNEL</h2>
+                <div className="flex flex-wrap items-center gap-4">
+                    <WorkflowCard title="DRAFTED" value={metrics.drafted} icon={FileIcon} />
+                    <WorkflowCard title="PENDING REVIEW" value={metrics.pendingReview} icon={MessageSquare} />
+                    <WorkflowCard title="COMPLIANCE CHECK" value={metrics.complianceCheck} icon={ShieldCheck} />
+                    <WorkflowCard title="PUBLISHED" value={metrics.published} icon={CheckCircle} isLast={true} />
+                     <Card className="w-40 text-center bg-blue-600 text-white">
+                        <CardHeader className="p-4">
+                             <p className="text-xs">EFFICIENCY METRIC</p>
+                        </CardHeader>
+                        <CardContent className="p-4 pt-0">
+                            <p className="text-3xl font-bold">4 Days</p>
+                            <p className="text-xs opacity-80">Avg Time to Publish</p>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+            
+            {/* Personal Metrics */}
+            <div className="space-y-2">
+                <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">PERSONAL METRICS</h2>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <MetricCard title="My Blogs Published" value={metrics.publishedThisQuarter} footer={`Goal: ${metrics.goalThisQuarter} this quarter`}>
+                        <Progress value={(metrics.publishedThisQuarter / (metrics.goalThisQuarter || 1)) * 100} className="h-2 mt-2" />
+                    </MetricCard>
+                    <MetricCard title="Avg. Approval Rate" value={`${metrics.avgApprovalRate}%`}>
+                         <Progress value={metrics.avgApprovalRate} className="h-2 mt-2 bg-green-500" />
+                    </MetricCard>
+                     <MetricCard title="Avg. AI Efficiency Score" value={metrics.avgAIScore} footer="+12% vs last month">
+                        <TrendingUp className="h-5 w-5 text-green-500" />
+                    </MetricCard>
+                    <MetricCard title="Total sessions" value={gscReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${(metrics.totalSessions / 1000).toFixed(1)}k`} footer="12.5% vs last month">
+                         <TrendingUp className="h-5 w-5 text-green-500" />
+                    </MetricCard>
+                </div>
+            </div>
+
+            {/* Business Impact */}
+            <div className="space-y-2">
+                <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">BUSINESS IMPACT</h2>
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                    <MetricCard title="Revenue Generated" value="$12,450" footer="Attributed to your content">
+                        <DollarSign className="h-5 w-5 text-muted-foreground" />
+                    </MetricCard>
+                    <MetricCard title="Leads from My Blogs" value="186" footer="Qualified leads this month">
+                        <Users className="h-5 w-5 text-muted-foreground" />
+                    </MetricCard>
+                    <MetricCard title="Conversion Rate" value="4.2%" footer="+0.8% above average">
+                        <LineChart className="h-5 w-5 text-muted-foreground" />
+                    </MetricCard>
+                </div>
+            </div>
+
+            {/* Active Drafts & Queue */}
+            <div className="grid gap-6 lg:grid-cols-3">
+                <Card className="lg:col-span-2">
+                    <CardHeader>
+                        <CardTitle>My Active Drafts</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                         <Table>
+                            <TableHeader>
+                                <TableRow>
+                                    <TableHead>TITLE</TableHead>
+                                    <TableHead>STATUS</TableHead>
+                                    <TableHead>LAST EDITED</TableHead>
+                                    <TableHead>ACTION</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {activeDrafts.map(blog => (
+                                    <TableRow key={blog.id}>
+                                        <TableCell className="font-medium">{blog.title}</TableCell>
+                                        <TableCell>{getStatusBadge(blog)}</TableCell>
+                                        <TableCell>{formatDistanceToNow(blog.updatedAt.toDate(), { addSuffix: true })}</TableCell>
+                                        <TableCell>
+                                            {(blog.reviewStatus === 'draft' || blog.complianceStatus === 'nonCompliant') ? (
+                                                <Link href={`/dashboard/blogs/${blog.id}`} className="text-primary hover:underline">Continue →</Link>
+                                            ) : (
+                                                <Link href={`/dashboard/workspaces/${blog.workspaceId}`} className="text-primary hover:underline">View</Link>
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                         <div className="mt-4">
+                            <Link href="/dashboard/blogs" className="text-sm text-primary hover:underline flex items-center gap-1">
+                                View Full Content Catalog <ExternalLink className="h-4 w-4" />
+                            </Link>
+                        </div>
+                    </CardContent>
+                </Card>
+                <Card>
+                    <CardHeader>
+                         <CardTitle className="flex justify-between items-center">
+                            <span>MY QUEUE & DEADLINES</span>
+                            <span className="text-sm font-medium text-muted-foreground">4 ACTIVE ITEMS</span>
+                        </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <div className="p-3 rounded-md bg-blue-100 dark:bg-blue-900/30 border-l-4 border-blue-500">
+                            <p className="text-xs text-blue-600 dark:text-blue-400">DUE TOMORROW</p>
+                            <p className="font-semibold">The Psychology of Money</p>
+                            <Badge variant="secondary">Strategy</Badge>
+                        </div>
+                         <div className="space-y-1">
+                            <p className="text-xs text-muted-foreground">OCT 28, 2023</p>
+                            <p className="font-semibold">The Psychology of Money</p>
+                            <Badge variant="outline">Investing</Badge>
+                        </div>
+                         <div className="space-y-1">
+                            <p className="text-xs text-muted-foreground">NOV 02, 2023</p>
+                            <p className="font-semibold">The Psychology of Money</p>
+                             <Badge variant="outline">Innovation</Badge>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
+        </div>
+    );
+}
