@@ -15,6 +15,8 @@ import { useState, useEffect } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 
 const createSnippetFromHtml = (html: string | undefined, maxLength: number = 100): string => {
   if (typeof window === 'undefined' || !html) return "No content preview available.";
@@ -53,7 +55,7 @@ interface KanbanColumnProps {
   blogs: BlogDocument[];
   columnId: 'backlog' | 'approved' | 'disapproved' | 'published';
   workspaceId?: string | null;
-  onPublish?: (blogId: string) => void;
+  onPublish?: (blog: BlogDocument) => void;
   isPublishing?: boolean;
   publishingBlogId?: string | null;
 }
@@ -106,8 +108,8 @@ const KanbanColumn: React.FC<KanbanColumnProps> = ({ title, icon: Icon, blogs, c
                     variant="default"
                     size="sm"
                     className="bg-green-600 hover:bg-green-700"
-                    onClick={() => onPublish(blog.id)}
-                    disabled={isPublishing && publishingBlogId === blog.id}
+                    onClick={() => onPublish(blog)}
+                    disabled={isPublishing}
                   >
                     {isPublishing && publishingBlogId === blog.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Rocket className="mr-2 h-4 w-4" />}
                     Publish
@@ -137,6 +139,9 @@ export default function CompliancePage() {
   const queryClient = useQueryClient();
 
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string | null>(null);
+  const [blogToPublish, setBlogToPublish] = useState<BlogDocument | null>(null);
+  const [publishUrl, setPublishUrl] = useState('');
+
 
   useEffect(() => {
     if (!authLoading && userRole) {
@@ -178,18 +183,36 @@ export default function CompliancePage() {
   };
   
     const { mutate: performPublish, isPending: isPublishing, variables: publishingVariables } = useMutation({
-        mutationFn: (blogId: string) => {
+        mutationFn: ({ blogId, blogUrl }: { blogId: string; blogUrl: string }) => {
             if (!user?.uid) throw new Error("User not authenticated.");
-            return publishBlog(blogId, user.uid);
+            try {
+              new URL(blogUrl);
+            } catch (_) {
+              throw new Error("Please enter a valid URL.");
+            }
+            return publishBlog(blogId, user.uid, blogUrl);
         },
-        onSuccess: (_, blogId) => {
+        onSuccess: () => {
             toast({ title: "Blog Published!", description: "The blog has been marked as published." });
             queryClient.invalidateQueries({ queryKey: ['blogsForCompliancePipeline', selectedWorkspaceId] });
+            setBlogToPublish(null);
+            setPublishUrl('');
         },
         onError: (error: Error) => {
             toast({ title: "Publish Failed", description: error.message, variant: "destructive" });
         }
     });
+
+    const handleOpenPublishDialog = (blog: BlogDocument) => {
+      setBlogToPublish(blog);
+      setPublishUrl(blog.blogUrl || '');
+    };
+
+    const handleConfirmPublish = () => {
+        if (blogToPublish) {
+            performPublish({ blogId: blogToPublish.id, blogUrl: publishUrl });
+        }
+    };
 
   const isAllowedRole = userRole === ROLES.ADMIN || userRole === ROLES.COMPLIANCE || userRole === ROLES.REVIEWER;
 
@@ -249,82 +272,110 @@ export default function CompliancePage() {
 
 
   return (
-    <div className="space-y-6 flex flex-col h-full">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-headline font-semibold flex items-center gap-2">
-            <ShieldCheck className="h-6 w-6 text-primary" /> Compliance Review Board
-          </h1>
-          <p className="text-muted-foreground">Manage and review workspace-approved blogs for final compliance.</p>
+    <>
+      <div className="space-y-6 flex flex-col h-full">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-headline font-semibold flex items-center gap-2">
+              <ShieldCheck className="h-6 w-6 text-primary" /> Compliance Review Board
+            </h1>
+            <p className="text-muted-foreground">Manage and review workspace-approved blogs for final compliance.</p>
+          </div>
+          <div className="min-w-[200px] sm:min-w-[250px]">
+            <Label htmlFor="workspace-select-compliance">Select Workspace</Label>
+            {workspacesLoading ? (
+              <div className="flex items-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Loading workspaces...</div>
+            ) : !userWorkspaces || userWorkspaces.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No workspaces available.</p>
+            ) : (
+              <Select 
+                value={selectedWorkspaceId || ""} 
+                onValueChange={handleWorkspaceChange}
+              >
+                <SelectTrigger id="workspace-select-compliance" className="w-full">
+                  <SelectValue placeholder="Select a workspace" />
+                </SelectTrigger>
+                <SelectContent>
+                  {userWorkspaces.map((ws) => (
+                    <SelectItem key={ws.id} value={ws.id}>
+                      {ws.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
         </div>
-        <div className="min-w-[200px] sm:min-w-[250px]">
-          <Label htmlFor="workspace-select-compliance">Select Workspace</Label>
-          {workspacesLoading ? (
-            <div className="flex items-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Loading workspaces...</div>
-          ) : !userWorkspaces || userWorkspaces.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No workspaces available.</p>
-          ) : (
-            <Select 
-              value={selectedWorkspaceId || ""} 
-              onValueChange={handleWorkspaceChange}
-            >
-              <SelectTrigger id="workspace-select-compliance" className="w-full">
-                <SelectValue placeholder="Select a workspace" />
-              </SelectTrigger>
-              <SelectContent>
-                {userWorkspaces.map((ws) => (
-                  <SelectItem key={ws.id} value={ws.id}>
-                    {ws.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        </div>
+        
+        {!selectedWorkspaceId && userWorkspaces && userWorkspaces.length > 0 && (
+          <Card className="mt-4">
+              <CardContent className="p-6 text-center">
+                  <Briefcase className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
+                  <p className="text-muted-foreground">Please select a workspace to view its compliance pipeline.</p>
+              </CardContent>
+          </Card>
+        )}
+
+        {selectedWorkspaceId && (blogsLoading && !blogsFetchError) && (
+          <div className="flex flex-1 items-center justify-center">
+              <Loader2 className="h-10 w-10 animate-spin text-primary" />
+              <p className="ml-2 text-muted-foreground">Loading blogs for selected workspace...</p>
+          </div>
+        )}
+
+        {selectedWorkspaceId && !blogsLoading && pipelineBlogs && (
+          <div className="flex flex-1 gap-6 overflow-x-auto pb-4">
+            <KanbanColumn title="Backlog (Needs Review)" icon={ListTodo} blogs={backlogBlogs} columnId="backlog" workspaceId={selectedWorkspaceId} />
+            <KanbanColumn 
+              title="Approved (Compliant)" 
+              icon={CheckCircle} 
+              blogs={compliantBlogs} 
+              columnId="approved" 
+              workspaceId={selectedWorkspaceId}
+              onPublish={handleOpenPublishDialog}
+              isPublishing={isPublishing}
+              publishingBlogId={publishingVariables?.blogId}
+            />
+            <KanbanColumn title="Published" icon={Rocket} blogs={publishedBlogs} columnId="published" workspaceId={selectedWorkspaceId} />
+            <KanbanColumn title="Disapproved (Non-Compliant)" icon={XCircle} blogs={nonCompliantBlogs} columnId="disapproved" workspaceId={selectedWorkspaceId} />
+          </div>
+        )}
+        {selectedWorkspaceId && !blogsLoading && (!pipelineBlogs || pipelineBlogs.length === 0) && !blogsFetchError && (
+          <Card className="mt-4">
+              <CardContent className="p-6 text-center">
+                  <p className="text-muted-foreground">No blogs found in the compliance pipeline for the selected workspace.</p>
+              </CardContent>
+          </Card>
+        )}
       </div>
-      
-      {!selectedWorkspaceId && userWorkspaces && userWorkspaces.length > 0 && (
-        <Card className="mt-4">
-            <CardContent className="p-6 text-center">
-                <Briefcase className="mx-auto h-12 w-12 text-muted-foreground mb-3" />
-                <p className="text-muted-foreground">Please select a workspace to view its compliance pipeline.</p>
-            </CardContent>
-        </Card>
-      )}
 
-      {selectedWorkspaceId && (blogsLoading && !blogsFetchError) && (
-         <div className="flex flex-1 items-center justify-center">
-            <Loader2 className="h-10 w-10 animate-spin text-primary" />
-            <p className="ml-2 text-muted-foreground">Loading blogs for selected workspace...</p>
-         </div>
-      )}
-
-      {selectedWorkspaceId && !blogsLoading && pipelineBlogs && (
-        <div className="flex flex-1 gap-6 overflow-x-auto pb-4">
-          <KanbanColumn title="Backlog (Needs Review)" icon={ListTodo} blogs={backlogBlogs} columnId="backlog" workspaceId={selectedWorkspaceId} />
-          <KanbanColumn 
-            title="Approved (Compliant)" 
-            icon={CheckCircle} 
-            blogs={compliantBlogs} 
-            columnId="approved" 
-            workspaceId={selectedWorkspaceId}
-            onPublish={performPublish}
-            isPublishing={isPublishing}
-            publishingBlogId={publishingVariables}
-          />
-          <KanbanColumn title="Published" icon={Rocket} blogs={publishedBlogs} columnId="published" workspaceId={selectedWorkspaceId} />
-          <KanbanColumn title="Disapproved (Non-Compliant)" icon={XCircle} blogs={nonCompliantBlogs} columnId="disapproved" workspaceId={selectedWorkspaceId} />
-        </div>
-      )}
-       {selectedWorkspaceId && !blogsLoading && (!pipelineBlogs || pipelineBlogs.length === 0) && !blogsFetchError && (
-         <Card className="mt-4">
-            <CardContent className="p-6 text-center">
-                <p className="text-muted-foreground">No blogs found in the compliance pipeline for the selected workspace.</p>
-            </CardContent>
-        </Card>
-       )}
-
-
-    </div>
+      <Dialog open={!!blogToPublish} onOpenChange={(isOpen) => !isOpen && setBlogToPublish(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Publish Blog: "{blogToPublish?.title}"</DialogTitle>
+            <DialogDescription>
+              Please provide the final public URL for this blog post. This action will mark the blog as published.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-2">
+            <Label htmlFor="publishUrl">Blog URL</Label>
+            <Input
+                id="publishUrl"
+                value={publishUrl}
+                onChange={(e) => setPublishUrl(e.target.value)}
+                placeholder="https://example.com/blog/your-post-title"
+                disabled={isPublishing}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBlogToPublish(null)} disabled={isPublishing}>Cancel</Button>
+            <Button onClick={handleConfirmPublish} disabled={isPublishing || !publishUrl}>
+                {isPublishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Confirm & Publish
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

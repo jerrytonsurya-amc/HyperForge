@@ -63,6 +63,7 @@ export interface BlogData {
   updatedAt: Timestamp;
   publishedAt?: Timestamp | null;
   publishedBy?: string | null;
+  blogUrl?: string | null;
 }
 
 export interface BlogDocument extends BlogData {
@@ -793,7 +794,7 @@ export const updateBlogComplianceStatus = async (
   }
 };
 
-export const publishBlog = async (blogId: string, publisherId: string): Promise<void> => {
+export const publishBlog = async (blogId: string, publisherId: string, blogUrl: string): Promise<void> => {
   try {
     const blogRef = doc(db, 'blogs', blogId);
     await updateDoc(blogRef, {
@@ -801,6 +802,7 @@ export const publishBlog = async (blogId: string, publisherId: string): Promise<
       publishedAt: serverTimestamp(),
       publishedBy: publisherId,
       updatedAt: serverTimestamp(),
+      blogUrl: blogUrl,
     });
   } catch (error) {
     console.error(`Error publishing blog ${blogId}:`, error);
@@ -964,7 +966,7 @@ export const isGa4Connected = async (userId: string): Promise<boolean> => {
 export const isGscConnected = async (userId: string): Promise<boolean> => {
   try {
     const tokenDocRef = doc(db, 'gsc_tokens', userId);
-    const docSnap = await getDoc(tokenDocRef);
+    const docSnap = await getDoc(docDocRef);
     return docSnap.exists();
   } catch (error) {
     console.error("Error checking GSC connection status:", error);
