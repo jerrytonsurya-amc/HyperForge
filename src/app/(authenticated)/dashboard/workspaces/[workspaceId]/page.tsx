@@ -566,8 +566,18 @@ export default function WorkspaceDetailPage() {
       }
     });
 
+    const categories = {
+        briefs,
+        needsAction,
+        approvedForCompliance,
+        compliant,
+        published,
+        rejected,
+        nonCompliant,
+    };
+
     return { 
-      categorizedBlogs: categorizedBlogs || initialCategorized,
+      categorizedBlogs: categories,
       briefStatusMap: statusMap
     };
   }, [sharedBlogs]);
