@@ -25,6 +25,7 @@ export interface Ga4ConnectionDetails {
   refreshToken: string;
   properties: Ga4Property[];
   initialTotalSessions?: number;
+  initialTotalLeads?: number;
   initialPropertyId?: string;
   initialTotalRevenue?: number;
 }
@@ -1122,6 +1123,7 @@ export const getGa4ConnectionDetails = async (userId: string): Promise<Ga4Connec
         refreshToken: data.refreshToken,
         properties: data.properties || [],
         initialTotalSessions: data.initialTotalSessions ?? 0,
+        initialTotalLeads: data.initialTotalLeads ?? 0,
         initialPropertyId: data.initialPropertyId || '',
         initialTotalRevenue: data.initialTotalRevenue ?? 0,
       };

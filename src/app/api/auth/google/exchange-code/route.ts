@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
     
     let properties: { property: string, displayName: string }[] | undefined = undefined;
     let initialTotalSessions: number | undefined = undefined;
+    let initialTotalLeads: number | undefined = undefined;
     let initialPropertyId: string | undefined = undefined;
     let initialTotalRevenue: number | undefined = undefined;
 
@@ -107,14 +108,30 @@ export async function POST(req: NextRequest) {
                         startDate: '29daysAgo',
                         endDate: 'today',
                     }],
-                    metrics: [{ name: 'sessions' }],
+                    metrics: [{ name: 'sessions' }, { name: 'conversions' }],
                 }
             });
             
             if (reportResponse.data.rows && reportResponse.data.rows.length > 0) {
-                initialTotalSessions = parseInt(reportResponse.data.rows[0].metricValues?.[0].value ?? '0', 10);
+                const metricHeaders = reportResponse.data.metricHeaders?.map(h => h.name) || [];
+                const metricValues = reportResponse.data.rows[0].metricValues || [];
+                
+                const sessionsIndex = metricHeaders.indexOf('sessions');
+                if (sessionsIndex > -1) {
+                    initialTotalSessions = parseInt(metricValues[sessionsIndex].value ?? '0', 10);
+                } else {
+                    initialTotalSessions = 0;
+                }
+                
+                const leadsIndex = metricHeaders.indexOf('conversions');
+                if (leadsIndex > -1) {
+                    initialTotalLeads = parseInt(metricValues[leadsIndex].value ?? '0', 10);
+                } else {
+                    initialTotalLeads = 0;
+                }
             } else {
                 initialTotalSessions = 0;
+                initialTotalLeads = 0;
             }
 
             const revenueResponse = await analyticsData.properties.runReport({
@@ -149,6 +166,7 @@ export async function POST(req: NextRequest) {
         initialTotalImpressions,
         properties,
         initialTotalSessions,
+        initialTotalLeads,
         initialPropertyId,
         initialTotalRevenue,
     });

@@ -123,34 +123,15 @@ export default function MyWorkPage() {
             .map(blog => blog.blogUrl!);
     }, [blogs]);
 
-    const { data: gscReportData, isLoading: gscReportLoading } = useQuery<{ totalClicks: number; totalImpressions: number; } | null, Error>({
-        queryKey: ['gscReportMyWork', publishedBlogUrls, dateRange],
-        queryFn: () => {
-            if (!gscConnectionDetails?.refreshToken || !gscConnectionDetails?.initialReportSite || !dateRange?.from || !dateRange?.to) {
-                return null;
-            }
-            if (publishedBlogUrls.length === 0) {
-                return { totalClicks: 0, totalImpressions: 0 };
-            }
-            return fetchGscReport(
-                gscConnectionDetails.refreshToken,
-                gscConnectionDetails.initialReportSite,
-                { from: dateRange.from, to: dateRange.to },
-                publishedBlogUrls
-            );
-        },
-        enabled: !!gscConnectionDetails?.refreshToken && !!gscConnectionDetails?.initialReportSite && !blogsLoading,
-    });
-
     const ga4PropertyId = ga4ConnectionDetails?.initialPropertyId;
-    const { data: ga4ReportData, isLoading: ga4ReportLoading } = useQuery<{ totalRevenue: number } | null, Error>({
-        queryKey: ['ga4RevenueMyWork', publishedBlogUrls, dateRange],
+    const { data: ga4ReportData, isLoading: ga4ReportLoading } = useQuery<{ totalRevenue: number; totalLeads: number; totalSessions: number; } | null, Error>({
+        queryKey: ['ga4MetricsMyWork', publishedBlogUrls, dateRange],
         queryFn: () => {
             if (!ga4ConnectionDetails?.refreshToken || !ga4PropertyId || !dateRange?.from || !dateRange?.to) {
                 return null;
             }
             if (publishedBlogUrls.length === 0) {
-                return { totalRevenue: 0 };
+                return { totalRevenue: 0, totalLeads: 0, totalSessions: 0 };
             }
             return fetchGa4RevenueForArticles(
                 ga4ConnectionDetails.refreshToken,
@@ -178,7 +159,7 @@ export default function MyWorkPage() {
 
     const metrics = useMemo(() => {
         if (!blogs) {
-            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0, avgTimeToPublish: 0, totalRevenue: 0 };
+            return { drafted: 0, pendingReview: 0, complianceCheck: 0, published: 0, publishedThisQuarter: 0, goalThisQuarter: 0, avgApprovalRate: 0, avgAIScore: 0, totalSessions: 0, avgTimeToPublish: 0, totalRevenue: 0, totalLeads: 0, conversionRate: 0 };
         }
 
         const drafted = blogs.filter(b => b.reviewStatus === 'draft').length;
@@ -227,11 +208,13 @@ export default function MyWorkPage() {
             avgTimeToPublish = Math.round((totalMilliseconds / publishedFromBriefs.length) / (1000 * 60 * 60 * 24));
         }
         
-        const totalSessions = gscReportData?.totalClicks ?? 0;
+        const totalSessions = ga4ReportData?.totalSessions ?? 0;
+        const totalLeads = ga4ReportData?.totalLeads ?? 0;
+        const conversionRate = totalSessions > 0 ? (totalLeads / totalSessions) * 100 : 0;
         const totalRevenue = ga4ReportData?.totalRevenue ?? 0;
 
-        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions, avgTimeToPublish, totalRevenue };
-    }, [blogs, filteredBlogs, requirements, user?.uid, gscReportData, ga4ReportData]);
+        return { drafted, pendingReview, complianceCheck, published, publishedThisQuarter, goalThisQuarter, avgApprovalRate, avgAIScore, totalSessions, avgTimeToPublish, totalRevenue, totalLeads, conversionRate };
+    }, [blogs, filteredBlogs, requirements, user?.uid, ga4ReportData]);
     
     const activeDrafts = useMemo(() => {
         if (!blogs) return [];
@@ -328,7 +311,7 @@ export default function MyWorkPage() {
                      <MetricCard title="Avg. AI Efficiency Score" value={metrics.avgAIScore} footer="+12% vs last month">
                         <TrendingUp className="h-5 w-5 text-green-500" />
                     </MetricCard>
-                    <MetricCard title="Total sessions" value={gscReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${(metrics.totalSessions / 1000).toFixed(1)}k`} footer="12.5% vs last month">
+                    <MetricCard title="Total sessions" value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${(metrics.totalSessions / 1000).toFixed(1)}k`} footer="From your published articles">
                          <TrendingUp className="h-5 w-5 text-green-500" />
                     </MetricCard>
                 </div>
@@ -343,10 +326,10 @@ export default function MyWorkPage() {
                         value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                         footer="Attributed to your content (INR)"
                     />
-                    <MetricCard title="Leads from My Blogs" value="186" footer="Qualified leads this month">
+                    <MetricCard title="Leads from My Blogs" value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : metrics.totalLeads} footer="From your published articles">
                         <Users className="h-5 w-5 text-muted-foreground" />
                     </MetricCard>
-                    <MetricCard title="Conversion Rate" value="4.2%" footer="+0.8% above average">
+                    <MetricCard title="Conversion Rate" value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.conversionRate.toFixed(1)}%`} footer="From your published articles">
                         <LineChart className="h-5 w-5 text-muted-foreground" />
                     </MetricCard>
                 </div>

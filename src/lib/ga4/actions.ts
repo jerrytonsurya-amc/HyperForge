@@ -71,7 +71,7 @@ export async function fetchGa4RevenueForArticles(
   propertyId: string,
   dateRange: { from: Date | string; to: Date | string },
   pageUrls?: string[]
-): Promise<{ totalRevenue: number }> {
+): Promise<{ totalRevenue: number; totalLeads: number; totalSessions: number; }> {
   if (!refreshToken) {
     throw new Error('A valid refresh token is required.');
   }
@@ -105,7 +105,7 @@ export async function fetchGa4RevenueForArticles(
                 endDate: toDate.toISOString().split('T')[0],
             },
         ],
-        metrics: [{ name: 'totalRevenue' }],
+        metrics: [{ name: 'totalRevenue' }, { name: 'conversions' }, { name: 'sessions' }],
     };
 
     if (pageUrls && pageUrls.length > 0) {
@@ -141,17 +141,36 @@ export async function fetchGa4RevenueForArticles(
         };
     }
     
-    const revenueResponse = await analyticsData.properties.runReport({
+    const reportResponse = await analyticsData.properties.runReport({
         property: `properties/${propertyId}`,
         requestBody
     });
     
     let totalRevenue = 0;
-    if (revenueResponse.data.rows && revenueResponse.data.rows.length > 0) {
-        totalRevenue = parseFloat(revenueResponse.data.rows[0].metricValues?.[0].value ?? '0');
+    let totalLeads = 0;
+    let totalSessions = 0;
+
+    if (reportResponse.data.rows && reportResponse.data.rows.length > 0) {
+        const metricHeaders = reportResponse.data.metricHeaders?.map(h => h.name) || [];
+        const metricValues = reportResponse.data.rows[0].metricValues || [];
+        
+        const revenueIndex = metricHeaders.indexOf('totalRevenue');
+        if (revenueIndex !== -1) {
+            totalRevenue = parseFloat(metricValues[revenueIndex].value ?? '0');
+        }
+
+        const leadsIndex = metricHeaders.indexOf('conversions');
+        if (leadsIndex !== -1) {
+            totalLeads = parseInt(metricValues[leadsIndex].value ?? '0', 10);
+        }
+
+        const sessionsIndex = metricHeaders.indexOf('sessions');
+        if (sessionsIndex !== -1) {
+            totalSessions = parseInt(metricValues[sessionsIndex].value ?? '0', 10);
+        }
     }
 
-    return { totalRevenue };
+    return { totalRevenue, totalLeads, totalSessions };
 
   } catch (error: any) {
     console.error('GA4 Revenue Report API Error:', error);
