@@ -74,6 +74,8 @@ function AiBlogWriter() {
     enabled: !!currentUser,
   });
 
+  const { reset, getValues } = form;
+
   useEffect(() => {
     const title = searchParams.get('title');
     const primaryKeyword = searchParams.get('primaryKeyword');
@@ -82,23 +84,22 @@ function AiBlogWriter() {
     const blogStructure = searchParams.get('blogStructure');
 
     if (title) {
-      form.reset({
+      reset({
         blogTitle: title,
         primaryKeyword: primaryKeyword || '',
         secondaryKeyword: secondaryKeyword || '',
         targetWordCount: targetWordCount ? parseInt(targetWordCount, 10) : 500,
         blogStructure: blogStructure || '',
-        tone: form.getValues('tone') || 'Informative',
-        referenceUrls: form.getValues('referenceUrls') || '',
-        knowledgeBaseId: form.getValues('knowledgeBaseId') || 'none',
+        tone: getValues('tone') || 'Informative',
+        referenceUrls: getValues('referenceUrls') || '',
+        knowledgeBaseId: getValues('knowledgeBaseId') || 'none',
       });
       toast({
         title: "Brief Loaded",
         description: "Blog brief details have been pre-filled from your workspace.",
       });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, form]);
+  }, [searchParams, reset, getValues, toast]);
 
   useEffect(() => {
     if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
