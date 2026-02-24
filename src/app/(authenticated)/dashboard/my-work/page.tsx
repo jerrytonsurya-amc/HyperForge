@@ -325,9 +325,8 @@ export default function MyWorkPage() {
                     <MetricCard 
                         title="Revenue Generated" 
                         value={ga4ReportLoading ? <Loader2 className="h-6 w-6 animate-spin"/> : `${metrics.totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (INR)`}
-                        footer="Attributed to your content">
-                        <DollarSign className="h-5 w-5 text-muted-foreground" />
-                    </MetricCard>
+                        footer="Attributed to your content"
+                    />
                     <MetricCard title="Leads from My Blogs" value="186" footer="Qualified leads this month">
                         <Users className="h-5 w-5 text-muted-foreground" />
                     </MetricCard>
@@ -408,3 +407,4 @@ export default function MyWorkPage() {
 }
 
     
+
