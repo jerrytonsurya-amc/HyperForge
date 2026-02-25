@@ -41,12 +41,6 @@ const stageLevelItemsData = [
     { stage: 'Published', count: 15 },
 ];
 
-const pieChartData = [
-  { name: 'Compliance', value: 400 },
-  { name: 'Content', value: 300 },
-  { name: 'SEO Review', value: 300 },
-  { name: 'Published', value: 200 },
-];
 const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
 
 const StatCard = ({ title, value, icon: Icon, subtext, isLoading }: { title: string, value: string, icon: React.ElementType, subtext?: string, isLoading?: boolean }) => (
@@ -309,6 +303,16 @@ export default function TeamPerformanceDashboardPage() {
 
     }, [allBlogs]);
 
+    const blogsByStageChartData = useMemo(() => {
+        if (!teamStageCounts) return [];
+        return [
+            { name: 'Compliance', value: teamStageCounts.complianceReview },
+            { name: 'Content', value: teamStageCounts.contentReview },
+            { name: 'SEO Review', value: teamStageCounts.brief },
+            { name: 'Published', value: teamStageCounts.readyToPublish + teamStageCounts.published },
+        ].filter(item => item.value > 0);
+    }, [teamStageCounts]);
+
     const isLoading = blogsLoading || membersLoading;
 
     return (
@@ -514,25 +518,35 @@ export default function TeamPerformanceDashboardPage() {
                     <CardTitle className="text-sm font-semibold">BLOGS BY STAGE</CardTitle>
                 </CardHeader>
                 <CardContent className="h-64">
-                    <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                            <Pie
-                                data={pieChartData}
-                                cx="50%"
-                                cy="50%"
-                                labelLine={false}
-                                outerRadius={80}
-                                fill="#8884d8"
-                                dataKey="value"
-                            >
-                                {pieChartData.map((entry, index) => (
-                                <Cell key={`cell-${index}`} fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]} />
-                                ))}
-                            </Pie>
-                            <Tooltip />
-                            <Legend wrapperStyle={{fontSize: "12px"}}/>
-                        </PieChart>
-                    </ResponsiveContainer>
+                    {isLoading ? (
+                        <div className="flex justify-center items-center h-full">
+                            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                        </div>
+                    ) : blogsByStageChartData.length === 0 ? (
+                        <div className="flex justify-center items-center h-full text-sm text-muted-foreground">
+                            No blog data available.
+                        </div>
+                    ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                            <PieChart>
+                                <Pie
+                                    data={blogsByStageChartData}
+                                    cx="50%"
+                                    cy="50%"
+                                    labelLine={false}
+                                    outerRadius={80}
+                                    fill="#8884d8"
+                                    dataKey="value"
+                                >
+                                    {blogsByStageChartData.map((entry, index) => (
+                                    <Cell key={`cell-${index}`} fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]} />
+                                    ))}
+                                </Pie>
+                                <Tooltip />
+                                <Legend wrapperStyle={{fontSize: "12px"}}/>
+                            </PieChart>
+                        </ResponsiveContainer>
+                    )}
                 </CardContent>
             </Card>
 
