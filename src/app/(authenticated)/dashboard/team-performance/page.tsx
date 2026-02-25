@@ -31,13 +31,7 @@ import {
   Legend,
   Tooltip,
 } from 'recharts';
-
-// Mock Data
-const workflowData = [
-  { title: 'FD Interest Guide', seo: true, content: true, compliance: { status: 'alert', value: 24 }, publish: false, currentStage: 'Compliance', days: 2, owner: 'Compliance Team', status: 'In Review' },
-  { title: 'Loan Tax Benefits', seo: true, content: { status: 'alert', value: 14 }, compliance: false, publish: false, currentStage: 'Content', days: 4, owner: 'Content Team', status: 'Revision Needed' },
-  { title: 'Credit Score Tips', seo: true, content: true, compliance: true, publish: { status: 'alert', value: 14 }, currentStage: 'Publish', days: 1, owner: 'CMS Team', status: 'Publishing' },
-];
+import { differenceInDays } from 'date-fns';
 
 const teamWorkloadData = [
   { stage: 'Unassigned', count: 42 },
@@ -154,6 +148,98 @@ export default function TeamPerformanceDashboardPage() {
         };
     }, [allBlogs]);
 
+    const workflowData = useMemo(() => {
+        if (!allBlogs) return [];
+    
+        const now = new Date();
+    
+        return allBlogs.map(blog => {
+            let seoStatus: boolean | { status: 'alert', value: number } = false;
+            let contentStatus: boolean | { status: 'alert', value: number } = false;
+            let complianceStatus: boolean | { status: 'alert', value: number } = false;
+            let publishStatus: boolean | { status: 'alert', value: number } = false;
+            let currentStage = 'Brief';
+            let owner = blog.writerName || 'Unassigned';
+            let status = 'Brief';
+            let daysInStage = 0;
+            let totalTat: number | string = '-';
+    
+            const lastUpdated = (blog.updatedAt as Timestamp)?.toDate();
+            if (lastUpdated) {
+                daysInStage = differenceInDays(now, lastUpdated);
+            }
+    
+            // SEO: Passed if not in 'brief' stage
+            if (blog.reviewStatus && blog.reviewStatus !== 'brief') {
+                seoStatus = true;
+            }
+
+            // CONTENT
+            if (blog.reviewStatus === 'approved' || blog.complianceStatus) {
+                contentStatus = true;
+            } else if (blog.reviewStatus === 'rejected') {
+                contentStatus = { status: 'alert', value: daysInStage };
+            } else if (blog.reviewStatus === 'inReview' && blog.dueDate && differenceInDays(now, blog.dueDate.toDate()) > 0) {
+                contentStatus = { status: 'alert', value: differenceInDays(now, blog.dueDate.toDate()) };
+            }
+
+            // COMPLIANCE
+            if (blog.complianceStatus === 'compliant' || blog.complianceStatus === 'published') {
+                complianceStatus = true;
+            } else if (blog.complianceStatus === 'nonCompliant') {
+                complianceStatus = { status: 'alert', value: daysInStage };
+            }
+
+            // PUBLISH
+            if (blog.complianceStatus === 'published') {
+                publishStatus = true;
+            } else if (blog.complianceStatus === 'compliant') {
+                publishStatus = { status: 'alert', value: daysInStage };
+            }
+
+            // CURRENT STAGE & OWNER
+            if (blog.complianceStatus === 'published') {
+                currentStage = 'Published'; status = 'Published'; owner = 'CMS Team';
+            } else if (blog.complianceStatus === 'compliant') {
+                currentStage = 'Publish'; status = 'Publishing'; owner = 'CMS Team';
+            } else if (blog.complianceStatus === 'nonCompliant') {
+                currentStage = 'Compliance'; status = 'Revision Needed'; owner = blog.writerName || 'Content Team';
+            } else if (blog.reviewStatus === 'approved') { // Compliance is pending
+                currentStage = 'Compliance'; status = 'In Review'; owner = 'Compliance Team';
+            } else if (blog.reviewStatus === 'rejected') {
+                currentStage = 'Content'; status = 'Revision Needed'; owner = blog.writerName || 'Content Team';
+            } else if (blog.reviewStatus === 'inReview') {
+                currentStage = 'Content'; status = 'In Review'; owner = 'Review Team';
+            } else if (blog.reviewStatus === 'draft') {
+                currentStage = 'Content'; status = 'Draft'; owner = blog.writerName || 'Content Team';
+            } else {
+                currentStage = 'Brief'; status = 'Brief'; owner = blog.writerName || 'Unassigned';
+            }
+
+            // TOTAL TAT
+            if (blog.complianceStatus === 'published' && blog.publishedAt) {
+                const briefCreatedAt = allBlogs.find(b => b.id === blog.briefId)?.createdAt;
+                const startDate = briefCreatedAt || blog.createdAt;
+                if (startDate) {
+                    totalTat = differenceInDays(blog.publishedAt.toDate(), startDate.toDate());
+                }
+            }
+    
+            return {
+                title: blog.title,
+                seo: seoStatus,
+                content: contentStatus,
+                compliance: complianceStatus,
+                publish: publishStatus,
+                currentStage,
+                days: daysInStage,
+                totalTat,
+                owner,
+                status,
+            };
+        });
+    }, [allBlogs]);
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -228,7 +314,13 @@ export default function TeamPerformanceDashboardPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {workflowData.map((row, index) => (
+                            {blogsLoading ? (
+                                <TableRow>
+                                    <TableCell colSpan={10} className="h-24 text-center">
+                                        <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
+                                    </TableCell>
+                                </TableRow>
+                            ) : workflowData.map((row, index) => (
                                 <TableRow key={index}>
                                     <TableCell className="font-medium">{row.title}</TableCell>
                                     <TableCell><WorkflowStatusIcon status={row.seo} /></TableCell>
@@ -237,10 +329,10 @@ export default function TeamPerformanceDashboardPage() {
                                     <TableCell><WorkflowStatusIcon status={row.publish} /></TableCell>
                                     <TableCell>{row.currentStage}</TableCell>
                                     <TableCell>{row.days}</TableCell>
-                                    <TableCell>–</TableCell>
+                                    <TableCell>{row.totalTat}</TableCell>
                                     <TableCell>{row.owner}</TableCell>
                                     <TableCell>
-                                        <Badge variant={row.status === 'In Review' ? 'secondary' : row.status === 'Revision Needed' ? 'destructive' : 'default'}>
+                                        <Badge variant={row.status === 'In Review' ? 'secondary' : row.status === 'Revision Needed' ? 'destructive' : row.status === 'Publishing' ? 'default' : 'outline'}>
                                             {row.status}
                                         </Badge>
                                     </TableCell>
