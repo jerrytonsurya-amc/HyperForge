@@ -1,7 +1,10 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { getAllBlogsForAdmin, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { Timestamp } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -18,6 +21,7 @@ import {
   Filter,
   Clock,
   Square,
+  Loader2,
 } from 'lucide-react';
 import {
   PieChart,
@@ -29,13 +33,6 @@ import {
 } from 'recharts';
 
 // Mock Data
-const statCardsData = [
-  { title: 'To Do', value: '505', trend: '+12% from last week', icon: List },
-  { title: 'In Progress', value: '323', subtext: '86 units in review', icon: Clock },
-  { title: 'Published', value: '112', subtext: 'Goal achieved', icon: CheckCircle },
-  { title: 'Avg. TAT', value: '4 Days', trend: '-0.5d improvement', icon: CalendarIcon },
-];
-
 const workflowData = [
   { title: 'FD Interest Guide', seo: true, content: true, compliance: { status: 'alert', value: 24 }, publish: false, currentStage: 'Compliance', days: 2, owner: 'Compliance Team', status: 'In Review' },
   { title: 'Loan Tax Benefits', seo: true, content: { status: 'alert', value: 14 }, compliance: false, publish: false, currentStage: 'Content', days: 4, owner: 'Content Team', status: 'Revision Needed' },
@@ -71,15 +68,21 @@ const pieChartData = [
 ];
 const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
 
-const StatCard = ({ title, value, icon: Icon, trend, subtext }: (typeof statCardsData)[0]) => (
+const StatCard = ({ title, value, icon: Icon, subtext, isLoading }: { title: string, value: string, icon: React.ElementType, subtext?: string, isLoading?: boolean }) => (
   <Card>
     <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
       <CardTitle className="text-sm font-medium">{title}</CardTitle>
       <Icon className="h-4 w-4 text-muted-foreground" />
     </CardHeader>
     <CardContent>
-      <div className="text-2xl font-bold">{value}</div>
-      <p className="text-xs text-muted-foreground">{trend || subtext}</p>
+      {isLoading ? (
+        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      ) : (
+        <>
+          <div className="text-2xl font-bold">{value}</div>
+          {subtext && <p className="text-xs text-muted-foreground">{subtext}</p>}
+        </>
+      )}
     </CardContent>
   </Card>
 );
@@ -101,6 +104,56 @@ const WorkflowStatusIcon = ({ status }: { status: boolean | { status: 'alert', v
 
 
 export default function TeamPerformanceDashboardPage() {
+    const { data: allBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
+        queryKey: ['allBlogsAdminForPerformance'],
+        queryFn: getAllBlogsForAdmin,
+    });
+
+    const metrics = useMemo(() => {
+        if (!allBlogs) {
+            return {
+                toDo: 0,
+                inProgress: 0,
+                published: 0,
+                avgTat: 0,
+            };
+        }
+
+        const toDo = allBlogs.filter(b => b.reviewStatus === 'brief').length;
+        const inProgress = allBlogs.filter(b => b.reviewStatus === 'inReview').length;
+        const published = allBlogs.filter(b => b.complianceStatus === 'published').length;
+
+        // For TAT calculation:
+        const blogsMap = new Map<string, BlogDocument>(allBlogs.map(b => [b.id, b]));
+
+        const publishedFromBriefs = allBlogs.filter(
+            b => b.complianceStatus === 'published' && b.publishedAt && b.briefId && blogsMap.has(b.briefId)
+        );
+
+        let totalDays = 0;
+        if (publishedFromBriefs.length > 0) {
+            const totalMilliseconds = publishedFromBriefs.reduce((sum, blog) => {
+                const brief = blogsMap.get(blog.briefId!);
+                if (brief && brief.createdAt) {
+                    const publishedDate = (blog.publishedAt as Timestamp).toDate();
+                    const createdDate = (brief.createdAt as Timestamp).toDate();
+                    return sum + (publishedDate.getTime() - createdDate.getTime());
+                }
+                return sum;
+            }, 0);
+            
+            const avgMilliseconds = totalMilliseconds / publishedFromBriefs.length;
+            totalDays = Math.round(avgMilliseconds / (1000 * 60 * 60 * 24));
+        }
+        
+        return {
+            toDo,
+            inProgress,
+            published,
+            avgTat: totalDays,
+        };
+    }, [allBlogs]);
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -137,7 +190,10 @@ export default function TeamPerformanceDashboardPage() {
 
             {/* Stat Cards */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                {statCardsData.map(card => <StatCard key={card.title} {...card} />)}
+                <StatCard title="To Do" value={metrics.toDo.toString()} icon={List} isLoading={blogsLoading} />
+                <StatCard title="In Progress" value={metrics.inProgress.toString()} icon={Clock} isLoading={blogsLoading} subtext={`${metrics.inProgress} units in review`} />
+                <StatCard title="Published" value={metrics.published.toString()} icon={CheckCircle} isLoading={blogsLoading} />
+                <StatCard title="Avg. TAT" value={`${metrics.avgTat} Days`} icon={CalendarIcon} isLoading={blogsLoading} />
             </div>
 
             {/* Workflow Tracking */}
