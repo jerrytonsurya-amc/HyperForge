@@ -34,12 +34,6 @@ import {
 import { differenceInDays } from 'date-fns';
 
 
-const individualWorkloadData = [
-  { name: 'Suresh', assigned: 1, unassigned: 4 },
-  { name: 'Ramesh', assigned: 8, unassigned: 2 },
-  { name: 'Kailesh', assigned: 15, unassigned: 7 },
-];
-
 const stageLevelItemsData = [
     { stage: 'Total Requirements', count: 300 },
     { stage: 'Compliance Review', count: 200 },
@@ -278,6 +272,43 @@ export default function TeamPerformanceDashboardPage() {
     
     }, [allBlogs, allMembers]);
 
+    const teamStageCounts = useMemo(() => {
+        if (!allBlogs) {
+            return {
+                brief: 0,
+                contentReview: 0,
+                complianceReview: 0,
+                readyToPublish: 0,
+                published: 0,
+            };
+        }
+
+        const counts = {
+            brief: 0,
+            contentReview: 0,
+            complianceReview: 0,
+            readyToPublish: 0,
+            published: 0,
+        };
+
+        allBlogs.forEach(blog => {
+            if (blog.complianceStatus === 'published') {
+                counts.published++;
+            } else if (blog.complianceStatus === 'compliant') {
+                counts.readyToPublish++;
+            } else if (blog.reviewStatus === 'approved') { // This includes pending compliance, non-compliant, etc.
+                counts.complianceReview++;
+            } else if (blog.reviewStatus === 'inReview' || blog.reviewStatus === 'draft' || blog.reviewStatus === 'rejected') {
+                counts.contentReview++;
+            } else if (blog.reviewStatus === 'brief') {
+                counts.brief++;
+            }
+        });
+
+        return counts;
+
+    }, [allBlogs]);
+
     const isLoading = blogsLoading || membersLoading;
 
     return (
@@ -410,27 +441,45 @@ export default function TeamPerformanceDashboardPage() {
                 <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-6">
                     <Card>
                         <CardHeader>
-                            <CardTitle className="text-sm font-semibold">INDIVIDUAL WORKLOAD</CardTitle>
+                            <CardTitle className="text-sm font-semibold">Team</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Name</TableHead>
-                                        <TableHead>Assigned</TableHead>
-                                        <TableHead>Unassign</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {individualWorkloadData.map(row => (
-                                        <TableRow key={row.name}>
-                                            <TableCell className="font-medium">{row.name}</TableCell>
-                                            <TableCell>{row.assigned}</TableCell>
-                                            <TableCell>{row.unassigned}</TableCell>
+                           {isLoading ? (
+                                <div className="flex justify-center items-center h-full">
+                                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                                </div>
+                            ) : (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>STAGE</TableHead>
+                                            <TableHead className="text-right">COUNT</TableHead>
                                         </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                                    </TableHeader>
+                                    <TableBody>
+                                        <TableRow>
+                                            <TableCell>Brief</TableCell>
+                                            <TableCell className="text-right">{teamStageCounts.brief}</TableCell>
+                                        </TableRow>
+                                        <TableRow>
+                                            <TableCell>Content Review</TableCell>
+                                            <TableCell className="text-right">{teamStageCounts.contentReview}</TableCell>
+                                        </TableRow>
+                                         <TableRow>
+                                            <TableCell>Compliance Review</TableCell>
+                                            <TableCell className="text-right">{teamStageCounts.complianceReview}</TableCell>
+                                        </TableRow>
+                                        <TableRow>
+                                            <TableCell>Ready to Publish</TableCell>
+                                            <TableCell className="text-right">{teamStageCounts.readyToPublish}</TableCell>
+                                        </TableRow>
+                                        <TableRow>
+                                            <TableCell>Published</TableCell>
+                                            <TableCell className="text-right">{teamStageCounts.published}</TableCell>
+                                        </TableRow>
+                                    </TableBody>
+                                </Table>
+                            )}
                         </CardContent>
                     </Card>
                     <Card>
