@@ -3,7 +3,7 @@
 
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getAllBlogsForAdmin, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { getAllBlogsForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type WorkspaceMember } from '@/lib/firebase/firestoreService';
 import { Timestamp } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -33,13 +33,6 @@ import {
 } from 'recharts';
 import { differenceInDays } from 'date-fns';
 
-const teamWorkloadData = [
-  { stage: 'Unassigned', count: 42 },
-  { stage: 'Assigned', count: 128 },
-  { stage: 'SEO', count: 15 },
-  { stage: 'Content', count: 88 },
-  { stage: 'Compliance', count: 25 },
-];
 
 const individualWorkloadData = [
   { name: 'Suresh', assigned: 1, unassigned: 4 },
@@ -101,6 +94,11 @@ export default function TeamPerformanceDashboardPage() {
     const { data: allBlogs, isLoading: blogsLoading, error: blogsError } = useQuery<BlogDocument[], Error>({
         queryKey: ['allBlogsAdminForPerformance'],
         queryFn: getAllBlogsForAdmin,
+    });
+
+    const { data: allMembers, isLoading: membersLoading, error: membersError } = useQuery<WorkspaceMember[], Error>({
+        queryKey: ['allWorkspaceMembersAdmin'],
+        queryFn: getAllWorkspaceMembersForAdmin,
     });
 
     const metrics = useMemo(() => {
@@ -240,6 +238,48 @@ export default function TeamPerformanceDashboardPage() {
         });
     }, [allBlogs]);
 
+    const teamWorkload = useMemo(() => {
+        if (!allBlogs || !allMembers) return [];
+    
+        let unassignedCount = 0;
+        const briefCounts = new Map<string, number>();
+    
+        allBlogs.forEach(blog => {
+            if (blog.reviewStatus === 'brief') {
+                if (blog.userId) {
+                    briefCounts.set(blog.userId, (briefCounts.get(blog.userId) || 0) + 1);
+                } else {
+                    unassignedCount++;
+                }
+            }
+        });
+    
+        const uniqueMembers = new Map<string, string>();
+        allMembers.forEach(member => {
+            if (!uniqueMembers.has(member.userId)) {
+                uniqueMembers.set(member.userId, member.email);
+            }
+        });
+    
+        const memberWorkload = Array.from(uniqueMembers.entries()).map(([userId, email]) => ({
+            stage: email.split('@')[0], // Display name before @
+            count: briefCounts.get(userId) || 0,
+        }));
+    
+        const sortedWorkload = memberWorkload.sort((a, b) => b.count - a.count);
+        
+        const finalWorkload = [];
+        if (unassignedCount > 0) {
+            finalWorkload.push({ stage: 'Unassigned', count: unassignedCount });
+        }
+        finalWorkload.push(...sortedWorkload);
+        
+        return finalWorkload;
+    
+    }, [allBlogs, allMembers]);
+
+    const isLoading = blogsLoading || membersLoading;
+
     return (
         <div className="space-y-6">
             {/* Header */}
@@ -350,14 +390,20 @@ export default function TeamPerformanceDashboardPage() {
                         <CardTitle className="text-sm font-semibold">TEAM WORKLOAD</CardTitle>
                     </CardHeader>
                     <CardContent>
-                        <ul className="space-y-3">
-                            {teamWorkloadData.map(item => (
-                                <li key={item.stage} className="flex justify-between items-center text-sm">
-                                    <span>{item.stage}</span>
-                                    <Badge variant="secondary" className="px-3 py-1">{item.count}</Badge>
-                                </li>
-                            ))}
-                        </ul>
+                        {isLoading ? (
+                            <div className="flex justify-center items-center h-full">
+                                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                            </div>
+                        ) : (
+                            <ul className="space-y-3">
+                                {teamWorkload.map(item => (
+                                    <li key={item.stage} className="flex justify-between items-center text-sm">
+                                        <span className="truncate" title={item.stage}>{item.stage}</span>
+                                        <Badge variant="secondary" className="px-3 py-1">{item.count}</Badge>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </CardContent>
                 </Card>
 
