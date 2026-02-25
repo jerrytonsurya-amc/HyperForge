@@ -14,7 +14,6 @@ import { Badge } from '@/components/ui/badge';
 import {
   List,
   CheckCircle,
-  AlertTriangle,
   Calendar as CalendarIcon,
   Search,
   Download,
@@ -22,6 +21,7 @@ import {
   Clock,
   Square,
   Loader2,
+  ListChecks,
 } from 'lucide-react';
 import {
   PieChart,
@@ -88,7 +88,7 @@ const WorkflowStatusIcon = ({ status }: { status: boolean | { status: 'alert', v
     if (status.status === 'alert') {
         return (
             <div className="flex items-center gap-1 text-yellow-500">
-                <AlertTriangle className="h-5 w-5" />
+                <ListChecks className="h-5 w-5" />
                 <span className="text-xs">({status.value})</span>
             </div>
         );
