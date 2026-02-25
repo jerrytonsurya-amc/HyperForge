@@ -86,7 +86,7 @@ export default function MyWorkPage() {
 
     useEffect(() => {
         if (!authLoading && userRole) {
-            const isAllowed = [ROLES.ADMIN, ROLES.WRITER].includes(userRole);
+            const isAllowed = userRole === ROLES.ADMIN || userRole === ROLES.WRITER;
             if (!isAllowed) {
                 router.replace('/dashboard');
             }
