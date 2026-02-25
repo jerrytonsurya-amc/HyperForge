@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -19,7 +20,7 @@ import { fetchGscReport } from "@/lib/gsc/actions";
 import { fetchGa4RevenueForArticles } from "@/lib/ga4/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { Loader2, File as FileIcon, MessageSquare, ShieldCheck, CheckCircle, Target, Check, BarChart, TrendingUp, DollarSign, Users, LineChart, PlusCircle, ExternalLink } from "lucide-react";
+import { Loader2, File as FileIcon, MessageSquare, ShieldCheck, CheckCircle, Target, Check, BarChart, TrendingUp, Users, LineChart, PlusCircle, ExternalLink, Calendar as CalendarIcon } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -265,16 +266,41 @@ export default function MyWorkPage() {
                             <SelectItem value="all">All Pages</SelectItem>
                         </SelectContent>
                     </Select>
-                     <Select defaultValue="30" onValueChange={(value) => setDateRange({ from: addDays(new Date(), -parseInt(value)), to: new Date()})}>
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="Date range" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="30">Last 30 Days</SelectItem>
-                            <SelectItem value="90">Last 90 Days</SelectItem>
-                            <SelectItem value="365">Last Year</SelectItem>
-                        </SelectContent>
-                    </Select>
+                     <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            variant={"outline"}
+                            className={cn(
+                            "w-[260px] justify-start text-left font-normal",
+                            !dateRange && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {dateRange?.from ? (
+                            dateRange.to ? (
+                                <>
+                                {format(dateRange.from, "LLL dd, y")} -{" "}
+                                {format(dateRange.to, "LLL dd, y")}
+                                </>
+                            ) : (
+                                format(dateRange.from, "LLL dd, y")
+                            )
+                            ) : (
+                            <span>Pick a date</span>
+                            )}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={dateRange?.from}
+                            selected={dateRange}
+                            onSelect={setDateRange}
+                            numberOfMonths={2}
+                        />
+                        </PopoverContent>
+                    </Popover>
                 </div>
             </div>
 
@@ -378,7 +404,7 @@ export default function MyWorkPage() {
                 <Card>
                     <CardHeader>
                          <CardTitle className="flex justify-between items-center">
-                            <span>MY QUEUE &amp; DEADLINES</span>
+                            <span>MY QUEUE & DEADLINES</span>
                             <span className="text-sm font-medium text-muted-foreground">{myQueue.length} ACTIVE ITEMS</span>
                         </CardTitle>
                     </CardHeader>
@@ -401,3 +427,5 @@ export default function MyWorkPage() {
         </div>
     );
 }
+
+    
