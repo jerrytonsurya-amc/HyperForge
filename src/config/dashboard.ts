@@ -13,6 +13,7 @@ import {
   TrendingUp,
   Search,
   Briefcase,
+  ClipboardList,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -45,6 +46,12 @@ export const navItems: NavItem[] = [
     href: '/dashboard/team-dashboard',
     icon: Users,
     allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
+  },
+  {
+    title: 'Team Performance',
+    href: '/dashboard/team-performance',
+    icon: ClipboardList,
+    allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER],
   },
   {
     title: 'AI Blog Writer',

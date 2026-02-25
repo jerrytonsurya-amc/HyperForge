@@ -1,0 +1,307 @@
+
+"use client";
+
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+  List,
+  CheckCircle,
+  AlertTriangle,
+  Calendar as CalendarIcon,
+  Search,
+  Download,
+  Filter,
+  Clock,
+  Square,
+} from 'lucide-react';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  Legend,
+  Tooltip,
+} from 'recharts';
+
+// Mock Data
+const statCardsData = [
+  { title: 'To Do', value: '505', trend: '+12% from last week', icon: List },
+  { title: 'In Progress', value: '323', subtext: '86 units in review', icon: Clock },
+  { title: 'Published', value: '112', subtext: 'Goal achieved', icon: CheckCircle },
+  { title: 'Avg. TAT', value: '4 Days', trend: '-0.5d improvement', icon: CalendarIcon },
+];
+
+const workflowData = [
+  { title: 'FD Interest Guide', seo: true, content: true, compliance: { status: 'alert', value: 24 }, publish: false, currentStage: 'Compliance', days: 2, owner: 'Compliance Team', status: 'In Review' },
+  { title: 'Loan Tax Benefits', seo: true, content: { status: 'alert', value: 14 }, compliance: false, publish: false, currentStage: 'Content', days: 4, owner: 'Content Team', status: 'Revision Needed' },
+  { title: 'Credit Score Tips', seo: true, content: true, compliance: true, publish: { status: 'alert', value: 14 }, currentStage: 'Publish', days: 1, owner: 'CMS Team', status: 'Publishing' },
+];
+
+const teamWorkloadData = [
+  { stage: 'Unassigned', count: 42 },
+  { stage: 'Assigned', count: 128 },
+  { stage: 'SEO', count: 15 },
+  { stage: 'Content', count: 88 },
+  { stage: 'Compliance', count: 25 },
+];
+
+const individualWorkloadData = [
+  { name: 'Suresh', assigned: 1, unassigned: 4 },
+  { name: 'Ramesh', assigned: 8, unassigned: 2 },
+  { name: 'Kailesh', assigned: 15, unassigned: 7 },
+];
+
+const stageLevelItemsData = [
+    { stage: 'Total Requirements', count: 300 },
+    { stage: 'Compliance Review', count: 200 },
+    { stage: 'SEO Corrections', count: 154 },
+    { stage: 'Published', count: 15 },
+];
+
+const pieChartData = [
+  { name: 'Compliance', value: 400 },
+  { name: 'Content', value: 300 },
+  { name: 'SEO Review', value: 300 },
+  { name: 'Published', value: 200 },
+];
+const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
+
+const StatCard = ({ title, value, icon: Icon, trend, subtext }: (typeof statCardsData)[0]) => (
+  <Card>
+    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+      <CardTitle className="text-sm font-medium">{title}</CardTitle>
+      <Icon className="h-4 w-4 text-muted-foreground" />
+    </CardHeader>
+    <CardContent>
+      <div className="text-2xl font-bold">{value}</div>
+      <p className="text-xs text-muted-foreground">{trend || subtext}</p>
+    </CardContent>
+  </Card>
+);
+
+const WorkflowStatusIcon = ({ status }: { status: boolean | { status: 'alert', value: number } }) => {
+    if (typeof status === 'boolean') {
+        return status ? <CheckCircle className="h-5 w-5 text-green-500" /> : <Square className="h-5 w-5 text-muted-foreground" />;
+    }
+    if (status.status === 'alert') {
+        return (
+            <div className="flex items-center gap-1 text-yellow-500">
+                <AlertTriangle className="h-5 w-5" />
+                <span className="text-xs">({status.value})</span>
+            </div>
+        );
+    }
+    return <Square className="h-5 w-5 text-muted-foreground" />;
+};
+
+
+export default function TeamPerformanceDashboardPage() {
+    return (
+        <div className="space-y-6">
+            {/* Header */}
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                <h1 className="text-2xl font-headline font-semibold">Team Performance Dashboard</h1>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline">All Product Categories</Button>
+                    <Select defaultValue="all-teams">
+                        <SelectTrigger className="w-[180px]">
+                            <SelectValue placeholder="All Teams" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all-teams">All Teams</SelectItem>
+                            <SelectItem value="team-a">Team A</SelectItem>
+                            <SelectItem value="team-b">Team B</SelectItem>
+                        </SelectContent>
+                    </Select>
+                     <Select defaultValue="all-types">
+                        <SelectTrigger className="w-[150px]">
+                            <SelectValue placeholder="Page Type" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all-types">Page Type</SelectItem>
+                            <SelectItem value="blog">Blog Post</SelectItem>
+                            <SelectItem value="landing">Landing Page</SelectItem>
+                        </SelectContent>
+                    </Select>
+                    <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        Last 30 Day
+                    </Button>
+                </div>
+            </div>
+
+            {/* Stat Cards */}
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                {statCardsData.map(card => <StatCard key={card.title} {...card} />)}
+            </div>
+
+            {/* Workflow Tracking */}
+            <Card>
+                <CardHeader>
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <CardTitle>Workflow Tracking</CardTitle>
+                        <div className="flex items-center gap-2">
+                            <div className="relative">
+                                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                <Input placeholder="Search blog..." className="pl-8" />
+                            </div>
+                            <Button variant="outline" size="icon"><Filter className="h-4 w-4" /></Button>
+                            <Button variant="outline"><Download className="mr-2 h-4 w-4" /> Export CSV</Button>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Blog Title</TableHead>
+                                <TableHead>SEO</TableHead>
+                                <TableHead>Content</TableHead>
+                                <TableHead>Compliance</TableHead>
+                                <TableHead>Publish</TableHead>
+                                <TableHead>Current Stage</TableHead>
+                                <TableHead>Days</TableHead>
+                                <TableHead>Total TAT</TableHead>
+                                <TableHead>Owner</TableHead>
+                                <TableHead>Status</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {workflowData.map((row, index) => (
+                                <TableRow key={index}>
+                                    <TableCell className="font-medium">{row.title}</TableCell>
+                                    <TableCell><WorkflowStatusIcon status={row.seo} /></TableCell>
+                                    <TableCell><WorkflowStatusIcon status={row.content} /></TableCell>
+                                    <TableCell><WorkflowStatusIcon status={row.compliance} /></TableCell>
+                                    <TableCell><WorkflowStatusIcon status={row.publish} /></TableCell>
+                                    <TableCell>{row.currentStage}</TableCell>
+                                    <TableCell>{row.days}</TableCell>
+                                    <TableCell>–</TableCell>
+                                    <TableCell>{row.owner}</TableCell>
+                                    <TableCell>
+                                        <Badge variant={row.status === 'In Review' ? 'secondary' : row.status === 'Revision Needed' ? 'destructive' : 'default'}>
+                                            {row.status}
+                                        </Badge>
+                                    </TableCell>
+                                </TableRow>
+                            ))}
+                        </TableBody>
+                    </Table>
+                </CardContent>
+            </Card>
+
+            {/* Workload Section */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <Card className="lg:col-span-1">
+                    <CardHeader>
+                        <CardTitle className="text-sm font-semibold">TEAM WORKLOAD</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <ul className="space-y-3">
+                            {teamWorkloadData.map(item => (
+                                <li key={item.stage} className="flex justify-between items-center text-sm">
+                                    <span>{item.stage}</span>
+                                    <Badge variant="secondary" className="px-3 py-1">{item.count}</Badge>
+                                </li>
+                            ))}
+                        </ul>
+                    </CardContent>
+                </Card>
+
+                <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-semibold">INDIVIDUAL WORKLOAD</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Name</TableHead>
+                                        <TableHead>Assigned</TableHead>
+                                        <TableHead>Unassign</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {individualWorkloadData.map(row => (
+                                        <TableRow key={row.name}>
+                                            <TableCell className="font-medium">{row.name}</TableCell>
+                                            <TableCell>{row.assigned}</TableCell>
+                                            <TableCell>{row.unassigned}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-semibold">STAGE LEVEL ITEMS</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>STAGE</TableHead>
+                                        <TableHead>COUNT</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {stageLevelItemsData.map(row => (
+                                        <TableRow key={row.stage}>
+                                            <TableCell>{row.stage}</TableCell>
+                                            <TableCell>{row.count}</TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+
+            {/* Blogs by Stage */}
+             <Card className="w-full sm:w-1/2 lg:w-1/3">
+                <CardHeader>
+                    <CardTitle className="text-sm font-semibold">BLOGS BY STAGE</CardTitle>
+                </CardHeader>
+                <CardContent className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                            <Pie
+                                data={pieChartData}
+                                cx="50%"
+                                cy="50%"
+                                labelLine={false}
+                                outerRadius={80}
+                                fill="#8884d8"
+                                dataKey="value"
+                            >
+                                {pieChartData.map((entry, index) => (
+                                <Cell key={`cell-${index}`} fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]} />
+                                ))}
+                            </Pie>
+                            <Tooltip />
+                            <Legend wrapperStyle={{fontSize: "12px"}}/>
+                        </PieChart>
+                    </ResponsiveContainer>
+                </CardContent>
+            </Card>
+
+            {/* Footer */}
+            <footer className="text-center text-sm text-muted-foreground pt-8">
+                © {new Date().getFullYear()} AI Blog Platform Management Dashboard
+                <div className="flex justify-center gap-4 mt-2">
+                    <a href="#" className="hover:underline">Privacy Policy</a>
+                    <a href="#" className="hover:underline">Service Status</a>
+                    <a href="#" className="hover:underline">Support</a>
+                </div>
+            </footer>
+        </div>
+    );
+}
