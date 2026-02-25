@@ -418,7 +418,7 @@ export default function TeamPerformanceDashboardPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <Card className="lg:col-span-1">
                     <CardHeader>
-                        <CardTitle className="text-sm font-semibold">TEAM WORKLOAD</CardTitle>
+                        <CardTitle className="text-sm font-semibold">INDIVIDUAL WORKLOAD</CardTitle>
                     </CardHeader>
                     <CardContent>
                         {isLoading ? (
