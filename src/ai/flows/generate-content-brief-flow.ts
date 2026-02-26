@@ -133,7 +133,7 @@ const generateContentBriefFlow = ai.defineFlow(
         return response.output;
       } catch (error: any) {
         console.error('Error in generateContentBriefFlow:', error);
-        throw new Error(\`[generateContentBriefFlow] Failed to generate content brief. Detail: \${error.message || 'Unknown error'}\`);
+        throw new Error('[generateContentBriefFlow] Failed to generate content brief. Detail: ' + (error.message || 'Unknown error'));
       }
     }
 );
