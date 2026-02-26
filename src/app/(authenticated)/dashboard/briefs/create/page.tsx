@@ -1,4 +1,3 @@
-
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -16,11 +15,10 @@ import { createBlogBrief, getUserWorkspaces, type Workspace } from '@/lib/fireba
 import { generateContentBrief, type GenerateContentBriefInput, type GenerateContentBriefOutput } from '@/ai/flows/generate-content-brief-flow';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, Search, MessageSquare, ChevronRight } from 'lucide-radix';
+import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, Search, MessageSquare, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useRouter } from 'next/navigation';
-import { Calendar as CalendarIcon } from "lucide-react"
 import { format } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -41,7 +39,13 @@ const briefGenerationSchema = z.object({
 
 type BriefGenerationFormValues = z.infer<typeof briefGenerationSchema>;
 
-function BriefResultDisplay({ brief, onSave, isSaving }: { brief: GenerateContentBriefOutput, onSave: () => void, isSaving: boolean }) {
+interface BriefResultDisplayProps {
+    brief: GenerateContentBriefOutput;
+    onSave: () => void;
+    isSaving: boolean;
+}
+
+const BriefResultDisplay: React.FC<BriefResultDisplayProps> = ({ brief, onSave, isSaving }) => {
     return (
         <Card className="shadow-lg rounded-xl mt-8">
             <CardHeader>
@@ -113,7 +117,7 @@ function BriefResultDisplay({ brief, onSave, isSaving }: { brief: GenerateConten
             </CardContent>
         </Card>
     );
-}
+};
 
 export default function BriefWriterPage() {
   const { toast } = useToast();
