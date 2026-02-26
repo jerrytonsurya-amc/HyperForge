@@ -30,19 +30,13 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   {
-    title: 'Dashboard',
-    href: '/dashboard',
-    icon: BarChart3,
-    allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
-  },
-  {
     title: 'My Work',
     href: '/dashboard/my-work',
     icon: Briefcase,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {
-    title: 'Team Dashboard',
+    title: 'Dashboard',
     href: '/dashboard/team-dashboard',
     icon: Users,
     allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],

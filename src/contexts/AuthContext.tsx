@@ -25,7 +25,6 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const PUBLIC_PATHS = ['/login']; 
-const DEFAULT_AUTHENTICATED_REDIRECT = '/dashboard';
 const DEFAULT_UNAUTHENTICATED_REDIRECT = '/login'; 
 
 export const ROLES = {
@@ -170,11 +169,33 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
     if (!loading && pathname && isMounted && searchParams) { 
       const isPublicPath = PUBLIC_PATHS.includes(pathname);
       const isRootPath = pathname === "/";
+      const isDashboardRoot = pathname === '/dashboard';
       const currentInviteToken = searchParams.get('inviteToken');
 
       if (user) { 
-        if (isPublicPath || isRootPath) {
-           router.replace(DEFAULT_AUTHENTICATED_REDIRECT + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
+        if (isPublicPath || isRootPath || isDashboardRoot) {
+           let redirectTo: string;
+            if (userRole) {
+                switch(userRole) {
+                    case ROLES.ADMIN:
+                    case ROLES.REVIEWER:
+                        redirectTo = '/dashboard/team-dashboard';
+                        break;
+                    case ROLES.WRITER:
+                        redirectTo = '/dashboard/ai-blog-writer';
+                        break;
+                    case ROLES.COMPLIANCE:
+                        redirectTo = '/dashboard/workspaces';
+                        break;
+                    default:
+                        redirectTo = '/dashboard/workspaces'; // Fallback for other roles.
+                        break;
+                }
+            } else {
+                // No role yet, probably new user. Let them see their (empty) workspaces.
+                redirectTo = '/dashboard/workspaces';
+            }
+           router.replace(redirectTo + (currentInviteToken ? `?inviteToken=${currentInviteToken}` : ''));
         }
         
       } else { 
