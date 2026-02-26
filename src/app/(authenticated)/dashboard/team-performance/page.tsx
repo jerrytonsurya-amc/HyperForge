@@ -3,7 +3,7 @@
 
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { getAllBlogsForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type WorkspaceMember } from '@/lib/firebase/firestoreService';
+import { getAllBlogsForAdmin, getAllWorkspaceMembersForAdmin, type BlogDocument, type WorkspaceMember, getAllWorkspacesForAdmin, type Workspace } from '@/lib/firebase/firestoreService';
 import { Timestamp } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -31,7 +31,11 @@ import {
   Legend,
   Tooltip,
 } from 'recharts';
-import { differenceInDays } from 'date-fns';
+import { differenceInDays, addDays, format } from 'date-fns';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { DateRange } from 'react-day-picker';
+import { cn } from '@/lib/utils';
 
 
 const stageLevelItemsData = [
@@ -89,8 +93,51 @@ export default function TeamPerformanceDashboardPage() {
         queryFn: getAllWorkspaceMembersForAdmin,
     });
 
+    const { data: workspaces, isLoading: workspacesLoading } = useQuery<Workspace[], Error>({
+        queryKey: ['allWorkspacesAdminForPerformance'],
+        queryFn: getAllWorkspacesForAdmin,
+    });
+
+    const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<string>('all');
+    const [dateRange, setDateRange] = useState<DateRange | undefined>({
+      from: addDays(new Date(), -29),
+      to: new Date(),
+    });
+
+    const filteredBlogs = useMemo(() => {
+        if (!allBlogs) return [];
+
+        let blogs = allBlogs;
+
+        if (selectedWorkspaceId !== 'all') {
+            blogs = blogs.filter(b => b.workspaceId === selectedWorkspaceId);
+        }
+
+        if (dateRange?.from) {
+            const from = dateRange.from;
+            const to = dateRange.to || new Date();
+            const toEndDate = new Date(to.getTime());
+            toEndDate.setHours(23, 59, 59, 999);
+
+            blogs = blogs.filter(blog => {
+                const activityDate = (blog.createdAt as Timestamp)?.toDate();
+                return activityDate && activityDate >= from && activityDate <= toEndDate;
+            });
+        }
+        
+        return blogs;
+    }, [allBlogs, selectedWorkspaceId, dateRange]);
+    
+    const filteredMembers = useMemo(() => {
+        if (!allMembers) return [];
+        if (selectedWorkspaceId !== 'all') {
+            return allMembers.filter(m => m.workspaceId === selectedWorkspaceId);
+        }
+        return allMembers;
+    }, [allMembers, selectedWorkspaceId]);
+
     const metrics = useMemo(() => {
-        if (!allBlogs) {
+        if (!filteredBlogs) {
             return {
                 toDo: 0,
                 inProgress: 0,
@@ -99,14 +146,14 @@ export default function TeamPerformanceDashboardPage() {
             };
         }
 
-        const toDo = allBlogs.filter(b => b.reviewStatus === 'brief').length;
-        const inProgress = allBlogs.filter(b => b.reviewStatus === 'inReview').length;
-        const published = allBlogs.filter(b => b.complianceStatus === 'published').length;
+        const toDo = filteredBlogs.filter(b => b.reviewStatus === 'brief').length;
+        const inProgress = filteredBlogs.filter(b => b.reviewStatus === 'inReview').length;
+        const published = filteredBlogs.filter(b => b.complianceStatus === 'published').length;
 
-        // For TAT calculation:
-        const blogsMap = new Map<string, BlogDocument>(allBlogs.map(b => [b.id, b]));
+        // For TAT calculation, we need to look up briefs in the unfiltered list
+        const blogsMap = new Map<string, BlogDocument>((allBlogs || []).map(b => [b.id, b]));
 
-        const publishedFromBriefs = allBlogs.filter(
+        const publishedFromBriefs = filteredBlogs.filter(
             b => b.complianceStatus === 'published' && b.publishedAt && b.briefId && blogsMap.has(b.briefId)
         );
 
@@ -132,14 +179,14 @@ export default function TeamPerformanceDashboardPage() {
             published,
             avgTat: totalDays,
         };
-    }, [allBlogs]);
+    }, [filteredBlogs, allBlogs]);
 
     const workflowData = useMemo(() => {
-        if (!allBlogs) return [];
+        if (!filteredBlogs) return [];
     
         const now = new Date();
     
-        return allBlogs.map(blog => {
+        return filteredBlogs.map(blog => {
             let seoStatus: boolean | { status: 'alert', value: number } = false;
             let contentStatus: boolean | { status: 'alert', value: number } = false;
             let complianceStatus: boolean | { status: 'alert', value: number } = false;
@@ -204,7 +251,7 @@ export default function TeamPerformanceDashboardPage() {
 
             // TOTAL TAT
             if (blog.complianceStatus === 'published' && blog.publishedAt) {
-                const briefCreatedAt = allBlogs.find(b => b.id === blog.briefId)?.createdAt;
+                const briefCreatedAt = (allBlogs || []).find(b => b.id === blog.briefId)?.createdAt;
                 const startDate = briefCreatedAt || blog.createdAt;
                 if (startDate) {
                     totalTat = differenceInDays(blog.publishedAt.toDate(), startDate.toDate());
@@ -224,15 +271,15 @@ export default function TeamPerformanceDashboardPage() {
                 status,
             };
         });
-    }, [allBlogs]);
+    }, [filteredBlogs, allBlogs]);
 
     const teamWorkload = useMemo(() => {
-        if (!allBlogs || !allMembers) return [];
+        if (!filteredBlogs || !filteredMembers) return [];
     
         let unassignedCount = 0;
         const briefCounts = new Map<string, number>();
     
-        allBlogs.forEach(blog => {
+        filteredBlogs.forEach(blog => {
             if (blog.reviewStatus === 'brief') {
                 if (blog.userId) {
                     briefCounts.set(blog.userId, (briefCounts.get(blog.userId) || 0) + 1);
@@ -243,7 +290,7 @@ export default function TeamPerformanceDashboardPage() {
         });
     
         const uniqueMembers = new Map<string, string>();
-        allMembers.forEach(member => {
+        filteredMembers.forEach(member => {
             if (!uniqueMembers.has(member.userId)) {
                 uniqueMembers.set(member.userId, member.email);
             }
@@ -264,10 +311,10 @@ export default function TeamPerformanceDashboardPage() {
         
         return finalWorkload;
     
-    }, [allBlogs, allMembers]);
+    }, [filteredBlogs, filteredMembers]);
 
     const teamStageCounts = useMemo(() => {
-        if (!allBlogs) {
+        if (!filteredBlogs) {
             return {
                 brief: 0,
                 contentReview: 0,
@@ -285,7 +332,7 @@ export default function TeamPerformanceDashboardPage() {
             published: 0,
         };
 
-        allBlogs.forEach(blog => {
+        filteredBlogs.forEach(blog => {
             if (blog.complianceStatus === 'published') {
                 counts.published++;
             } else if (blog.complianceStatus === 'compliant') {
@@ -301,7 +348,7 @@ export default function TeamPerformanceDashboardPage() {
 
         return counts;
 
-    }, [allBlogs]);
+    }, [filteredBlogs]);
 
     const blogsByStageChartData = useMemo(() => {
         if (!teamStageCounts) return [];
@@ -313,7 +360,7 @@ export default function TeamPerformanceDashboardPage() {
         ].filter(item => item.value > 0);
     }, [teamStageCounts]);
 
-    const isLoading = blogsLoading || membersLoading;
+    const isLoading = blogsLoading || membersLoading || workspacesLoading;
 
     return (
         <div className="space-y-6">
@@ -321,40 +368,63 @@ export default function TeamPerformanceDashboardPage() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
                 <h1 className="text-2xl font-headline font-semibold">Team Performance Dashboard</h1>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button variant="outline">All Product Categories</Button>
-                    <Select defaultValue="all-teams">
-                        <SelectTrigger className="w-[180px]">
-                            <SelectValue placeholder="All Teams" />
+                    <Select value={selectedWorkspaceId} onValueChange={setSelectedWorkspaceId} disabled={isLoading}>
+                        <SelectTrigger className="w-[200px]">
+                            <SelectValue placeholder="Select Workspace" />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="all-teams">All Teams</SelectItem>
-                            <SelectItem value="team-a">Team A</SelectItem>
-                            <SelectItem value="team-b">Team B</SelectItem>
+                            <SelectItem value="all">All Workspaces</SelectItem>
+                            {workspaces?.map((ws) => (
+                                <SelectItem key={ws.id} value={ws.id}>
+                                    {ws.name}
+                                </SelectItem>
+                            ))}
                         </SelectContent>
                     </Select>
-                     <Select defaultValue="all-types">
-                        <SelectTrigger className="w-[150px]">
-                            <SelectValue placeholder="Page Type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="all-types">Page Type</SelectItem>
-                            <SelectItem value="blog">Blog Post</SelectItem>
-                            <SelectItem value="landing">Landing Page</SelectItem>
-                        </SelectContent>
-                    </Select>
-                    <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        Last 30 Day
-                    </Button>
+                    <Popover>
+                        <PopoverTrigger asChild>
+                        <Button
+                            variant={"outline"}
+                            className={cn(
+                            "w-[260px] justify-start text-left font-normal",
+                            !dateRange && "text-muted-foreground"
+                            )}
+                        >
+                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            {dateRange?.from ? (
+                            dateRange.to ? (
+                                <>
+                                {format(dateRange.from, "LLL dd, y")} -{" "}
+                                {format(dateRange.to, "LLL dd, y")}
+                                </>
+                            ) : (
+                                format(dateRange.from, "LLL dd, y")
+                            )
+                            ) : (
+                            <span>Pick a date</span>
+                            )}
+                        </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-auto p-0" align="end">
+                        <Calendar
+                            initialFocus
+                            mode="range"
+                            defaultMonth={dateRange?.from}
+                            selected={dateRange}
+                            onSelect={setDateRange}
+                            numberOfMonths={2}
+                        />
+                        </PopoverContent>
+                    </Popover>
                 </div>
             </div>
 
             {/* Stat Cards */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <StatCard title="To Do" value={metrics.toDo.toString()} icon={List} isLoading={blogsLoading} />
-                <StatCard title="In Progress" value={metrics.inProgress.toString()} icon={Clock} isLoading={blogsLoading} subtext={`${metrics.inProgress} units in review`} />
-                <StatCard title="Published" value={metrics.published.toString()} icon={CheckCircle} isLoading={blogsLoading} />
-                <StatCard title="Avg. TAT" value={`${metrics.avgTat} Days`} icon={CalendarIcon} isLoading={blogsLoading} />
+                <StatCard title="To Do" value={metrics.toDo.toString()} icon={List} isLoading={isLoading} />
+                <StatCard title="In Progress" value={metrics.inProgress.toString()} icon={Clock} isLoading={isLoading} subtext={`${metrics.inProgress} units in review`} />
+                <StatCard title="Published" value={metrics.published.toString()} icon={CheckCircle} isLoading={isLoading} />
+                <StatCard title="Avg. TAT" value={`${metrics.avgTat} Days`} icon={CalendarIcon} isLoading={isLoading} />
             </div>
 
             {/* Workflow Tracking */}
@@ -389,7 +459,7 @@ export default function TeamPerformanceDashboardPage() {
                             </TableRow>
                         </TableHeader>
                         <TableBody>
-                            {blogsLoading ? (
+                            {isLoading ? (
                                 <TableRow>
                                     <TableCell colSpan={10} className="h-24 text-center">
                                         <Loader2 className="mx-auto h-6 w-6 animate-spin text-muted-foreground" />
