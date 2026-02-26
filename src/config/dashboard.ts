@@ -54,6 +54,12 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER],
   },
   {
+    title: 'Brief Writer',
+    href: '/dashboard/briefs/create',
+    icon: ClipboardList,
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
+  },
+  {
     title: 'AI Blog Writer',
     href: '/dashboard/ai-blog-writer',
     icon: PenSquare,
