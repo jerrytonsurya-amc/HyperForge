@@ -208,7 +208,7 @@ export default function BriefWriterPage() {
 
           await createBlogBrief(formValues.workspaceId, currentUser.uid, currentUser.email, briefToSave);
           
-          toast({title: "Brief Saved!", description: 'The brief "' + briefToSave.title + '" has been saved to your workspace.'});
+          toast({title: "Brief Saved!", description: "The brief '" + briefToSave.title + "' has been saved to your workspace."});
           queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', formValues.workspaceId] });
           setGenerationResult(null); // Clear result after saving
           router.push('/dashboard/workspaces/' + formValues.workspaceId);
@@ -220,7 +220,7 @@ export default function BriefWriterPage() {
       }
   };
 
-  if (authLoading || (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
+  if (authLoading || (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
