@@ -1,3 +1,4 @@
+
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -24,7 +25,6 @@ import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 
-
 const briefGenerationSchema = z.object({
   topic: z.string().min(5, { message: 'Topic must be at least 5 characters.' }),
   primaryKeywords: z.string().min(2, { message: 'Please provide at least one primary keyword.' }),
@@ -47,77 +47,81 @@ interface BriefResultDisplayProps {
 
 const BriefResultDisplay: React.FC<BriefResultDisplayProps> = ({ brief, onSave, isSaving }) => {
     return (
-        <Card className="shadow-lg rounded-xl mt-8">
-            <CardHeader>
-                <CardTitle className="text-2xl flex items-center gap-2"><CheckCircle className="h-6 w-6 text-green-500" /> Brief Generated</CardTitle>
-                <CardDescription>Review the AI-generated brief below. You can save it to your selected workspace.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <Accordion type="multiple" defaultValue={['outline', 'titles']} className="w-full space-y-2">
-                    <AccordionItem value="titles">
-                        <AccordionTrigger className="font-semibold text-base">Title Suggestions</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.titleSuggestions.map((title, i) => <li key={i}>{title}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
+        <div className="mt-8">
+            <Card className="shadow-lg rounded-xl">
+                <CardHeader>
+                    <CardTitle className="text-2xl flex items-center gap-2"><CheckCircle className="h-6 w-6 text-green-500" /> Brief Generated</CardTitle>
+                    <CardDescription>Review the AI-generated brief below. You can save it to your selected workspace.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <Accordion type="multiple" defaultValue={['outline', 'titles']} className="w-full space-y-2">
+                        <AccordionItem value="titles">
+                            <AccordionTrigger className="font-semibold text-base">Title Suggestions</AccordionTrigger>
+                            <AccordionContent>
+                                <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+                                    {brief.titleSuggestions.map((title, i) => <li key={i}>{title}</li>)}
+                                </ul>
+                            </AccordionContent>
+                        </AccordionItem>
 
-                    <AccordionItem value="keywords">
-                        <AccordionTrigger className="font-semibold text-base">SEO Keywords</AccordionTrigger>
-                        <AccordionContent>
-                           <p className="font-medium">Primary Keyword: <span className="font-normal text-muted-foreground">{brief.suggestedPrimaryKeyword}</span></p>
-                           <p className="font-medium mt-2">Secondary Keywords:</p>
-                           <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.suggestedSecondaryKeywords.map((kw, i) => <li key={i}>{kw}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
+                        <AccordionItem value="keywords">
+                            <AccordionTrigger className="font-semibold text-base">SEO Keywords</AccordionTrigger>
+                            <AccordionContent>
+                                <p className="font-medium">Primary Keyword: <span className="font-normal text-muted-foreground">{brief.suggestedPrimaryKeyword}</span></p>
+                                <p className="font-medium mt-2">Secondary Keywords:</p>
+                                <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+                                    {brief.suggestedSecondaryKeywords.map((kw, i) => <li key={i}>{kw}</li>)}
+                                </ul>
+                            </AccordionContent>
+                        </AccordionItem>
 
-                    <AccordionItem value="outline">
-                        <AccordionTrigger className="font-semibold text-base">Detailed Content Outline</AccordionTrigger>
-                        <AccordionContent className="prose prose-sm dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: brief.detailedContentOutline.replace(/\n/g, '<br />') }} />
-                    </AccordionContent>
-                    </AccordionItem>
+                        <AccordionItem value="outline">
+                            <AccordionTrigger className="font-semibold text-base">Detailed Content Outline</AccordionTrigger>
+                            <AccordionContent className="prose prose-sm dark:prose-invert max-w-none">
+                                <div dangerouslySetInnerHTML={{ __html: brief.detailedContentOutline.replace(/\n/g, '<br />') }} />
+                            </AccordionContent>
+                        </AccordionItem>
 
-                    <AccordionItem value="talking-points">
-                        <AccordionTrigger className="font-semibold text-base">Key Talking Points</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.keyTalkingPoints.map((point, i) => <li key={i}>{point}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-                    
-                    <AccordionItem value="seo-recs">
-                        <AccordionTrigger className="font-semibold text-base">SEO Recommendations</AccordionTrigger>
-                        <AccordionContent className="whitespace-pre-wrap text-muted-foreground">{brief.seoRecommendations}</AccordionContent>
-                    </AccordionItem>
+                        <AccordionItem value="talking-points">
+                            <AccordionTrigger className="font-semibold text-base">Key Talking Points</AccordionTrigger>
+                            <AccordionContent>
+                                <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+                                    {brief.keyTalkingPoints.map((point, i) => <li key={i}>{point}</li>)}
+                                </ul>
+                            </AccordionContent>
+                        </AccordionItem>
+                        
+                        <AccordionItem value="seo-recs">
+                            <AccordionTrigger className="font-semibold text-base">SEO Recommendations</AccordionTrigger>
+                            <AccordionContent className="whitespace-pre-wrap text-muted-foreground">{brief.seoRecommendations}</AccordionContent>
+                        </AccordionItem>
 
-                    <AccordionItem value="faq">
-                        <AccordionTrigger className="font-semibold text-base">FAQ Section</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="space-y-3">
-                                {brief.faqSection.map((faq, i) => (
-                                    <li key={i}>
-                                        <p className="font-medium">{faq.question}</p>
-                                        <p className="text-muted-foreground text-sm">{faq.answer}</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
-            </CardContent>
-            <CardContent>
-                 <Button onClick={onSave} className="w-full" disabled={isSaving}>
-                    {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Save Brief to Workspace
-                </Button>
-            </CardContent>
-        </Card>
+                        <AccordionItem value="faq">
+                            <AccordionTrigger className="font-semibold text-base">FAQ Section</AccordionTrigger>
+                            <AccordionContent>
+                                <ul className="space-y-3">
+                                    {brief.faqSection.map((faq, i) => (
+                                        <li key={i}>
+                                            <p className="font-medium">{faq.question}</p>
+                                            <p className="text-muted-foreground text-sm">{faq.answer}</p>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </AccordionContent>
+                        </AccordionItem>
+                    </Accordion>
+                </CardContent>
+                <CardContent>
+                    <Button onClick={onSave} className="w-full" disabled={isSaving}>
+                        {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                        Save Brief to Workspace
+                    </Button>
+                </CardContent>
+            </Card>
+        </div>
     );
 };
+
 
 export default function BriefWriterPage() {
   const { toast } = useToast();
@@ -219,7 +223,7 @@ export default function BriefWriterPage() {
       } finally {
           setIsSaving(false);
       }
-  }
+  };
 
   if (authLoading || (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole))) {
     return (
@@ -328,7 +332,7 @@ export default function BriefWriterPage() {
       )}
       
       {generationResult && (
-          <BriefResultDisplay brief={generationResult} onSave={handleSaveBrief} isSaving={isSaving} />
+        <BriefResultDisplay brief={generationResult} onSave={handleSaveBrief} isSaving={isSaving} />
       )}
     </div>
   );
