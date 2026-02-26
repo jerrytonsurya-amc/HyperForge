@@ -1,4 +1,3 @@
-
 'use client';
 
 import { Button } from '@/components/ui/button';
@@ -8,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getUserWorkspaces, assignBlogToWorkspace, type Workspace } from '@/lib/firebase/firestoreService';
-import { generateBlogFromPrompt, type GenerateBlogFromPromptInput } from '@/ai/flows/generate-blog-from-prompt-flow';
+import { generateBlogPost, type GenerateBlogPostInput } from '@/ai/flows/generate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
 import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput } from '@/ai/flows/analyze-blog-metrics-flow';
 import React, { useState, useEffect } from 'react';
@@ -130,7 +129,14 @@ export default function BulkGeneratorPage() {
         
         try {
             // Step 1: Generate initial blog post
-            const generationResult = await generateBlogFromPrompt({ prompt: title, targetWordCount });
+            const generationResult = await generateBlogPost({
+              userId: currentUser.uid,
+              blogTitle: title,
+              primaryKeyword: title, // Using title as a sensible default
+              secondaryKeyword: '', // Defaulting to empty
+              tone: 'Informative', // Defaulting to a neutral tone
+              targetWordCount,
+            });
             
             // Step 2: Humanize the generated content
             const humanizeInput: AdvancedHumanizeTextInput = {
@@ -348,3 +354,4 @@ export default function BulkGeneratorPage() {
     </div>
   );
 }
+    
