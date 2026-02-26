@@ -225,6 +225,8 @@ const generateBlogPostPrompt = ai.definePrompt({
   **PRIORITY INSTRUCTIONS from Brand Guidelines:**
   {{{brandGuidelinesFileContent}}}
   {{/if}}
+  
+  Your final output must be a single JSON object containing 'metaTitle', 'metaDescription', and 'blogPostContent'.
   `,
 });
 

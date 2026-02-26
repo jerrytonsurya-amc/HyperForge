@@ -218,6 +218,8 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 **PRIORITY INSTRUCTIONS from Brand Guidelines:**
 {{{brandGuidelinesFileContent}}}
 {{/if}}
+
+Your final output must be a single JSON object containing 'metaTitle', 'metaDescription', and 'blogPostContent'.
 `,
 });
 
