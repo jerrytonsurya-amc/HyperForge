@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview An AI agent for generating comprehensive content briefs.
@@ -16,16 +15,16 @@ const GenerateContentBriefInputSchema = z.object({
   topic: z.string().describe('The main topic of the article.'),
   primaryKeywords: z.string().describe('Comma-separated list of primary keywords to target.'),
   targetAudience: z.string().describe('A description of the target audience.'),
-  contentLength: z.number().optional().describe('The desired content length in words.'),
-  tone: z.string().optional().describe('The desired tone of the article (e.g., Casual, Professional, Humorous).'),
-  purpose: z.string().optional().describe('The main purpose or goal of the article (e.g., Inform, Persuade, Entertain).'),
-  competitorUrls: z.string().optional().describe('A string containing up to 3 competitor URLs, one per line.'),
+  contentLength: z.coerce.number().int().positive().min(100).optional(),
+  tone: z.string().optional(),
+  purpose: z.string().optional(),
+  competitorUrls: z.string().optional(),
 });
 export type GenerateContentBriefInput = z.infer<typeof GenerateContentBriefInputSchema>;
 
 const GenerateContentBriefOutputSchema = z.object({
   titleSuggestions: z.array(z.string()).describe('3-5 compelling, SEO-friendly title suggestions.'),
-  detailedContentOutline: z.string().describe('A full Markdown-formatted content structure with H2s, H3s, and bullet points for a logical flow.'),
+  detailedContentOutline: z.string().describe('A plain text content structure with indentation for a logical flow.'),
   keyTalkingPoints: z.array(z.string()).describe('A list of crucial facts, arguments, or data points that must be included in the article.'),
   seoRecommendations: z.string().describe('Actionable advice on keyword integration, internal linking, and other on-page SEO tactics.'),
   faqSection: z.array(z.object({
@@ -110,7 +109,7 @@ Generate a comprehensive brief based on your expert knowledge of the topic.
 1.  **titleSuggestions**: Provide 3-5 compelling, SEO-friendly title suggestions.
 2.  **suggestedPrimaryKeyword**: From the user's list, identify and return the single most important primary keyword.
 3.  **suggestedSecondaryKeywords**: Suggest 3-5 highly relevant secondary and LSI keywords.
-4.  **detailedContentOutline**: Create a full content outline in Markdown. It must be logical and comprehensive, using H2s for main sections and H3s for sub-points. Include bullet points under headings to specify what to cover. The goal is a clear roadmap for the writer.
+4.  **detailedContentOutline**: Create a full content outline as plain text. Use indentation to create a hierarchy for sections and sub-points. Do not use any Markdown formatting like '##' or '*'.
 5.  **keyTalkingPoints**: List crucial facts, statistics, arguments, or unique angles that absolutely must be included to make the article stand out.
 6.  **seoRecommendations**: Provide actionable advice on keyword integration, internal linking, and other on-page SEO tactics.
 7.  **faqSection**: Propose a list of 3-5 relevant "Frequently Asked Questions" with concise answers that could be added at the end of the article.
@@ -134,7 +133,7 @@ const generateContentBriefFlow = ai.defineFlow(
         return response.output;
       } catch (error: any) {
         console.error('Error in generateContentBriefFlow:', error);
-        throw new Error(`[generateContentBriefFlow] Failed to generate content brief. Detail: ${error.message || 'Unknown error'}`);
+        throw new Error(\`[generateContentBriefFlow] Failed to generate content brief. Detail: \${error.message || 'Unknown error'}\`);
       }
     }
 );

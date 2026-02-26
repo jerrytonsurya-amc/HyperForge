@@ -1,11 +1,10 @@
-
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage, FormDescription } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -77,8 +76,10 @@ const BriefResultDisplay: React.FC<BriefResultDisplayProps> = ({ brief, onSave, 
 
                         <AccordionItem value="outline">
                             <AccordionTrigger className="font-semibold text-base">Detailed Content Outline</AccordionTrigger>
-                            <AccordionContent className="prose prose-sm dark:prose-invert max-w-none">
-                                <div dangerouslySetInnerHTML={{ __html: brief.detailedContentOutline.replace(/\n/g, '<br />') }} />
+                            <AccordionContent>
+                                <div className="whitespace-pre-wrap text-sm text-muted-foreground font-sans">
+                                    {brief.detailedContentOutline}
+                                </div>
                             </AccordionContent>
                         </AccordionItem>
 
@@ -111,12 +112,12 @@ const BriefResultDisplay: React.FC<BriefResultDisplayProps> = ({ brief, onSave, 
                         </AccordionItem>
                     </Accordion>
                 </CardContent>
-                <CardContent>
+                <CardFooter>
                     <Button onClick={onSave} className="w-full" disabled={isSaving}>
                         {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                         Save Brief to Workspace
                     </Button>
-                </CardContent>
+                </CardFooter>
             </Card>
         </div>
     );
@@ -144,6 +145,7 @@ export default function BriefWriterPage() {
         purpose: '',
         competitorUrls: '',
         workspaceId: '',
+        dueDate: undefined,
     },
   });
 
@@ -197,29 +199,21 @@ export default function BriefWriterPage() {
       try {
           const formValues = form.getValues();
           
-          let combinedStructure = `## Content Outline\n${generationResult.detailedContentOutline}`;
-          combinedStructure += `\n\n## Key Talking Points\n- ${generationResult.keyTalkingPoints.join('\n- ')}`;
-          combinedStructure += `\n\n## SEO Recommendations\n${generationResult.seoRecommendations}`;
-          combinedStructure += `\n\n## FAQ Section\n`;
-          generationResult.faqSection.forEach(faq => {
-              combinedStructure += `### ${faq.question}\n${faq.answer}\n`;
-          });
-          
           const briefToSave = {
               title: generationResult.titleSuggestions[0],
               primaryKeyword: generationResult.suggestedPrimaryKeyword,
               secondaryKeyword: generationResult.suggestedSecondaryKeywords.join(', '),
               targetWordCount: formValues.contentLength || 1000,
-              blogStructure: combinedStructure,
+              blogStructure: generationResult.detailedContentOutline,
               dueDate: formValues.dueDate,
           };
 
           await createBlogBrief(formValues.workspaceId, currentUser.uid, currentUser.email, briefToSave);
           
-          toast({title: "Brief Saved!", description: `The brief "${briefToSave.title}" has been saved to your workspace.`});
+          toast({title: "Brief Saved!", description: \`The brief "\${briefToSave.title}" has been saved to your workspace.\`});
           queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', formValues.workspaceId] });
           setGenerationResult(null); // Clear result after saving
-          router.push(`/dashboard/workspaces/${formValues.workspaceId}`);
+          router.push(\`/dashboard/workspaces/\${formValues.workspaceId}\`);
 
       } catch(error: any) {
           toast({ title: "Save Failed", description: error.message, variant: "destructive"});
@@ -258,15 +252,15 @@ export default function BriefWriterPage() {
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <FormField control={form.control} name="contentLength" render={({ field }) => (
-                    <FormItem><FormLabel>Desired Length (words)</FormLabel><FormControl><Input type="number" placeholder="e.g., 1500" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Desired Length (words)</FormLabel><FormControl><Input type="number" placeholder="e.g., 1500" {...field} value={field.value ?? ''} onChange={e => field.onChange(e.target.value === '' ? undefined : Number(e.target.value))} /></FormControl><FormMessage /></FormItem>
                 )} />
                  <FormField control={form.control} name="tone" render={({ field }) => (
-                    <FormItem><FormLabel>Tone</FormLabel><FormControl><Input placeholder="e.g., Professional, Casual, Humorous" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Tone</FormLabel><FormControl><Input placeholder="e.g., Professional, Casual, Humorous" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>
                 )} />
               </div>
               
                <FormField control={form.control} name="purpose" render={({ field }) => (
-                    <FormItem><FormLabel>Purpose of Article</FormLabel><FormControl><Input placeholder="e.g., To inform readers about new trends, to persuade them to try a service" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Purpose of Article</FormLabel><FormControl><Input placeholder="e.g., To inform readers about new trends, to persuade them to try a service" {...field} value={field.value ?? ''} /></FormControl><FormMessage /></FormItem>
                 )} />
 
               <FormField control={form.control} name="competitorUrls" render={({ field }) => (
@@ -279,7 +273,7 @@ export default function BriefWriterPage() {
                             </Tooltip>
                         </TooltipProvider>
                       </FormLabel>
-                      <FormControl><Textarea rows={3} placeholder="https://example.com/competitor-1&#x0a;https://example.com/competitor-2" {...field} /></FormControl>
+                      <FormControl><Textarea rows={3} placeholder="https://example.com/competitor-1&#x0a;https://example.com/competitor-2" {...field} value={field.value ?? ''} /></FormControl>
                       <FormMessage />
                   </FormItem>
               )} />
