@@ -60,12 +60,6 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {
-    title: 'Prompt Blog Writer',
-    href: '/dashboard/prompt-writer',
-    icon: TextQuote,
-    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
-  },
-  {
     title: 'Bulk Generator',
     href: '/dashboard/bulk-generator',
     icon: LayoutList,
