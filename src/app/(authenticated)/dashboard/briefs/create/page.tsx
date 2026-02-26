@@ -148,7 +148,7 @@ export default function BriefWriterPage() {
   });
 
   useEffect(() => {
-    if (!authLoading && userRole && ![ROLES.ADMIN, ROLES.WRITER].includes(userRole)) {
+    if (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
       router.replace('/dashboard');
     }
   }, [userRole, authLoading, router]);
