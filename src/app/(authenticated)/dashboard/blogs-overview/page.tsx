@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { CalendarIcon, TrendingUp, ClipboardList, FileClock, PieChart as PieChartIcon, CalendarDays, History, Loader2, AlertCircle, Search } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
+import { getGscConnectionDetails, type GscConnectionDetails, getUserBlogs, type BlogDocument } from '@/lib/firebase/firestoreService';
 import { fetchGscTopKeywordsReport, type GscKeywordReportRow } from '@/lib/gsc/actions';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -31,12 +31,6 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 
-
-const topPerformingBlogsData = [
-  { title: 'Top 10 Investment Plans', sessions: 12450, leads: 4200, revenue: 1200 },
-  { title: 'How to Save on Mortgage', sessions: 8920, leads: 3150, revenue: 2300 },
-  { title: 'Credit Card Hacks', sessions: 7100, leads: 2840, revenue: 2300 },
-];
 
 const requireRevisionData = [
   { title: 'Old Tax Laws 2022', sessions: '-15%', leads: 450, revenue: 100 },
@@ -173,9 +167,8 @@ export default function BlogsOverviewDashboard() {
           </Popover>
         </div>
       </div>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        <Card>
+      
+      <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div className="space-y-1">
               <CardTitle className="flex items-center gap-2 text-base font-semibold"><ClipboardList className="h-5 w-5" /> Top Keywords</CardTitle>
@@ -271,34 +264,7 @@ export default function BlogsOverviewDashboard() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold"><TrendingUp className="h-5 w-5" /> Top Performing Blogs</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Blog Title</TableHead>
-                  <TableHead className="text-right">Sessions</TableHead>
-                  <TableHead className="text-right">Leads</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topPerformingBlogsData.map((blog) => (
-                  <TableRow key={blog.title}>
-                    <TableCell className="font-medium">{blog.title}</TableCell>
-                    <TableCell className="text-right">{blog.sessions.toLocaleString()}</TableCell>
-                    <TableCell className="text-right">{blog.leads.toLocaleString()}</TableCell>
-                    <TableCell className="text-right">{blog.revenue.toLocaleString()}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-
+      <div className="grid gap-6 md:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base font-semibold"><FileClock className="h-5 w-5" /> Require Revision</CardTitle>
