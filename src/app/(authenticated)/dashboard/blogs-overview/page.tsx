@@ -34,19 +34,23 @@ import { Timestamp } from 'firebase/firestore';
 import { categorizeBlogTitles } from '@/ai/flows/categorize-blog-titles-flow';
 
 
-const recentBlogsData = [
-  { title: 'FD Interest Guide', created: '2023-12-01', published: '2023-12-15', owner: 'Shreyas', revisions: 3, lastRevision: '2023-12-15', status: 'LIVE' },
-  { title: 'Loan Tax Benefits', created: '2024-01-10', published: '2024-01-20', owner: 'Sujith', revisions: 5, lastRevision: '2024-01-20', status: 'LIVE' },
-  { title: 'Credit Score Tips', created: '2024-02-05', published: '-', owner: 'Vinay', revisions: 2, lastRevision: '2024-01-20', status: 'REVIEWING' },
-];
+const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
 
-const ownerColors: { [key: string]: string } = {
-  Shreyas: 'bg-blue-200',
-  Sujith: 'bg-yellow-200',
-  Vinay: 'bg-purple-200',
+const formatDate = (timestamp: Timestamp | Date | undefined): string => {
+  if (!timestamp) return "-";
+  const date = timestamp instanceof Timestamp ? timestamp.toDate() : timestamp;
+  return date.toLocaleDateString();
 };
 
-const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
+const getWorkflowStatus = (blog: BlogDocument): { text: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' } => {
+    if (blog.complianceStatus === 'published') return { text: 'Published', variant: 'default' };
+    if (blog.complianceStatus === 'nonCompliant' || blog.reviewStatus === 'rejected') return { text: 'Revision Needed', variant: 'destructive' };
+    if (blog.complianceStatus === 'compliant') return { text: 'Ready to Publish', variant: 'default' };
+    if (blog.reviewStatus === 'approved') return { text: 'Compliance Review', variant: 'secondary' };
+    if (blog.reviewStatus === 'inReview') return { text: 'Content Review', variant: 'secondary' };
+    if (blog.reviewStatus === 'brief') return { text: 'Brief', variant: 'outline' };
+    return { text: 'Draft', variant: 'outline' };
+};
 
 
 export default function BlogsOverviewDashboard() {
@@ -65,7 +69,7 @@ export default function BlogsOverviewDashboard() {
 
   const { data: allBlogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
     queryKey: ['allBlogsForOverview', user?.uid],
-    queryFn: () => getAllBlogsForAdmin(),
+    queryFn: getAllBlogsForAdmin,
     enabled: !!user,
   });
   
@@ -116,10 +120,7 @@ export default function BlogsOverviewDashboard() {
 
   const topKeywordsData = useMemo(() => {
     if (!gscKeywordsData) return [];
-    return gscKeywordsData.slice(0, 5).map(item => ({
-        keyword: item.keyword,
-        target: item.page,
-    }));
+    return gscKeywordsData.slice(0, 5);
   }, [gscKeywordsData]);
 
   const requireRevisionData = useMemo(() => {
@@ -160,6 +161,13 @@ export default function BlogsOverviewDashboard() {
       },
       enabled: !blogsLoading && publishedBlogTitles.length > 0,
   });
+  
+  const recentBlogs = useMemo(() => {
+    if (!allBlogs) return [];
+    return allBlogs
+      .sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0))
+      .slice(0, 5);
+  }, [allBlogs]);
 
 
   return (
@@ -302,9 +310,9 @@ export default function BlogsOverviewDashboard() {
                     {topKeywordsData.map((item, index) => (
                     <TableRow key={`${item.keyword}-${index}`}>
                         <TableCell className="font-medium">{item.keyword}</TableCell>
-                        <TableCell className="truncate max-w-xs" title={item.target}>
-                            <a href={item.target} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                                {item.target}
+                        <TableCell className="truncate max-w-xs" title={item.page}>
+                            <a href={item.page} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                                {item.page}
                             </a>
                         </TableCell>
                     </TableRow>
@@ -495,39 +503,51 @@ export default function BlogsOverviewDashboard() {
             <TableHeader>
               <TableRow>
                 <TableHead>Blog Title</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead>Published</TableHead>
                 <TableHead>Owner</TableHead>
-                <TableHead>No. of Revisions</TableHead>
-                <TableHead>Last Revision</TableHead>
+                <TableHead>Last Updated</TableHead>
                 <TableHead>Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {recentBlogsData.map((blog) => (
-                <TableRow key={blog.title}>
-                  <TableCell className="font-medium">{blog.title}</TableCell>
-                  <TableCell>{blog.created}</TableCell>
-                  <TableCell>{blog.published}</TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                       <Avatar className="h-6 w-6">
-                        <AvatarFallback className={cn("text-xs", ownerColors[blog.owner])}>
-                            {blog.owner.charAt(0)}
-                        </AvatarFallback>
-                       </Avatar>
-                       {blog.owner}
-                    </div>
-                  </TableCell>
-                  <TableCell>{blog.revisions}</TableCell>
-                  <TableCell>{blog.lastRevision}</TableCell>
-                  <TableCell>
-                    <Badge variant={blog.status === 'LIVE' ? 'default' : 'secondary'}>
-                      {blog.status}
-                    </Badge>
+              {blogsLoading ? (
+                Array.from({ length: 3 }).map((_, index) => (
+                  <TableRow key={index}>
+                    <TableCell colSpan={4} className="h-12 text-center">
+                      <Loader2 className="mx-auto h-4 w-4 animate-spin" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : recentBlogs.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={4} className="h-24 text-center">
+                    No recent blogs to display.
                   </TableCell>
                 </TableRow>
-              ))}
+              ) : (
+                recentBlogs.map((blog) => {
+                  const status = getWorkflowStatus(blog);
+                  const ownerName = blog.writerName || 'N/A';
+                  return (
+                    <TableRow key={blog.id}>
+                      <TableCell className="font-medium">{blog.title}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Avatar className="h-6 w-6">
+                            <AvatarFallback className="text-xs">
+                              {ownerName.charAt(0)}
+                            </AvatarFallback>
+                          </Avatar>
+                          {ownerName}
+                        </div>
+                      </TableCell>
+                      <TableCell>{formatDate(blog.updatedAt)}</TableCell>
+                      <TableCell>
+                        <Badge variant={status.variant}>{status.text}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
             </TableBody>
           </Table>
         </CardContent>
@@ -535,4 +555,3 @@ export default function BlogsOverviewDashboard() {
     </div>
   );
 }
-
