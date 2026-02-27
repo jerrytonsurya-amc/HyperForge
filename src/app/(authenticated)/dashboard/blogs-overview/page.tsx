@@ -17,7 +17,7 @@ import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { CalendarIcon, TrendingUp, ClipboardList, FileClock, PieChart as PieChartIcon, CalendarDays, History, Loader2, AlertCircle, Search } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getGscConnectionDetails, type GscConnectionDetails, getUserBlogs, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { getGscConnectionDetails, type GscConnectionDetails, getAllBlogsForAdmin, type BlogDocument } from '@/lib/firebase/firestoreService';
 import { fetchGscTopKeywordsReport, type GscKeywordReportRow } from '@/lib/gsc/actions';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -30,12 +30,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Timestamp } from 'firebase/firestore';
 
-
-const requireRevisionData = [
-  { title: 'Old Tax Laws 2022', sessions: '-15%', leads: 450, revenue: 100 },
-  { title: 'Deprecated API Guide', sessions: '-40%', leads: 1200, revenue: 150 },
-];
 
 const distributionData = [
   { name: 'Fixed Deposit', value: 156 },
@@ -81,6 +77,12 @@ export default function BlogsOverviewDashboard() {
     queryFn: () => user?.uid ? getGscConnectionDetails(user.uid) : null,
     enabled: !!user,
   });
+
+  const { data: allBlogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
+    queryKey: ['allBlogsForOverview', user?.uid],
+    queryFn: () => getAllBlogsForAdmin(),
+    enabled: !!user,
+  });
   
   useEffect(() => {
     if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0 && !selectedGscSiteUrl) {
@@ -109,6 +111,26 @@ export default function BlogsOverviewDashboard() {
         target: item.page,
     }));
   }, [gscKeywordsData]);
+
+  const requireRevisionData = useMemo(() => {
+    if (!allBlogs) return [];
+
+    const ninetyDaysAgo = new Date();
+    ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+
+    return allBlogs
+      .filter(blog => {
+        const lastUpdated = (blog.updatedAt as Timestamp)?.toDate();
+        // Check if blog is published and if the last update was more than 90 days ago.
+        return blog.complianceStatus === 'published' && lastUpdated && lastUpdated < ninetyDaysAgo;
+      })
+      .map(blog => ({
+        title: blog.title,
+        lastUpdated: (blog.updatedAt as Timestamp)?.toDate().toLocaleDateString(),
+        owner: blog.writerName || 'N/A',
+      }))
+      .sort((a, b) => new Date(a.lastUpdated).getTime() - new Date(b.lastUpdated).getTime()); // Sort by oldest first
+  }, [allBlogs]);
 
 
   return (
@@ -268,28 +290,35 @@ export default function BlogsOverviewDashboard() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base font-semibold"><FileClock className="h-5 w-5" /> Require Revision</CardTitle>
+            <CardDescription>Articles that haven't been updated in over 90 days.</CardDescription>
           </CardHeader>
           <CardContent>
+          {blogsLoading ? (
+               <div className="flex justify-center items-center h-24">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+            ) : requireRevisionData.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-4">No articles require revision at this time.</p>
+            ) : (
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>Blog Title</TableHead>
-                  <TableHead className="text-right">Sessions</TableHead>
-                  <TableHead className="text-right">Leads</TableHead>
-                  <TableHead className="text-right">Revenue</TableHead>
+                  <TableHead>Last Updated</TableHead>
+                  <TableHead>Owner</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {requireRevisionData.map((item) => (
                   <TableRow key={item.title}>
                     <TableCell className="font-medium">{item.title}</TableCell>
-                    <TableCell className="text-right text-red-500 font-semibold">{item.sessions}</TableCell>
-                    <TableCell className="text-right">{item.leads.toLocaleString()}</TableCell>
-                    <TableCell className="text-right">{item.revenue.toLocaleString()}</TableCell>
+                    <TableCell>{item.lastUpdated}</TableCell>
+                    <TableCell>{item.owner}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
+            )}
           </CardContent>
         </Card>
 
