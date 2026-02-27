@@ -245,7 +245,7 @@ export default function TeamPerformanceDashboardPage() {
                 currentStage = 'Publish'; status = 'Publishing'; owner = 'CMS Team';
             } else if (blog.complianceStatus === 'nonCompliant') {
                 currentStage = 'Compliance'; status = 'Revision Needed'; owner = blog.writerName || 'Content Team';
-            } else if (blog.reviewStatus === 'approved') { // Compliance is pending
+            } else if (blog.reviewStatus === 'approved') { // This includes pending compliance, non-compliant, etc.
                 currentStage = 'Compliance'; status = 'In Review'; owner = 'Compliance Team';
             } else if (blog.reviewStatus === 'rejected') {
                 currentStage = 'Content'; status = 'Revision Needed'; owner = blog.writerName || 'Content Team';
