@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -397,12 +396,12 @@ export default function TeamDashboardPage() {
                 <div className="space-y-2">
                     <h2 className="text-lg font-semibold tracking-tight">Workflow Funnel</h2>
                     <div className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
-                        <StatCard title="TOTAL REQUIREMENTS" value={metrics.totalRequirementsInPeriod.toString()} />
-                        <StatCard title="BLOGS GENERATED" value={metrics.blogsGenerated.toString()} />
-                        <StatCard title="PARKED FOR REVIEW" value={metrics.parkedForReview.toString()} />
-                        <StatCard title="COMPLIANCE APPR." value={metrics.complianceApproved.toString()} />
-                        <StatCard title="PUBLISHED" value={metrics.published.toString()} />
-                        <StatCard title="AVG TIME TO PUBLISH" value="-" subtext1="Data not available" />
+                        <StatCard title="TOTAL REQUIREMENTS" value={metrics.totalRequirementsInPeriod.toString()} href="/dashboard/admin" />
+                        <StatCard title="BLOGS GENERATED" value={metrics.blogsGenerated.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
+                        <StatCard title="PARKED FOR REVIEW" value={metrics.parkedForReview.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
+                        <StatCard title="COMPLIANCE APPR." value={metrics.complianceApproved.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
+                        <StatCard title="PUBLISHED" value={metrics.published.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
+                        <StatCard title="AVG TIME TO PUBLISH" value="-" subtext1="Data not available" href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
                     </div>
                 </div>
 
@@ -614,11 +613,3 @@ export default function TeamDashboardPage() {
         </div>
     );
 }
-
-    
-
-    
-
-
-
-
