@@ -1,4 +1,5 @@
 
+
 // src/contexts/AuthContext.tsx
 "use client";
 
@@ -179,7 +180,7 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
                 switch(userRole) {
                     case ROLES.ADMIN:
                     case ROLES.REVIEWER:
-                        redirectTo = '/dashboard/team-dashboard';
+                        redirectTo = '/dashboard';
                         break;
                     case ROLES.WRITER:
                         redirectTo = '/dashboard/ai-blog-writer';

@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { ThemeToggle } from "@/components/layout/theme-toggle";
@@ -32,7 +33,7 @@ export function AppHeader() {
     });
   }, [userRole, user]);
 
-  const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard/team-dashboard';
+  const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard';
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-white/10 bg-card/60 px-4 backdrop-blur-lg md:px-6">
