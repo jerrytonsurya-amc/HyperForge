@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
@@ -409,11 +410,11 @@ export default function TeamDashboardPage() {
                 <div className="space-y-2">
                     <h2 className="text-lg font-semibold tracking-tight">User Metrics</h2>
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
-                         <StatCard title="ACTIVE USERS" value={metrics.activeUsers.toString()} />
-                         <StatCard title="BLOGS PUBLISHED" value={metrics.blogsPublished.toString()} subtext1={`${metrics.blogsPerUser} blogs / user`}/>
-                         <StatCard title="APPROVAL RATE" value={`${metrics.approvalRate}%`} subtext1="High quality output" />
-                         <StatCard title="AVG SEO SCORE" value={`${metrics.avgSeoScore}`} subtext1="/100" />
-                         <StatCard title="AVG AI SCORE" value={metrics.avgAiScore.toString()} />
+                         <StatCard title="ACTIVE USERS" value={metrics.activeUsers.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined} />
+                         <StatCard title="BLOGS PUBLISHED" value={metrics.blogsPublished.toString()} subtext1={`${metrics.blogsPerUser} blogs / user`} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined}/>
+                         <StatCard title="APPROVAL RATE" value={`${metrics.approvalRate}%`} subtext1="High quality output" href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined}/>
+                         <StatCard title="AVG SEO SCORE" value={`${metrics.avgSeoScore}`} subtext1="/100" href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined}/>
+                         <StatCard title="AVG AI SCORE" value={metrics.avgAiScore.toString()} href={selectedWorkspaceId ? `/dashboard/workspaces/${selectedWorkspaceId}` : undefined}/>
                     </div>
                 </div>
                 
@@ -613,3 +614,4 @@ export default function TeamDashboardPage() {
         </div>
     );
 }
+
