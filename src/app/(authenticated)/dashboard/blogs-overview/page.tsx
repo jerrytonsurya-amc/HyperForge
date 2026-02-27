@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useMemo, useEffect } from 'react';
@@ -116,33 +117,30 @@ export default function BlogsOverviewDashboard() {
             }
         }
     });
-    
-    const relevantKeywords = gscKeywordsData.map(keywordRow => {
+
+    const topBlogs: { keyword: string; target: string }[] = [];
+    const seenTargets = new Set<string>();
+
+    for (const keywordRow of gscKeywordsData) {
+        if (topBlogs.length >= 5) break;
+
         try {
             const normalizedPageUrl = new URL(keywordRow.page).href;
             const blogTitle = blogUrlMap.get(normalizedPageUrl);
-            return {
-                keyword: keywordRow.keyword,
-                target: blogTitle,
-                clicks: keywordRow.clicks,
-            };
-        } catch(e) {
-            return null;
-        }
-    }).filter((item): item is { keyword: string; target: string; clicks: number } => !!item && !!item.target);
 
-    // Get unique keywords and sum their clicks
-    const keywordMap = new Map<string, { target: string, clicks: number }>();
-    relevantKeywords.forEach(item => {
-        const existing = keywordMap.get(item.keyword);
-        if (!existing || item.clicks > existing.clicks) {
-            keywordMap.set(item.keyword, { target: item.target, clicks: item.clicks });
+            if (blogTitle && !seenTargets.has(blogTitle)) {
+                topBlogs.push({
+                    keyword: keywordRow.keyword,
+                    target: blogTitle,
+                });
+                seenTargets.add(blogTitle);
+            }
+        } catch (e) {
+            // Ignore rows with invalid URLs
         }
-    });
-
-    return Array.from(keywordMap.entries())
-        .map(([keyword, data]) => ({ keyword, target: data.target }))
-        .slice(0, 5); // Take top 5 unique keywords
+    }
+    
+    return topBlogs;
         
   }, [gscKeywordsData, allBlogs]);
 
