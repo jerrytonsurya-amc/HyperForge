@@ -118,29 +118,27 @@ export default function BlogsOverviewDashboard() {
         }
     });
 
-    const topBlogs: { keyword: string; target: string }[] = [];
-    const seenTargets = new Set<string>();
+    const topKeywords: { keyword: string; target: string }[] = [];
 
     for (const keywordRow of gscKeywordsData) {
-        if (topBlogs.length >= 5) break;
+        if (topKeywords.length >= 5) break;
 
         try {
             const normalizedPageUrl = new URL(keywordRow.page).href;
             const blogTitle = blogUrlMap.get(normalizedPageUrl);
 
-            if (blogTitle && !seenTargets.has(blogTitle)) {
-                topBlogs.push({
+            if (blogTitle) {
+                topKeywords.push({
                     keyword: keywordRow.keyword,
                     target: blogTitle,
                 });
-                seenTargets.add(blogTitle);
             }
         } catch (e) {
             // Ignore rows with invalid URLs
         }
     }
     
-    return topBlogs;
+    return topKeywords;
         
   }, [gscKeywordsData, allBlogs]);
 
@@ -237,8 +235,8 @@ export default function BlogsOverviewDashboard() {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {topKeywordsData.map((item) => (
-                    <TableRow key={item.keyword}>
+                    {topKeywordsData.map((item, index) => (
+                    <TableRow key={`${item.keyword}-${index}`}>
                         <TableCell className="font-medium">{item.keyword}</TableCell>
                         <TableCell>{item.target}</TableCell>
                     </TableRow>
