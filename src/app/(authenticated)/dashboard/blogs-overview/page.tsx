@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceDot } from 'recharts';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -13,14 +13,13 @@ import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { CalendarIcon, TrendingUp, ClipboardList, FileClock, PieChart as PieChartIcon, CalendarDays, History } from 'lucide-react';
+import { CalendarIcon, TrendingUp, ClipboardList, FileClock, PieChart as PieChartIcon, CalendarDays, History, Loader2, AlertCircle, Search } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { getGscConnectionDetails, type GscConnectionDetails, getAllBlogsForAdmin, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { fetchGscTopKeywordsReport, type GscKeywordReportRow } from '@/lib/gsc/actions';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-// Mock Data based on the image
-const topKeywordsData = [
-  { keyword: 'Best Interest Rates', target: 'FD Interest Guide 2024' },
-  { keyword: 'Tax Saving Loans', target: 'Loan Tax Benefits & Exemptions' },
-  { keyword: 'Credit Improvement', target: 'Expert Credit Score Tips' },
-];
 
 const topPerformingBlogsData = [
   { title: 'Top 10 Investment Plans', sessions: 12450, leads: 4200, revenue: 1200 },
@@ -65,33 +64,107 @@ const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
 
 
 export default function BlogsOverviewDashboard() {
+  const { user } = useAuth();
   const [date, setDate] = useState<DateRange | undefined>({
     from: addDays(new Date(), -180),
     to: new Date(),
   });
+  const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
+
+  const { data: gscConnectionDetails, isLoading: gscConnectionLoading } = useQuery<GscConnectionDetails | null, Error>({
+    queryKey: ['gscConnectionDetails', user?.uid],
+    queryFn: () => user?.uid ? getGscConnectionDetails(user.uid) : null,
+    enabled: !!user,
+  });
+  
+  const { data: allBlogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
+      queryKey: ['allBlogsAdminForOverview'],
+      queryFn: getAllBlogsForAdmin,
+  });
+
+  useEffect(() => {
+    if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0 && !selectedGscSiteUrl) {
+        const siteToSelect = gscConnectionDetails.initialReportSite || gscConnectionDetails.sites[0];
+        if (siteToSelect) {
+            setSelectedGscSiteUrl(siteToSelect);
+        }
+    }
+  }, [gscConnectionDetails, selectedGscSiteUrl]);
+  
+  const { data: gscKeywordsData, isLoading: gscKeywordsLoading, isError: gscKeywordsError } = useQuery<GscKeywordReportRow[], Error>({
+    queryKey: ['gscTopKeywordsReport', selectedGscSiteUrl, date],
+    queryFn: () => {
+      if (!gscConnectionDetails?.refreshToken || !selectedGscSiteUrl || !date?.from || !date?.to) {
+        return Promise.resolve([]);
+      }
+      return fetchGscTopKeywordsReport(gscConnectionDetails.refreshToken, selectedGscSiteUrl, { from: date.from, to: date.to });
+    },
+    enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!date?.from && !!date?.to,
+  });
+
+  const topKeywordsData = useMemo(() => {
+    if (!gscKeywordsData || !allBlogs) return [];
+
+    const blogUrlMap = new Map<string, string>();
+    allBlogs.forEach(blog => {
+        if (blog.blogUrl) {
+            try {
+                const normalizedUrl = new URL(blog.blogUrl).href;
+                blogUrlMap.set(normalizedUrl, blog.title);
+            } catch (e) {
+                console.warn(`Invalid blogUrl found in Firestore: ${blog.blogUrl}`);
+            }
+        }
+    });
+    
+    const relevantKeywords = gscKeywordsData.map(keywordRow => {
+        try {
+            const normalizedPageUrl = new URL(keywordRow.page).href;
+            const blogTitle = blogUrlMap.get(normalizedPageUrl);
+            return {
+                keyword: keywordRow.keyword,
+                target: blogTitle,
+                clicks: keywordRow.clicks,
+            };
+        } catch(e) {
+            return null;
+        }
+    }).filter((item): item is { keyword: string; target: string; clicks: number } => !!item && !!item.target);
+
+    // Get unique keywords and sum their clicks
+    const keywordMap = new Map<string, { target: string, clicks: number }>();
+    relevantKeywords.forEach(item => {
+        const existing = keywordMap.get(item.keyword);
+        if (!existing || item.clicks > existing.clicks) {
+            keywordMap.set(item.keyword, { target: item.target, clicks: item.clicks });
+        }
+    });
+
+    return Array.from(keywordMap.entries())
+        .map(([keyword, data]) => ({ keyword, target: data.target }))
+        .slice(0, 5); // Take top 5 unique keywords
+        
+  }, [gscKeywordsData, allBlogs]);
+
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <h1 className="text-2xl font-headline font-semibold">Blogs Overview Dashboard</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Select defaultValue="all">
+           <Select value={selectedGscSiteUrl} onValueChange={setSelectedGscSiteUrl} disabled={gscConnectionLoading || !gscConnectionDetails?.sites}>
             <SelectTrigger className="w-full sm:w-[180px]">
-              <SelectValue placeholder="Category" />
+              <Search className="mr-2 h-4 w-4" />
+              <SelectValue placeholder="Select GSC Site" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Products</SelectItem>
-              <SelectItem value="fd">Fixed Deposit</SelectItem>
-              <SelectItem value="loans">Loans</SelectItem>
-              <SelectItem value="insurance">Insurance</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select defaultValue="all">
-            <SelectTrigger className="w-full sm:w-[180px]">
-              <SelectValue placeholder="Teams" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Teams</SelectItem>
+              {gscConnectionLoading && <div className="flex items-center p-2"><Loader2 className="mr-2 h-4 w-4 animate-spin"/>Loading...</div>}
+              {gscConnectionDetails?.sites?.map(site => (
+                <SelectItem key={site} value={site}>{site}</SelectItem>
+              ))}
+              {!gscConnectionLoading && !gscConnectionDetails?.sites && (
+                <div className="p-2 text-sm text-muted-foreground">No sites found.</div>
+              )}
             </SelectContent>
           </Select>
           <Popover>
@@ -137,22 +210,44 @@ export default function BlogsOverviewDashboard() {
             <CardTitle className="flex items-center gap-2 text-base font-semibold"><ClipboardList className="h-5 w-5" /> Top Keywords</CardTitle>
           </CardHeader>
           <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Keyword</TableHead>
-                  <TableHead>Target Blog Title</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topKeywordsData.map((item) => (
-                  <TableRow key={item.keyword}>
-                    <TableCell className="font-medium">{item.keyword}</TableCell>
-                    <TableCell>{item.target}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            {(gscKeywordsLoading || blogsLoading) ? (
+                <div className="flex justify-center items-center h-24">
+                    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                </div>
+            ) : gscKeywordsError ? (
+                <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Error</AlertTitle>
+                    <AlertDescription>Could not load keyword data from Google Search Console.</AlertDescription>
+                </Alert>
+            ) : !gscConnectionDetails ? (
+                 <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Connect to Google Search Console</AlertTitle>
+                    <AlertDescription>
+                        To see your top keywords, please connect your GSC account in the integrations page.
+                    </AlertDescription>
+                </Alert>
+            ) : topKeywordsData.length === 0 ? (
+                 <p className="text-sm text-muted-foreground text-center py-4">No matching keyword data found for published blogs in this period.</p>
+            ) : (
+                <Table>
+                <TableHeader>
+                    <TableRow>
+                    <TableHead>Keyword</TableHead>
+                    <TableHead>Target Blog Title</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {topKeywordsData.map((item) => (
+                    <TableRow key={item.keyword}>
+                        <TableCell className="font-medium">{item.keyword}</TableCell>
+                        <TableCell>{item.target}</TableCell>
+                    </TableRow>
+                    ))}
+                </TableBody>
+                </Table>
+            )}
           </CardContent>
         </Card>
 
