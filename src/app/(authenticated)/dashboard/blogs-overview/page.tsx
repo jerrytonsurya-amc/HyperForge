@@ -31,13 +31,8 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Timestamp } from 'firebase/firestore';
+import { categorizeBlogTitles } from '@/ai/flows/categorize-blog-titles-flow';
 
-
-const distributionData = [
-  { name: 'Fixed Deposit', value: 156 },
-  { name: 'Loans', value: 92 },
-  { name: 'Insurance', value: 64 },
-];
 
 const blogsPerMonthData = [
   { month: 'Jan', count: 100 },
@@ -131,6 +126,25 @@ export default function BlogsOverviewDashboard() {
       }))
       .sort((a, b) => new Date(a.lastUpdated).getTime() - new Date(b.lastUpdated).getTime()); // Sort by oldest first
   }, [allBlogs]);
+
+  const publishedBlogTitles = useMemo(() => {
+      if (!allBlogs) return [];
+      return allBlogs
+          .filter(blog => blog.complianceStatus === 'published' && blog.title)
+          .map(blog => blog.title);
+  }, [allBlogs]);
+
+  const { data: categoryData, isLoading: categoryLoading, isError: categoryError } = useQuery<{name: string, value: number}[], Error>({
+      queryKey: ['blogCategories', publishedBlogTitles],
+      queryFn: async () => {
+          if (publishedBlogTitles.length === 0) {
+              return [];
+          }
+          const result = await categorizeBlogTitles({ titles: publishedBlogTitles });
+          return result.categories.sort((a, b) => b.value - a.value); // Sort descending
+      },
+      enabled: !blogsLoading && publishedBlogTitles.length > 0,
+  });
 
 
   return (
@@ -323,26 +337,41 @@ export default function BlogsOverviewDashboard() {
         </Card>
 
         <Card>
-          <CardHeader>
+            <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base font-semibold"><PieChartIcon className="h-5 w-5" /> Distribution by Category</CardTitle>
-          </CardHeader>
-          <CardContent>
+            <CardDescription>AI-generated categories based on published blog titles.</CardDescription>
+            </CardHeader>
+            <CardContent>
             <div className="h-48">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={distributionData} layout="vertical" margin={{ left: 10, right: 30 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} width={80} />
-                  <Tooltip cursor={{ fill: 'transparent' }} />
-                  <Bar dataKey="value" fill="#8884d8" barSize={20} radius={[0, 4, 4, 0]}>
-                    {distributionData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
+                {categoryLoading ? (
+                    <div className="flex h-full items-center justify-center">
+                        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                    </div>
+                ) : categoryError ? (
+                    <div className="flex h-full items-center justify-center text-destructive text-sm">
+                        <AlertCircle className="mr-2 h-4 w-4" /> Could not categorize blogs.
+                    </div>
+                ) : !categoryData || categoryData.length === 0 ? (
+                    <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                        No data to categorize.
+                    </div>
+                ) : (
+                    <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={categoryData} layout="vertical" margin={{ left: 10, right: 30 }}>
+                        <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                        <XAxis type="number" hide />
+                        <YAxis type="category" dataKey="name" axisLine={false} tickLine={false} width={80} tick={{ fontSize: 12 }} />
+                        <Tooltip cursor={{ fill: 'transparent' }} />
+                        <Bar dataKey="value" barSize={20} radius={[0, 4, 4, 0]}>
+                            {categoryData.map((entry, index) => (
+                            <Cell key={`cell-${index}`} fill={PIE_CHART_COLORS[index % PIE_CHART_COLORS.length]} />
+                            ))}
+                        </Bar>
+                        </BarChart>
+                    </ResponsiveContainer>
+                )}
             </div>
-          </CardContent>
+            </CardContent>
         </Card>
 
         <Card>
