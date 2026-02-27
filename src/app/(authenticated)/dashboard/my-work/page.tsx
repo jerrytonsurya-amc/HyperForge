@@ -36,30 +36,34 @@ import { cn } from "@/lib/utils";
 
 const WorkflowCard = ({ title, value, icon: Icon, isLast = false }: { title: string, value: number, icon: React.ElementType, isLast?: boolean }) => (
     <div className="flex items-center gap-4">
-        <Card className="w-40 text-center">
-            <CardHeader className="p-4">
-                <Icon className="h-8 w-8 mx-auto text-primary" />
-            </CardHeader>
-            <CardContent className="p-4 pt-0">
-                <p className="text-xs text-muted-foreground">{title}</p>
-                <p className="text-2xl font-bold">{value}</p>
-            </CardContent>
-        </Card>
+        <Link href="/dashboard/blogs">
+            <Card className="w-40 text-center hover:bg-muted transition-colors">
+                <CardHeader className="p-4">
+                    <Icon className="h-8 w-8 mx-auto text-primary" />
+                </CardHeader>
+                <CardContent className="p-4 pt-0">
+                    <p className="text-xs text-muted-foreground">{title}</p>
+                    <p className="text-2xl font-bold">{value}</p>
+                </CardContent>
+            </Card>
+        </Link>
         {!isLast && <div className="text-muted-foreground">&gt;</div>}
     </div>
 );
 
 const MetricCard = ({ title, value, footer, children }: { title: string, value: string | number | React.ReactNode, footer?: string, children?: React.ReactNode }) => (
-    <Card>
-        <CardHeader className="pb-2">
-            <CardDescription>{title}</CardDescription>
-            <CardTitle className="text-4xl font-bold">{value}</CardTitle>
-        </CardHeader>
-        <CardContent>
-            {children}
-            {footer && <p className="text-xs text-muted-foreground">{footer}</p>}
-        </CardContent>
-    </Card>
+    <Link href="/dashboard/blogs">
+        <Card className="h-full hover:bg-muted transition-colors">
+            <CardHeader className="pb-2">
+                <CardDescription>{title}</CardDescription>
+                <CardTitle className="text-4xl font-bold">{value}</CardTitle>
+            </CardHeader>
+            <CardContent>
+                {children}
+                {footer && <p className="text-xs text-muted-foreground">{footer}</p>}
+            </CardContent>
+        </Card>
+    </Link>
 );
 
 const getStatusBadge = (blog: BlogDocument) => {
@@ -312,15 +316,17 @@ export default function MyWorkPage() {
                     <WorkflowCard title="PENDING REVIEW" value={metrics.pendingReview} icon={MessageSquare} />
                     <WorkflowCard title="COMPLIANCE CHECK" value={metrics.complianceCheck} icon={ShieldCheck} />
                     <WorkflowCard title="PUBLISHED" value={metrics.published} icon={CheckCircle} isLast={true} />
-                     <Card className="w-40 text-center bg-blue-600 text-white">
-                        <CardHeader className="p-4">
-                             <p className="text-xs">EFFICIENCY METRIC</p>
-                        </CardHeader>
-                        <CardContent className="p-4 pt-0">
-                            <p className="text-3xl font-bold">{metrics.avgTimeToPublish} {metrics.avgTimeToPublish === 1 ? 'Day' : 'Days'}</p>
-                            <p className="text-xs opacity-80">Avg Time to Publish</p>
-                        </CardContent>
-                    </Card>
+                     <Link href="/dashboard/blogs">
+                        <Card className="w-40 text-center bg-blue-600 text-white hover:bg-blue-700 transition-colors">
+                            <CardHeader className="p-4">
+                                <p className="text-xs">EFFICIENCY METRIC</p>
+                            </CardHeader>
+                            <CardContent className="p-4 pt-0">
+                                <p className="text-3xl font-bold">{metrics.avgTimeToPublish} {metrics.avgTimeToPublish === 1 ? 'Day' : 'Days'}</p>
+                                <p className="text-xs opacity-80">Avg Time to Publish</p>
+                            </CardContent>
+                        </Card>
+                     </Link>
                 </div>
             </div>
             
