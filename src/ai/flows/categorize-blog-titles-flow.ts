@@ -36,15 +36,17 @@ const categorizeTitlesPrompt = ai.definePrompt({
   name: 'categorizeBlogTitlesPrompt',
   input: { schema: CategorizeBlogTitlesInputSchema },
   output: { schema: CategorizeBlogTitlesOutputSchema },
-  config: { temperature: 0.1 },
-  prompt: `You are an expert content strategist. Analyze the following list of blog titles and group them into 3-5 high-level, logical categories.
+  config: { temperature: 0.4 },
+  prompt: `You are an expert content strategist. Your task is to analyze a list of blog titles and categorize them into relevant topics.
 
-Your task is to:
-1.  Read all the titles.
-2.  Identify the main themes or topics.
-3.  Create broad category names for these themes (e.g., "Personal Finance", "Investment Strategies", "Insurance").
-4.  Count how many titles fall into each category.
-5.  Return the result as a JSON object containing an array of categories. Each category object must have a 'name' and a 'value' (the count).
+For the given list of titles:
+1.  Read through all the titles carefully.
+2.  Identify common themes and group the titles based on these themes.
+3.  Create a concise, descriptive name for each category you identify (e.g., "Investment Strategies", "Loan Information", "Credit Scores", "Market Analysis").
+4.  Count the number of titles that fall into each category.
+5.  Return the result as a single JSON object. The object should contain a 'categories' array. Each object in the array must have a 'name' (the category name) and a 'value' (the number of titles in that category).
+
+It is crucial that you categorize every title provided.
 
 Blog Titles:
 ---
@@ -53,7 +55,7 @@ Blog Titles:
 {{/each}}
 ---
 
-Your final output must be a single JSON object strictly adhering to the schema. Do not include any titles that don't fit into a clear category.`,
+Your final output must be a single JSON object strictly adhering to the schema.`,
 });
 
 const categorizeBlogTitlesFlow = ai.defineFlow(
