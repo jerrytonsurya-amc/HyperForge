@@ -1,5 +1,3 @@
-
-
 import type { LucideIcon } from 'lucide-react';
 import {
   PenSquare,
@@ -41,6 +39,12 @@ export const navItems: NavItem[] = [
     href: '/dashboard',
     icon: Users,
     allowedRoles: [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE],
+  },
+  {
+    title: 'Blogs Overview',
+    href: '/dashboard/blogs-overview',
+    icon: BarChart3,
+    allowedRoles: [ROLES.ADMIN],
   },
   {
     title: 'Team Performance',
