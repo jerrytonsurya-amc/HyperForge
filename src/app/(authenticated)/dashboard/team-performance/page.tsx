@@ -36,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/utils';
+import Link from 'next/link';
 
 
 const stageLevelItemsData = [
@@ -47,24 +48,31 @@ const stageLevelItemsData = [
 
 const PIE_CHART_COLORS = ['#3b82f6', '#f97316', '#84cc16', '#a855f7'];
 
-const StatCard = ({ title, value, icon: Icon, subtext, isLoading }: { title: string, value: string, icon: React.ElementType, subtext?: string, isLoading?: boolean }) => (
-  <Card>
-    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-      <CardTitle className="text-sm font-medium">{title}</CardTitle>
-      <Icon className="h-4 w-4 text-muted-foreground" />
-    </CardHeader>
-    <CardContent>
-      {isLoading ? (
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      ) : (
-        <>
-          <div className="text-2xl font-bold">{value}</div>
-          {subtext && <p className="text-xs text-muted-foreground">{subtext}</p>}
-        </>
-      )}
-    </CardContent>
-  </Card>
-);
+const StatCard = ({ title, value, icon: Icon, subtext, isLoading, href }: { title: string, value: string, icon: React.ElementType, subtext?: string, isLoading?: boolean, href?: string }) => {
+    const cardContent = (
+        <Card className="hover:bg-muted/50 transition-colors">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">{title}</CardTitle>
+            <Icon className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+            {isLoading ? (
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            ) : (
+                <>
+                <div className="text-2xl font-bold">{value}</div>
+                {subtext && <p className="text-xs text-muted-foreground">{subtext}</p>}
+                </>
+            )}
+            </CardContent>
+        </Card>
+    );
+
+    if (href) {
+        return <Link href={href}>{cardContent}</Link>;
+    }
+    return cardContent;
+};
 
 const WorkflowStatusIcon = ({ status }: { status: boolean | { status: 'alert', value: number } }) => {
     if (typeof status === 'boolean') {
@@ -361,6 +369,7 @@ export default function TeamPerformanceDashboardPage() {
     }, [teamStageCounts]);
 
     const isLoading = blogsLoading || membersLoading || workspacesLoading;
+    const workspaceLink = selectedWorkspaceId === 'all' ? '/dashboard/workspaces' : `/dashboard/workspaces/${selectedWorkspaceId}`;
 
     return (
         <div className="space-y-6">
@@ -421,10 +430,10 @@ export default function TeamPerformanceDashboardPage() {
 
             {/* Stat Cards */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <StatCard title="To Do" value={metrics.toDo.toString()} icon={List} isLoading={isLoading} />
-                <StatCard title="In Progress" value={metrics.inProgress.toString()} icon={Clock} isLoading={isLoading} subtext={`${metrics.inProgress} units in review`} />
-                <StatCard title="Published" value={metrics.published.toString()} icon={CheckCircle} isLoading={isLoading} />
-                <StatCard title="Avg. TAT" value={`${metrics.avgTat} Days`} icon={CalendarIcon} isLoading={isLoading} />
+                <StatCard title="To Do" value={metrics.toDo.toString()} icon={List} isLoading={isLoading} href={workspaceLink} />
+                <StatCard title="In Progress" value={metrics.inProgress.toString()} icon={Clock} isLoading={isLoading} subtext={`${metrics.inProgress} units in review`} href={workspaceLink} />
+                <StatCard title="Published" value={metrics.published.toString()} icon={CheckCircle} isLoading={isLoading} href={workspaceLink} />
+                <StatCard title="Avg. TAT" value={`${metrics.avgTat} Days`} icon={CalendarIcon} isLoading={isLoading} href={workspaceLink} />
             </div>
 
             {/* Workflow Tracking */}
