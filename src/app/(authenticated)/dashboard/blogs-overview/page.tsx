@@ -1,10 +1,11 @@
 
+
 "use client"
 
 import { useState, useMemo, useEffect } from 'react';
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceDot } from 'recharts';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -20,6 +21,15 @@ import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/fireba
 import { fetchGscTopKeywordsReport, type GscKeywordReportRow } from '@/lib/gsc/actions';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 
 const topPerformingBlogsData = [
@@ -166,8 +176,54 @@ export default function BlogsOverviewDashboard() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-semibold"><ClipboardList className="h-5 w-5" /> Top Keywords</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold"><ClipboardList className="h-5 w-5" /> Top Keywords</CardTitle>
+              <CardDescription>Top queries from GSC for your articles in the selected period.</CardDescription>
+            </div>
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="link" size="sm" disabled={!gscKeywordsData || gscKeywordsData.length === 0}>View All</Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-2xl">
+                <DialogHeader>
+                  <DialogTitle>All Top Keywords for Articles</DialogTitle>
+                  <DialogDescription>
+                    All keywords for pages containing '/articles/' in the selected period, sorted by clicks.
+                  </DialogDescription>
+                </DialogHeader>
+                <ScrollArea className="h-96">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Keyword</TableHead>
+                        <TableHead>Target Page</TableHead>
+                        <TableHead className="text-right">Clicks</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {gscKeywordsData && gscKeywordsData.length > 0 ? (
+                            gscKeywordsData.map((item, index) => (
+                                <TableRow key={`${item.keyword}-${index}`}>
+                                    <TableCell className="font-medium">{item.keyword}</TableCell>
+                                    <TableCell className="truncate max-w-xs" title={item.page}>
+                                        <a href={item.page} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                                            {item.page}
+                                        </a>
+                                    </TableCell>
+                                    <TableCell className="text-right">{item.clicks}</TableCell>
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell colSpan={3} className="text-center">No keyword data.</TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                  </Table>
+                </ScrollArea>
+              </DialogContent>
+            </Dialog>
           </CardHeader>
           <CardContent>
             {gscKeywordsLoading ? (
