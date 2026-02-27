@@ -194,16 +194,20 @@ export async function fetchGscTopKeywordsReport(
             endDate: toDate.toISOString().split('T')[0],
             type: 'web',
             dimensions: ['query', 'page'],
-            rowLimit: 50,
+            rowLimit: 25000, // Fetch more rows to ensure we get enough after filtering
         }
     });
 
     if (response.data.rows) {
-        return response.data.rows.map(row => ({
-            keyword: row.keys?.[0] ?? 'Unknown Keyword',
-            page: row.keys?.[1] ?? 'Unknown Page',
-            clicks: row.clicks ?? 0,
-        })).sort((a, b) => b.clicks - a.clicks);
+        const articleKeywords = response.data.rows
+            .map(row => ({
+                keyword: row.keys?.[0] ?? 'Unknown Keyword',
+                page: row.keys?.[1] ?? 'Unknown Page',
+                clicks: row.clicks ?? 0,
+            }))
+            .filter(row => row.page.includes('/articles/'));
+        
+        return articleKeywords.sort((a, b) => b.clicks - a.clicks);
     }
     
     return [];
