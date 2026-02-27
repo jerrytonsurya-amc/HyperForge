@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { CalendarIcon, TrendingUp, ClipboardList, FileClock, PieChart as PieChartIcon, CalendarDays, History, Loader2, AlertCircle, Search } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getGscConnectionDetails, type GscConnectionDetails, getAllBlogsForAdmin, type BlogDocument } from '@/lib/firebase/firestoreService';
+import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { fetchGscTopKeywordsReport, type GscKeywordReportRow } from '@/lib/gsc/actions';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -78,11 +78,6 @@ export default function BlogsOverviewDashboard() {
     enabled: !!user,
   });
   
-  const { data: allBlogs, isLoading: blogsLoading } = useQuery<BlogDocument[], Error>({
-      queryKey: ['allBlogsAdminForOverview'],
-      queryFn: getAllBlogsForAdmin,
-  });
-
   useEffect(() => {
     if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0 && !selectedGscSiteUrl) {
         const siteToSelect = gscConnectionDetails.initialReportSite || gscConnectionDetails.sites[0];
@@ -104,46 +99,12 @@ export default function BlogsOverviewDashboard() {
   });
 
   const topKeywordsData = useMemo(() => {
-    if (!gscKeywordsData || !allBlogs) return [];
-
-    // Create a map from a normalized blog URL path to the blog title.
-    const blogPathMap = new Map<string, string>();
-    allBlogs.forEach(blog => {
-        if (blog.blogUrl) {
-            try {
-                // Use a dummy base to handle both full URLs and relative paths like '/articles/...'
-                const path = new URL(blog.blogUrl, 'https://dummybase.com').pathname.replace(/\/$/, "");
-                if (path && path !== '/') {
-                  blogPathMap.set(path, blog.title);
-                }
-            } catch (e) {
-                console.warn(`Could not parse blogUrl: ${blog.blogUrl}`);
-            }
-        }
-    });
-
-    const keywordData = gscKeywordsData.map(keywordRow => {
-        let blogTitle = 'Unknown Blog';
-        try {
-            // Normalize the GSC page URL to just its pathname, removing any trailing slash
-            const gscPath = new URL(keywordRow.page).pathname.replace(/\/$/, "");
-            if (blogPathMap.has(gscPath)) {
-                blogTitle = blogPathMap.get(gscPath)!;
-            }
-        } catch (e) {
-            console.warn(`Could not parse GSC page URL: ${keywordRow.page}`);
-        }
-        return {
-            keyword: keywordRow.keyword,
-            target: blogTitle,
-        };
-    });
-
-    // Filter out keywords that couldn't be mapped to a known blog title
-    // and then take the top 5.
-    return keywordData.filter(item => item.target !== 'Unknown Blog').slice(0, 5);
-        
-  }, [gscKeywordsData, allBlogs]);
+    if (!gscKeywordsData) return [];
+    return gscKeywordsData.slice(0, 5).map(item => ({
+        keyword: item.keyword,
+        target: item.page,
+    }));
+  }, [gscKeywordsData]);
 
 
   return (
@@ -209,7 +170,7 @@ export default function BlogsOverviewDashboard() {
             <CardTitle className="flex items-center gap-2 text-base font-semibold"><ClipboardList className="h-5 w-5" /> Top Keywords</CardTitle>
           </CardHeader>
           <CardContent>
-            {(gscKeywordsLoading || blogsLoading) ? (
+            {gscKeywordsLoading ? (
                 <div className="flex justify-center items-center h-24">
                     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                 </div>
@@ -228,20 +189,24 @@ export default function BlogsOverviewDashboard() {
                     </AlertDescription>
                 </Alert>
             ) : topKeywordsData.length === 0 ? (
-                 <p className="text-sm text-muted-foreground text-center py-4">No matching keyword data found for published blogs in this period.</p>
+                 <p className="text-sm text-muted-foreground text-center py-4">No keyword data found for this period.</p>
             ) : (
                 <Table>
                 <TableHeader>
                     <TableRow>
                     <TableHead>Keyword</TableHead>
-                    <TableHead>Target Blog Title</TableHead>
+                    <TableHead>Target Page</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
                     {topKeywordsData.map((item, index) => (
                     <TableRow key={`${item.keyword}-${index}`}>
                         <TableCell className="font-medium">{item.keyword}</TableCell>
-                        <TableCell>{item.target}</TableCell>
+                        <TableCell className="truncate max-w-xs" title={item.target}>
+                            <a href={item.target} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                                {item.target}
+                            </a>
+                        </TableCell>
                     </TableRow>
                     ))}
                 </TableBody>
