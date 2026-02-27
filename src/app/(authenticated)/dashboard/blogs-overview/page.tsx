@@ -34,16 +34,6 @@ import { Timestamp } from 'firebase/firestore';
 import { categorizeBlogTitles } from '@/ai/flows/categorize-blog-titles-flow';
 
 
-const blogsPerMonthData = [
-  { month: 'Jan', count: 100 },
-  { month: 'Feb', count: 120 },
-  { month: 'Mar', count: 150 },
-  { month: 'Apr', count: 180 },
-  { month: 'May', count: 120 },
-  { month: 'Jun', count: 110 },
-  { month: 'Jul', count: 300 },
-];
-
 const recentBlogsData = [
   { title: 'FD Interest Guide', created: '2023-12-01', published: '2023-12-15', owner: 'Shreyas', revisions: 3, lastRevision: '2023-12-15', status: 'LIVE' },
   { title: 'Loan Tax Benefits', created: '2024-01-10', published: '2024-01-20', owner: 'Sujith', revisions: 5, lastRevision: '2024-01-20', status: 'LIVE' },
@@ -79,6 +69,31 @@ export default function BlogsOverviewDashboard() {
     enabled: !!user,
   });
   
+  const blogsPerMonthData = useMemo(() => {
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const monthCounts = monthNames.map(month => ({ month, count: 0 }));
+
+    if (allBlogs) {
+      const currentYear = new Date().getFullYear();
+      const publishedBlogs = allBlogs.filter(blog => blog.complianceStatus === 'published' && blog.publishedAt);
+      
+      publishedBlogs.forEach(blog => {
+        const publishedDate = (blog.publishedAt as Timestamp).toDate();
+        if (publishedDate.getFullYear() === currentYear) {
+          const monthIndex = publishedDate.getMonth();
+          monthCounts[monthIndex].count++;
+        }
+      });
+    }
+    
+    return monthCounts;
+  }, [allBlogs]);
+
+  const peakMonth = useMemo(() => {
+    if (!blogsPerMonthData || blogsPerMonthData.length === 0) return null;
+    return blogsPerMonthData.reduce((prev, current) => (prev.count > current.count) ? prev : current);
+  }, [blogsPerMonthData]);
+
   useEffect(() => {
     if (gscConnectionDetails?.sites && gscConnectionDetails.sites.length > 0 && !selectedGscSiteUrl) {
         const siteToSelect = gscConnectionDetails.initialReportSite || gscConnectionDetails.sites[0];
@@ -442,22 +457,24 @@ export default function BlogsOverviewDashboard() {
                     }}
                   />
                   <Area type="monotone" dataKey="count" stroke="#8884d8" fill="url(#colorUv)" strokeWidth={2} />
-                  <ReferenceDot
-                    x="Jul"
-                    y={300}
-                    r={5}
-                    fill="#8884d8"
-                    stroke="white"
-                    strokeWidth={2}
-                    label={{
-                      value: "New Peak: 300",
-                      position: 'top',
-                      fill: '#000',
-                      fontSize: 12,
-                      dy: -10,
-                      background: { fill: '#fde047', padding: [4, 8, 4, 8], radius: 4 }
-                    } as any}
-                  />
+                  {peakMonth && peakMonth.count > 0 && (
+                    <ReferenceDot
+                      x={peakMonth.month}
+                      y={peakMonth.count}
+                      r={5}
+                      fill="#8884d8"
+                      stroke="white"
+                      strokeWidth={2}
+                      label={{
+                        value: `Peak: ${peakMonth.count}`,
+                        position: 'top',
+                        fill: '#000',
+                        fontSize: 12,
+                        dy: -10,
+                        background: { fill: '#fde047', padding: [4, 8, 4, 8], radius: 4 }
+                      } as any}
+                    />
+                  )}
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -518,3 +535,4 @@ export default function BlogsOverviewDashboard() {
     </div>
   );
 }
+
