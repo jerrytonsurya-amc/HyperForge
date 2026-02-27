@@ -106,39 +106,42 @@ export default function BlogsOverviewDashboard() {
   const topKeywordsData = useMemo(() => {
     if (!gscKeywordsData || !allBlogs) return [];
 
-    const blogUrlMap = new Map<string, string>();
+    // Create a map from a normalized blog URL path to the blog title.
+    const blogPathMap = new Map<string, string>();
     allBlogs.forEach(blog => {
         if (blog.blogUrl) {
             try {
-                const normalizedUrl = new URL(blog.blogUrl).href;
-                blogUrlMap.set(normalizedUrl, blog.title);
+                // Use a dummy base to handle both full URLs and relative paths like '/articles/...'
+                const path = new URL(blog.blogUrl, 'https://dummybase.com').pathname.replace(/\/$/, "");
+                if (path && path !== '/') {
+                  blogPathMap.set(path, blog.title);
+                }
             } catch (e) {
-                console.warn(`Invalid blogUrl found in Firestore: ${blog.blogUrl}`);
+                console.warn(`Could not parse blogUrl: ${blog.blogUrl}`);
             }
         }
     });
 
-    const topKeywords: { keyword: string; target: string }[] = [];
-
-    for (const keywordRow of gscKeywordsData) {
-        if (topKeywords.length >= 5) break;
-
+    const keywordData = gscKeywordsData.map(keywordRow => {
+        let blogTitle = 'Unknown Blog';
         try {
-            const normalizedPageUrl = new URL(keywordRow.page).href;
-            const blogTitle = blogUrlMap.get(normalizedPageUrl);
-
-            if (blogTitle) {
-                topKeywords.push({
-                    keyword: keywordRow.keyword,
-                    target: blogTitle,
-                });
+            // Normalize the GSC page URL to just its pathname, removing any trailing slash
+            const gscPath = new URL(keywordRow.page).pathname.replace(/\/$/, "");
+            if (blogPathMap.has(gscPath)) {
+                blogTitle = blogPathMap.get(gscPath)!;
             }
         } catch (e) {
-            // Ignore rows with invalid URLs
+            console.warn(`Could not parse GSC page URL: ${keywordRow.page}`);
         }
-    }
-    
-    return topKeywords;
+        return {
+            keyword: keywordRow.keyword,
+            target: blogTitle,
+        };
+    });
+
+    // Filter out keywords that couldn't be mapped to a known blog title
+    // and then take the top 5.
+    return keywordData.filter(item => item.target !== 'Unknown Blog').slice(0, 5);
         
   }, [gscKeywordsData, allBlogs]);
 
