@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import Link from "next/link";
@@ -76,7 +77,7 @@ export function MobileSidebar() {
     });
   }, [userRole, user]);
 
-  const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard/team-dashboard';
+  const homeLink = '/dashboard';
 
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>

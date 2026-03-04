@@ -73,7 +73,7 @@ export function Sidebar() {
     });
   }, [userRole, user]);
 
-  const homeLink = pathname.startsWith('/dashboard/admin') ? '/dashboard/admin' : '/dashboard/team-dashboard';
+  const homeLink = '/dashboard';
 
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
