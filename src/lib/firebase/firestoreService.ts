@@ -189,14 +189,13 @@ export const saveBlogPost = async (
   briefId?: string | null
 ): Promise<string> => {
   try {
-    const docData: Omit<BlogData, 'createdAt' | 'updatedAt'> & { createdAt: FieldValue; updatedAt: FieldValue } = {
+    const docData: { [key: string]: any } = {
       userId,
       title,
       contentHtml,
       metaTitle,
       metaDescription,
       writerName,
-      tone: tone || undefined,
       authenticityScore: authenticityScore ?? null,
       seoScore: seoScore ?? null,
       informationGainScore: informationGainScore ?? null,
@@ -209,6 +208,10 @@ export const saveBlogPost = async (
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+
+    if (tone) {
+      docData.tone = tone;
+    }
     
     const docRef = await addDoc(collection(db, 'blogs'), docData);
     
@@ -1218,5 +1221,6 @@ export const getRequirements = async (): Promise<RequirementDocument[]> => {
     throw new Error('Could not fetch requirements.');
   }
 };
+
 
 
