@@ -13,9 +13,10 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { createBlogBrief, getUserWorkspaces, type Workspace } from '@/lib/firebase/firestoreService';
 import { generateContentBrief, type GenerateContentBriefInput, type GenerateContentBriefOutput } from '@/ai/flows/generate-content-brief-flow';
+import { generateTopicIdeas } from '@/ai/flows/generate-topic-ideas-flow';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, Search, MessageSquare, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, MessageSquare, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useRouter } from 'next/navigation';
@@ -131,6 +132,8 @@ export default function BriefWriterPage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [generationResult, setGenerationResult] = useState<GenerateContentBriefOutput | null>(null);
+  const [isSuggestingTopics, setIsSuggestingTopics] = useState(false);
+  const [suggestedTopics, setSuggestedTopics] = useState<string[]>([]);
 
   const form = useForm<BriefGenerationFormValues>({
     resolver: zodResolver(briefGenerationSchema),
@@ -220,6 +223,40 @@ export default function BriefWriterPage() {
       }
   };
 
+  const handleSuggestTopics = async () => {
+    const keywords = form.getValues('primaryKeywords');
+    if (!keywords.trim()) {
+        toast({
+            title: "Keywords required",
+            description: "Please enter at least one keyword to get topic suggestions.",
+            variant: "destructive"
+        });
+        return;
+    }
+
+    setIsSuggestingTopics(true);
+    setSuggestedTopics([]);
+
+    try {
+        const result = await generateTopicIdeas({ keywords });
+        if (result.topics && result.topics.length > 0) {
+            setSuggestedTopics(result.topics);
+            toast({ title: "Topics Suggested", description: "Click a topic to use it as your main topic." });
+        } else {
+            toast({ title: "No topics found", description: "The AI couldn't generate topics for the given keywords." });
+        }
+    } catch (error: any) {
+        toast({ title: "Failed to suggest topics", description: error.message, variant: "destructive" });
+    } finally {
+        setIsSuggestingTopics(false);
+    }
+  };
+
+  const handleTopicClick = (topic: string) => {
+      form.setValue('topic', topic);
+      toast({ title: "Topic Selected", description: `"${topic}" has been set as the main topic.` });
+  };
+
   if (authLoading || (!authLoading && userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
@@ -241,9 +278,63 @@ export default function BriefWriterPage() {
               <FormField control={form.control} name="topic" render={({ field }) => (
                   <FormItem><FormLabel>Main Topic</FormLabel><FormControl><Input placeholder="e.g., The Impact of AI on Modern SEO" {...field} /></FormControl><FormMessage /></FormItem>
               )} />
-              <FormField control={form.control} name="primaryKeywords" render={({ field }) => (
-                  <FormItem><FormLabel>Primary Keywords</FormLabel><FormControl><Input placeholder="e.g., AI in SEO, search engine optimization, machine learning" {...field} /></FormControl><FormDescription>Comma-separated keywords.</FormDescription><FormMessage /></FormItem>
-              )} />
+              
+              <FormField
+                control={form.control}
+                name="primaryKeywords"
+                render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Primary Keywords</FormLabel>
+                        <div className="flex items-center gap-2">
+                            <FormControl>
+                                <Input placeholder="e.g., AI in SEO, machine learning" {...field} />
+                            </FormControl>
+                            <Button type="button" onClick={handleSuggestTopics} disabled={isSuggestingTopics || isGenerating}>
+                                {isSuggestingTopics ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Brain className="mr-2 h-4 w-4" />}
+                                Suggest Topics
+                            </Button>
+                        </div>
+                        <FormDescription>Enter a keyword and click "Suggest Topics" to get ideas.</FormDescription>
+                        <FormMessage />
+                    </FormItem>
+                )}
+              />
+
+              {isSuggestingTopics && (
+                  <div className="text-center p-4">
+                      <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
+                      <p className="text-sm text-muted-foreground mt-2">Generating topic ideas...</p>
+                  </div>
+              )}
+
+              {suggestedTopics.length > 0 && (
+                  <Card className="bg-muted/30">
+                      <CardHeader className="pb-2 pt-4">
+                          <CardTitle className="text-base font-semibold flex items-center gap-2">
+                              <MessageSquare className="h-5 w-5 text-primary"/>
+                              Topic Suggestions
+                          </CardTitle>
+                          <CardDescription className="text-xs">Click a topic to use it as your main topic.</CardDescription>
+                      </CardHeader>
+                      <CardContent className="pb-4">
+                          <div className="flex flex-wrap gap-2">
+                              {suggestedTopics.map((topic, i) => (
+                                  <Button
+                                      key={i}
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => handleTopicClick(topic)}
+                                      className="h-auto py-1 px-2.5 text-left bg-background"
+                                  >
+                                      {topic} <ChevronRight className="ml-2 h-4 w-4" />
+                                  </Button>
+                              ))}
+                          </div>
+                      </CardContent>
+                  </Card>
+              )}
+
               <FormField control={form.control} name="targetAudience" render={({ field }) => (
                   <FormItem><FormLabel>Target Audience</FormLabel><FormControl><Textarea rows={2} placeholder="e.g., Marketing managers at mid-size tech companies, SEO professionals looking to upskill." {...field} /></FormControl><FormMessage /></FormItem>
               )} />
@@ -266,7 +357,7 @@ export default function BriefWriterPage() {
                       <FormLabel className="flex items-center gap-2">Competitor URLs (Optional)
                         <TooltipProvider>
                             <Tooltip>
-                                <TooltipTrigger asChild><Info className="h-4 w-4 text-muted-foreground" /></TooltipTrigger>
+                                <TooltipTrigger asChild><button type="button" onClick={e => e.preventDefault()}><Info className="h-4 w-4 text-muted-foreground" /></button></TooltipTrigger>
                                 <TooltipContent><p>Provide up to 3 top-ranking URLs for a competitive analysis.</p></TooltipContent>
                             </Tooltip>
                         </TooltipProvider>
@@ -290,7 +381,7 @@ export default function BriefWriterPage() {
                 )} />
 
                 <FormField control={form.control} name="dueDate" render={({ field }) => (
-                    <FormItem className="flex flex-col"><FormLabel>Due Date</FormLabel>
+                    <FormItem className="flex flex-col pt-2"><FormLabel>Due Date</FormLabel>
                         <Popover>
                             <PopoverTrigger asChild>
                                 <FormControl>
