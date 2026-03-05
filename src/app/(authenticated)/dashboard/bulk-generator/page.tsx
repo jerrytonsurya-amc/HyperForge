@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Button } from '@/components/ui/button';
@@ -176,7 +177,7 @@ export default function BulkGeneratorPage() {
                 generationResult.metaTitle,
                 generationResult.metaDescription,
                 writerName,
-                undefined,
+                'Informative',
                 finalAiScore, // Pass the randomized low AI score
                 analysisResult.seoScore.score,
                 analysisResult.informationGain.score,
@@ -354,4 +355,6 @@ export default function BulkGeneratorPage() {
     </div>
   );
 }
+    
+
     
