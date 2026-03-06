@@ -59,6 +59,13 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {
+    title: 'Keyword Research',
+    href: '/dashboard/keyword-research',
+    icon: Search,
+    allowedRoles: [ROLES.ADMIN],
+    allowedEmails: ['jerryton.s@shriramfinance.in'],
+  },
+  {
     title: 'AI Blog Writer',
     href: '/dashboard/ai-blog-writer',
     icon: PenSquare,
@@ -105,13 +112,6 @@ export const navItems: NavItem[] = [
   {
     title: 'GSC Data',
     href: '/dashboard/gsc-analytics',
-    icon: Search,
-    allowedRoles: [ROLES.ADMIN],
-    allowedEmails: ['jerryton.s@shriramfinance.in'],
-  },
-  {
-    title: 'Keyword Research',
-    href: '/dashboard/keyword-research',
     icon: Search,
     allowedRoles: [ROLES.ADMIN],
     allowedEmails: ['jerryton.s@shriramfinance.in'],
