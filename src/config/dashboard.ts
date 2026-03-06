@@ -109,4 +109,11 @@ export const navItems: NavItem[] = [
     allowedRoles: [ROLES.ADMIN],
     allowedEmails: ['jerryton.s@shriramfinance.in'],
   },
+  {
+    title: 'Keyword Research',
+    href: '/dashboard/keyword-research',
+    icon: Search,
+    allowedRoles: [ROLES.ADMIN],
+    allowedEmails: ['jerryton.s@shriramfinance.in'],
+  },
 ];

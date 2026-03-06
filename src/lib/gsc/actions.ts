@@ -223,3 +223,78 @@ export async function fetchGscTopKeywordsReport(
     throw new Error(detailedErrorMessage);
   }
 }
+
+
+export async function fetchGscKeywordMetrics(
+  refreshToken: string,
+  siteUrl: string,
+  dateRange: { from: Date | string; to: Date | string },
+  keyword: string
+): Promise<{ clicks: number; impressions: number; ctr: number; position: number }> {
+    if (!refreshToken) {
+        throw new Error('A valid refresh token is required.');
+    }
+    if (!siteUrl) {
+        throw new Error('Site URL is required.');
+    }
+    if (!keyword) {
+        throw new Error('Keyword is required.');
+    }
+
+    const fromDate = new Date(dateRange.from);
+    const toDate = new Date(dateRange.to);
+
+    const oAuth2Client = new OAuth2Client(
+        process.env.GOOGLE_CLIENT_ID,
+        process.env.GOOGLE_CLIENT_SECRET
+    );
+    oAuth2Client.setCredentials({
+        refresh_token: refreshToken,
+    });
+    
+    const searchConsole = google.searchconsole({
+        version: 'v1',
+        auth: oAuth2Client,
+    });
+
+    try {
+        const response = await searchConsole.searchanalytics.query({
+            siteUrl: siteUrl,
+            requestBody: {
+                startDate: fromDate.toISOString().split('T')[0],
+                endDate: toDate.toISOString().split('T')[0],
+                type: 'web',
+                dimensions: ['query'],
+                dimensionFilterGroups: [{
+                    filters: [{
+                        dimension: 'query',
+                        operator: 'equals',
+                        expression: keyword,
+                    }]
+                }],
+            }
+        });
+
+        if (response.data.rows && response.data.rows.length > 0) {
+            const row = response.data.rows[0];
+            return {
+                clicks: row.clicks ?? 0,
+                impressions: row.impressions ?? 0,
+                ctr: row.ctr ?? 0,
+                position: row.position ?? 0,
+            };
+        }
+        
+        return { clicks: 0, impressions: 0, ctr: 0, position: 0 };
+
+    } catch (error: any) {
+        console.error('GSC Keyword Metrics API Error:', error);
+        let detailedErrorMessage = 'An error occurred while fetching keyword metrics from GSC. ';
+        if (error.code === 403) {
+            detailedErrorMessage = 'Permission Denied by Google. Please check your GSC API permissions.';
+        } else {
+            detailedErrorMessage += `Details: ${error.message || 'Unknown error.'}`;
+        }
+        throw new Error(detailedErrorMessage);
+    }
+}

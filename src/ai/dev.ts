@@ -16,4 +16,5 @@ import '@/ai/flows/analyze-blog-metrics-flow.ts';
 import '@/ai/flows/generate-content-brief-flow.ts';
 import '@/ai/flows/categorize-blog-titles-flow.ts';
 import '@/ai/flows/generate-topic-ideas-flow.ts';
+import '@/ai/flows/estimate-keyword-difficulty-flow.ts';
     
