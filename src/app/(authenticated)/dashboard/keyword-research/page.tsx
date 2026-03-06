@@ -167,12 +167,14 @@ export default function KeywordResearchPage() {
                 <div className="grid gap-4 md:grid-cols-2">
                     <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Keyword Volume</CardTitle>
-                            <CardDescription>Impressions from GSC for your site.</CardDescription>
+                            <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Keyword Metrics</CardTitle>
+                            <CardDescription>Clicks, impressions, and CTR from GSC for your site.</CardDescription>
                         </CardHeader>
                         <CardContent>
                              {isLoadingMetrics ? (
-                                <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                <div className="h-24 flex items-center justify-center">
+                                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                </div>
                             ) : isMetricsError ? (
                                 <Alert variant="destructive">
                                     <AlertCircle className="h-4 w-4" />
@@ -180,9 +182,19 @@ export default function KeywordResearchPage() {
                                     <AlertDescription>{metricsError.message}</AlertDescription>
                                 </Alert>
                             ) : (
-                                <div className="text-center">
-                                    <div className="text-5xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</div>
-                                    <p className="text-xs text-muted-foreground">impressions</p>
+                                <div className="grid grid-cols-3 gap-4 text-center">
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Clicks</p>
+                                        <p className="text-3xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Impressions</p>
+                                        <p className="text-3xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">CTR</p>
+                                        <p className="text-3xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
+                                    </div>
                                 </div>
                             )}
                         </CardContent>
