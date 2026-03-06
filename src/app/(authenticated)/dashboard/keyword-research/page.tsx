@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -196,22 +195,22 @@ export default function KeywordResearchPage() {
                                     <AlertDescription>{metricsError.message}</AlertDescription>
                                 </Alert>
                             ) : (
-                                <div className="grid grid-cols-4 gap-4 text-center">
-                                    <div>
+                                <div className="space-y-4">
+                                    <div className="flex items-baseline justify-between">
                                         <p className="text-sm text-muted-foreground">Clicks</p>
-                                        <p className="text-3xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
+                                        <p className="text-2xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
                                     </div>
-                                    <div>
+                                    <div className="flex items-baseline justify-between">
                                         <p className="text-sm text-muted-foreground">Impressions</p>
-                                        <p className="text-3xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</p>
+                                        <p className="text-2xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</p>
                                     </div>
-                                    <div>
+                                    <div className="flex items-baseline justify-between">
                                         <p className="text-sm text-muted-foreground">CTR</p>
-                                        <p className="text-3xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
+                                        <p className="text-2xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
                                     </div>
-                                    <div>
+                                    <div className="flex items-baseline justify-between">
                                         <p className="text-sm text-muted-foreground">Position</p>
-                                        <p className="text-3xl font-bold">{keywordMetrics?.position.toFixed(1) ?? '0'}</p>
+                                        <p className="text-2xl font-bold">{keywordMetrics?.position.toFixed(1) ?? '0'}</p>
                                     </div>
                                 </div>
                             )}
@@ -275,4 +274,3 @@ export default function KeywordResearchPage() {
         </div>
     );
 }
-    
