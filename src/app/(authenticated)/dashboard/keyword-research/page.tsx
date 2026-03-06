@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -176,7 +175,7 @@ export default function KeywordResearchPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Keyword Metrics</CardTitle>
+                            <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>current receiving data</CardTitle>
                             <CardDescription>Clicks, impressions, and CTR from GSC for your site.</CardDescription>
                         </CardHeader>
                         <CardContent>
@@ -266,3 +265,4 @@ export default function KeywordResearchPage() {
         </div>
     );
 }
+    
