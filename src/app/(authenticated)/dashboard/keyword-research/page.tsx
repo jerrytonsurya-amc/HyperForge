@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -19,6 +20,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/firebase/firestoreService';
 import { fetchGscKeywordMetrics } from '@/lib/gsc/actions';
 import { estimateKeywordDifficulty, type EstimateKeywordDifficultyOutput } from '@/ai/flows/estimate-keyword-difficulty-flow';
+import { estimateKeywordVolume, type EstimateKeywordVolumeOutput } from '@/ai/flows/estimate-keyword-volume-flow';
 import { Progress } from '@/components/ui/progress';
 
 export default function KeywordResearchPage() {
@@ -58,13 +60,20 @@ export default function KeywordResearchPage() {
         enabled: !!submittedKeyword,
     });
 
+    const { data: volumeData, isLoading: isLoadingVolume, isError: isVolumeError, error: volumeError } = useQuery<EstimateKeywordVolumeOutput, Error>({
+        queryKey: ['keywordVolume', submittedKeyword],
+        queryFn: () => estimateKeywordVolume({ keyword: submittedKeyword }),
+        enabled: !!submittedKeyword,
+    });
+
+
     const handleResearch = () => {
         if (keyword.trim()) {
             setSubmittedKeyword(keyword.trim());
         }
     };
 
-    const isLoading = isLoadingMetrics || isLoadingDifficulty;
+    const isLoading = isLoadingMetrics || isLoadingDifficulty || isLoadingVolume;
 
     const getDifficultyColor = (score: number) => {
         if (score <= 20) return "bg-green-500";
@@ -164,7 +173,7 @@ export default function KeywordResearchPage() {
             </Card>
 
             {submittedKeyword && (
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Keyword Metrics</CardTitle>
@@ -206,7 +215,7 @@ export default function KeywordResearchPage() {
                         </CardHeader>
                         <CardContent>
                              {isLoadingDifficulty ? (
-                                <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                <div className="h-24 flex items-center justify-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" /></div>
                             ) : isDifficultyError ? (
                                 <Alert variant="destructive">
                                     <AlertCircle className="h-4 w-4" />
@@ -223,6 +232,32 @@ export default function KeywordResearchPage() {
                                 </>
                             ) : (
                                 <p className="text-sm text-muted-foreground">No difficulty data.</p>
+                            )}
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-muted-foreground"/>Overall Google Searches (Est.)</CardTitle>
+                            <CardDescription>AI-estimated average monthly search volume.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            {isLoadingVolume ? (
+                                <div className="h-24 flex items-center justify-center">
+                                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                </div>
+                            ) : isVolumeError ? (
+                                <Alert variant="destructive">
+                                    <AlertCircle className="h-4 w-4" />
+                                    <AlertTitle>Error</AlertTitle>
+                                    <AlertDescription>{volumeError.message}</AlertDescription>
+                                </Alert>
+                            ) : volumeData ? (
+                                <>
+                                    <div className="text-3xl font-bold">{volumeData.estimatedMonthlySearches.toLocaleString()}</div>
+                                    <p className="text-xs text-muted-foreground mt-2">{volumeData.justification}</p>
+                                </>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">No volume data.</p>
                             )}
                         </CardContent>
                     </Card>
