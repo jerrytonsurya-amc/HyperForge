@@ -53,7 +53,7 @@ export default function KeywordResearchPage() {
             if (!dateRange?.from || !dateRange?.to) {
                 return Promise.reject(new Error("Date range is required."));
             }
-            return fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, dateRange, submittedKeyword);
+            return fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, { from: dateRange.from, to: dateRange.to }, submittedKeyword);
         },
         enabled: canFetch,
     });
