@@ -196,7 +196,7 @@ export default function KeywordResearchPage() {
                                     <AlertDescription>{metricsError.message}</AlertDescription>
                                 </Alert>
                             ) : (
-                                <div className="grid grid-cols-3 gap-4 text-center">
+                                <div className="grid grid-cols-4 gap-4 text-center">
                                     <div>
                                         <p className="text-sm text-muted-foreground">Clicks</p>
                                         <p className="text-3xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
@@ -208,6 +208,10 @@ export default function KeywordResearchPage() {
                                     <div>
                                         <p className="text-sm text-muted-foreground">CTR</p>
                                         <p className="text-3xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
+                                    </div>
+                                    <div>
+                                        <p className="text-sm text-muted-foreground">Position</p>
+                                        <p className="text-3xl font-bold">{keywordMetrics?.position.toFixed(1) ?? '0'}</p>
                                     </div>
                                 </div>
                             )}
