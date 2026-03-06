@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
@@ -49,7 +50,12 @@ export default function KeywordResearchPage() {
 
     const { data: keywordMetrics, isLoading: isLoadingMetrics, isError: isMetricsError, error: metricsError } = useQuery({
         queryKey: ['gscKeywordMetrics', submittedKeyword, selectedSiteUrl, dateRange],
-        queryFn: () => fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, dateRange!, submittedKeyword),
+        queryFn: () => {
+            if (!dateRange?.from || !dateRange?.to) {
+                return Promise.reject(new Error("Date range is required."));
+            }
+            return fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, dateRange, submittedKeyword);
+        },
         enabled: canFetch,
     });
 
