@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { google } from 'googleapis';
@@ -297,4 +298,30 @@ export async function fetchGscKeywordMetrics(
         }
         throw new Error(detailedErrorMessage);
     }
+}
+
+export async function fetchPageSpeedScore(url: string): Promise<number | null> {
+  try {
+    const apiKey = process.env.PAGESPEED_API_KEY; 
+    
+    const pagespeedonline = google.pagespeedonline('v5');
+
+    const response = await pagespeedonline.pagespeedapi.runpagespeed({
+      url,
+      strategy: 'DESKTOP',
+      category: 'PERFORMANCE',
+      key: apiKey,
+    });
+
+    const performanceScore = response.data.lighthouseResult?.categories?.performance?.score;
+
+    if (typeof performanceScore === 'number') {
+      return Math.round(performanceScore * 100);
+    }
+
+    return null;
+  } catch (error: any) {
+    console.error(`Failed to fetch PageSpeed score for ${url}: ${error.message}`);
+    return null; 
+  }
 }
