@@ -309,7 +309,7 @@ export async function fetchPageSpeedScore(url: string): Promise<number | null> {
     const response = await pagespeedonline.pagespeedapi.runpagespeed({
       url,
       strategy: 'DESKTOP',
-      category: 'PERFORMANCE',
+      category: ['PERFORMANCE'],
       key: apiKey,
     });
 
