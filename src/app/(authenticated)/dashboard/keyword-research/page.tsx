@@ -53,7 +53,8 @@ export default function KeywordResearchPage() {
             if (!dateRange?.from || !dateRange?.to) {
                 return Promise.reject(new Error("Date range is required."));
             }
-            return fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, { from: dateRange.from, to: dateRange.to }, submittedKeyword);
+            const newDateRange = { from: dateRange.from, to: dateRange.to };
+            return fetchGscKeywordMetrics(gscConnectionDetails!.refreshToken!, selectedSiteUrl, newDateRange, submittedKeyword);
         },
         enabled: canFetch,
     });
@@ -152,6 +153,7 @@ export default function KeywordResearchPage() {
                                     selected={dateRange}
                                     onSelect={setDateRange}
                                     numberOfMonths={2}
+                                    disabled={(date) => date > new Date()}
                                 />
                                 </PopoverContent>
                             </Popover>
@@ -274,3 +276,4 @@ export default function KeywordResearchPage() {
         </div>
     );
 }
+    
