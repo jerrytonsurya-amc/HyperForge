@@ -505,7 +505,8 @@ export default function WorkspaceDetailPage() {
       return generateWorkspaceInvitationToken(workspaceId, user.uid, roleToAssign);
     },
     onSuccess: (token, roleToAssign) => {
-      const fullInviteLink = `https://textify.visionx.one/dashboard?inviteToken=${token}`;
+      const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || window.location.origin;
+      const fullInviteLink = `${baseUrl}/dashboard?inviteToken=${token}`;
       setInviteLink(fullInviteLink);
       setGeneratedLinkRole(roleToAssign);
       toast({ title: `${roleToAssign.charAt(0).toUpperCase() + roleToAssign.slice(1)} Invite Link Generated`, description: "You can now copy and share the link." });
