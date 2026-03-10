@@ -79,7 +79,7 @@ export default function WorkspacesPage() {
     );
   }
 
-  const canCreateWorkspace = userRole === ROLES.ADMIN;
+  const canCreateWorkspace = userRole === ROLES.ADMIN || !userRole;
 
   return (
     <div className="space-y-6">
