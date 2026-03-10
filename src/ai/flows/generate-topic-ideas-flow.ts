@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview An AI agent for generating blog topic ideas from a keyword.
@@ -10,12 +11,12 @@
 import { ai } from '@/ai/genkit';
 import { z } from 'zod';
 
-export const GenerateTopicIdeasInputSchema = z.object({
+const GenerateTopicIdeasInputSchema = z.object({
   keywords: z.string().describe('A keyword or comma-separated list of keywords to generate topic ideas from.'),
 });
 export type GenerateTopicIdeasInput = z.infer<typeof GenerateTopicIdeasInputSchema>;
 
-export const GenerateTopicIdeasOutputSchema = z.object({
+const GenerateTopicIdeasOutputSchema = z.object({
   topics: z.array(z.string()).describe('A list of 5 to 10 engaging and relevant blog topic ideas based on the provided keywords.'),
 });
 export type GenerateTopicIdeasOutput = z.infer<typeof GenerateTopicIdeasOutputSchema>;
