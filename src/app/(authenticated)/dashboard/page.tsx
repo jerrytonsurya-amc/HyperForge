@@ -11,7 +11,7 @@ import { fetchGscReport, fetchGscPageReport, type GscReportRow, fetchPageSpeedSc
 import { fetchGa4RevenueForArticles } from "@/lib/ga4/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Calendar as CalendarIcon, Sparkles, Search, DollarSign, Rocket } from "lucide-react";
+import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Sparkles, Search, DollarSign, Rocket } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { CalendarIcon as CalendarIconLucide } from "lucide-react";
 
 
 const StatCard = ({ title, value, subtext1, subtext2, href }: { title: string, value: string, subtext1?: string, subtext2?: string, href?: string }) => {
@@ -62,6 +63,31 @@ export default function TeamDashboardPage() {
     const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
     const [isViewAllContentOpen, setIsViewAllContentOpen] = useState(false);
 
+    const PageSpeedCell = ({ url }: { url: string }) => {
+        const { data: score, isLoading } = useQuery({
+            queryKey: ['pageSpeedScore', url],
+            queryFn: () => fetchPageSpeedScore(url),
+            staleTime: 60 * 60 * 1000, // 1 hour
+            retry: 1, // Retry once on failure
+        });
+    
+        if (isLoading) {
+            return <Loader2 className="h-4 w-4 animate-spin ml-auto"/>;
+        }
+    
+        if (typeof score === 'number') {
+            return (
+                <Badge className={cn(
+                    score > 89 ? 'bg-green-600' : score > 49 ? 'bg-yellow-500' : 'bg-red-600',
+                    "text-white"
+                )}>
+                    {score}
+                </Badge>
+            );
+        }
+    
+        return <Badge variant="outline">-</Badge>;
+    };
 
     // Role-based access control
     useEffect(() => {
@@ -165,27 +191,6 @@ export default function TeamDashboardPage() {
         enabled: !!gscConnectionDetails?.refreshToken && !!selectedGscSiteUrl && !!dateRange?.from && !!dateRange?.to,
     });
     
-    const { data: pageSpeedData, isLoading: pageSpeedLoading } = useQuery({
-        queryKey: ['pageSpeedScores', highImpactContentData],
-        queryFn: async () => {
-            if (!highImpactContentData || highImpactContentData.length === 0) {
-                return new Map<string, number | null>();
-            }
-            const scorePromises = highImpactContentData.map(row => 
-                fetchPageSpeedScore(row.page).then(score => ({ url: row.page, score }))
-            );
-            const scores = await Promise.all(scorePromises);
-            const scoreMap = new Map<string, number | null>();
-            scores.forEach(item => {
-                scoreMap.set(item.url, item.score);
-            });
-            return scoreMap;
-        },
-        enabled: !!highImpactContentData && highImpactContentData.length > 0,
-        staleTime: 60 * 60 * 1000, // Cache for 1 hour
-    });
-
-
     const filteredHighImpactContent = useMemo(() => {
         if (!highImpactContentData) return [];
         return highImpactContentData.filter(row => row.page.includes('/articles/'));
@@ -377,7 +382,7 @@ export default function TeamDashboardPage() {
                             !dateRange && "text-muted-foreground"
                             )}
                         >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
+                            <CalendarIconLucide className="mr-2 h-4 w-4" />
                             {dateRange?.from ? (
                             dateRange.to ? (
                                 <>
@@ -512,35 +517,20 @@ export default function TeamDashboardPage() {
                                                                 </TableCell>
                                                             </TableRow>
                                                         )}
-                                                        {!highImpactContentLoading && filteredHighImpactContent?.map(row => {
-                                                            const score = pageSpeedData?.get(row.page);
-                                                            const isLoadingRow = pageSpeedLoading && score === undefined;
-                                                            return (
-                                                                <TableRow key={row.page}>
-                                                                    <TableCell className="font-medium truncate max-w-sm">
-                                                                        <a href={row.page} target="_blank" rel="noopener noreferrer" className="hover:underline" title={row.page}>
-                                                                            {row.page}
-                                                                        </a>
-                                                                    </TableCell>
-                                                                    <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
-                                                                    <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
-                                                                    <TableCell className="text-right">
-                                                                        {isLoadingRow ? (
-                                                                            <Loader2 className="h-4 w-4 animate-spin ml-auto"/>
-                                                                        ) : typeof score === 'number' ? (
-                                                                            <Badge className={cn(
-                                                                                score > 89 ? 'bg-green-600' : score > 49 ? 'bg-yellow-500' : 'bg-red-600',
-                                                                                "text-white"
-                                                                            )}>
-                                                                                {score}
-                                                                            </Badge>
-                                                                        ) : (
-                                                                            <Badge variant="outline">-</Badge>
-                                                                        )}
-                                                                    </TableCell>
-                                                                </TableRow>
-                                                            )
-                                                        })}
+                                                        {!highImpactContentLoading && filteredHighImpactContent?.map(row => (
+                                                            <TableRow key={row.page}>
+                                                                <TableCell className="font-medium truncate max-w-sm">
+                                                                    <a href={row.page} target="_blank" rel="noopener noreferrer" className="hover:underline" title={row.page}>
+                                                                        {row.page}
+                                                                    </a>
+                                                                </TableCell>
+                                                                <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
+                                                                <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
+                                                                <TableCell className="text-right">
+                                                                    <PageSpeedCell url={row.page} />
+                                                                </TableCell>
+                                                            </TableRow>
+                                                        ))}
                                                         {!highImpactContentLoading && (!filteredHighImpactContent || filteredHighImpactContent.length === 0) && (
                                                              <TableRow>
                                                                 <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
@@ -592,9 +582,6 @@ export default function TeamDashboardPage() {
                                                     ctrColor = "bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300";
                                                 }
 
-                                                const score = pageSpeedData?.get(row.page);
-                                                const isLoadingRow = pageSpeedLoading && score === undefined;
-
                                                 return (
                                                 <TableRow key={row.page}>
                                                     <TableCell className="font-medium truncate" title={pageUrl}>
@@ -605,18 +592,7 @@ export default function TeamDashboardPage() {
                                                     <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                                     <TableCell className="text-right"><Badge variant="secondary" className={cn(ctrColor)}>{formattedCTR}</Badge></TableCell>
                                                     <TableCell className="text-right">
-                                                        {isLoadingRow ? (
-                                                            <Loader2 className="h-4 w-4 animate-spin ml-auto"/>
-                                                        ) : typeof score === 'number' ? (
-                                                            <Badge className={cn(
-                                                                score > 89 ? 'bg-green-600' : score > 49 ? 'bg-yellow-500' : 'bg-red-600',
-                                                                "text-white"
-                                                            )}>
-                                                                {score}
-                                                            </Badge>
-                                                        ) : (
-                                                            <Badge variant="outline">-</Badge>
-                                                        )}
+                                                        <PageSpeedCell url={row.page} />
                                                     </TableCell>
                                                 </TableRow>
                                                 )
@@ -672,3 +648,5 @@ export default function TeamDashboardPage() {
         </div>
     );
 }
+
+    
