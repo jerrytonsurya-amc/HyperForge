@@ -7,11 +7,11 @@ import { useAuth, ROLES } from "@/contexts/AuthContext";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { getWorkspaceBlogs, getUserWorkspaces, type Workspace, type BlogDocument, getWorkspaceMembers, type WorkspaceMember, getRequirements, type RequirementDocument, getGscConnectionDetails, type GscConnectionDetails, getGa4ConnectionDetails, type Ga4ConnectionDetails } from "@/lib/firebase/firestoreService";
-import { fetchGscReport, fetchGscPageReport, type GscReportRow, fetchPageSpeedScore } from "@/lib/gsc/actions";
+import { fetchGscReport, fetchGscPageReport, type GscReportRow } from "@/lib/gsc/actions";
 import { fetchGa4RevenueForArticles } from "@/lib/ga4/actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import Link from "next/link";
-import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Sparkles, Search, DollarSign, Rocket } from "lucide-react";
+import { Loader2, Users, Compass, CheckCircle, Bot, FileEdit, ThumbsUp, ThumbsDown, ShieldCheck, ShieldX, Trophy, Sparkles, Search, DollarSign, Rocket, ClipboardList, PlusCircle, Wand2, CalendarIcon as CalendarIconLucide } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,6 @@ import { Timestamp } from "firebase/firestore";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { CalendarIcon as CalendarIconLucide } from "lucide-react";
 
 
 const StatCard = ({ title, value, subtext1, subtext2, href }: { title: string, value: string, subtext1?: string, subtext2?: string, href?: string }) => {
@@ -63,36 +62,10 @@ export default function TeamDashboardPage() {
     const [selectedGscSiteUrl, setSelectedGscSiteUrl] = useState<string>('');
     const [isViewAllContentOpen, setIsViewAllContentOpen] = useState(false);
 
-    const PageSpeedCell = ({ url }: { url: string }) => {
-        const { data: score, isLoading } = useQuery({
-            queryKey: ['pageSpeedScore', url],
-            queryFn: () => fetchPageSpeedScore(url),
-            staleTime: 60 * 60 * 1000, // 1 hour
-            retry: 1, // Retry once on failure
-        });
-    
-        if (isLoading) {
-            return <Loader2 className="h-4 w-4 animate-spin ml-auto"/>;
-        }
-    
-        if (typeof score === 'number') {
-            return (
-                <Badge className={cn(
-                    score > 89 ? 'bg-green-600' : score > 49 ? 'bg-yellow-500' : 'bg-red-600',
-                    "text-white"
-                )}>
-                    {score}
-                </Badge>
-            );
-        }
-    
-        return <Badge variant="outline">-</Badge>;
-    };
-
     // Role-based access control
     useEffect(() => {
         if (!authLoading && userRole) {
-            const isAllowed = [ROLES.ADMIN, ROLES.REVIEWER, ROLES.WRITER, ROLES.COMPLIANCE].includes(userRole);
+            const isAllowed = [ROLES.ADMIN, ROLES.REVIEWER, ROLES.COMPLIANCE, ROLES.WRITER].includes(userRole);
             if (!isAllowed) {
                 router.replace('/dashboard/blogs'); // A sensible default if they land here without role
             }
@@ -506,13 +479,12 @@ export default function TeamDashboardPage() {
                                                             <TableHead>URL</TableHead>
                                                             <TableHead className="text-right">Clicks</TableHead>
                                                             <TableHead className="text-right">CTR</TableHead>
-                                                            <TableHead className="text-right">Speed</TableHead>
                                                         </TableRow>
                                                     </TableHeader>
                                                     <TableBody>
                                                         {highImpactContentLoading && (
                                                             <TableRow>
-                                                                <TableCell colSpan={4} className="h-24 text-center">
+                                                                <TableCell colSpan={3} className="h-24 text-center">
                                                                     <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
                                                                 </TableCell>
                                                             </TableRow>
@@ -526,14 +498,11 @@ export default function TeamDashboardPage() {
                                                                 </TableCell>
                                                                 <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                                                 <TableCell className="text-right">{(row.ctr * 100).toFixed(1)}%</TableCell>
-                                                                <TableCell className="text-right">
-                                                                    <PageSpeedCell url={row.page} />
-                                                                </TableCell>
                                                             </TableRow>
                                                         ))}
                                                         {!highImpactContentLoading && (!filteredHighImpactContent || filteredHighImpactContent.length === 0) && (
                                                              <TableRow>
-                                                                <TableCell colSpan={4} className="h-24 text-center text-muted-foreground">
+                                                                <TableCell colSpan={3} className="h-24 text-center text-muted-foreground">
                                                                     No article page data from GSC for this period.
                                                                 </TableCell>
                                                             </TableRow>
@@ -552,23 +521,22 @@ export default function TeamDashboardPage() {
                                             <TableHead>Blog URL</TableHead>
                                             <TableHead className="text-right">Clicks</TableHead>
                                             <TableHead className="text-right">CTR</TableHead>
-                                            <TableHead className="text-right">Speed</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {highImpactContentLoading ? (
                                             Array.from({ length: 5 }).map((_, index) => (
                                                 <TableRow key={index}>
-                                                    <TableCell colSpan={4} className="py-2"><Loader2 className="h-4 w-4 animate-spin mx-auto"/></TableCell>
+                                                    <TableCell colSpan={3} className="py-2"><Loader2 className="h-4 w-4 animate-spin mx-auto"/></TableCell>
                                                 </TableRow>
                                             ))
                                         ) : highImpactContentError ? (
                                             <TableRow>
-                                                <TableCell colSpan={4} className="text-center text-destructive py-4">Could not load content.</TableCell>
+                                                <TableCell colSpan={3} className="text-center text-destructive py-4">Could not load content.</TableCell>
                                             </TableRow>
                                         ) : !filteredHighImpactContent || filteredHighImpactContent.length === 0 ? (
                                             <TableRow>
-                                                <TableCell colSpan={4} className="text-center text-muted-foreground py-4">No article content data from GSC for this period.</TableCell>
+                                                <TableCell colSpan={3} className="text-center text-muted-foreground py-4">No article content data from GSC for this period.</TableCell>
                                             </TableRow>
                                         ) : (
                                             filteredHighImpactContent.slice(0, 5).map((row) => {
@@ -591,9 +559,6 @@ export default function TeamDashboardPage() {
                                                     </TableCell>
                                                     <TableCell className="text-right">{row.clicks.toLocaleString()}</TableCell>
                                                     <TableCell className="text-right"><Badge variant="secondary" className={cn(ctrColor)}>{formattedCTR}</Badge></TableCell>
-                                                    <TableCell className="text-right">
-                                                        <PageSpeedCell url={row.page} />
-                                                    </TableCell>
                                                 </TableRow>
                                                 )
                                             })
