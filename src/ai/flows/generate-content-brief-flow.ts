@@ -22,7 +22,7 @@ const GenerateContentBriefInputSchema = z.object({
 });
 export type GenerateContentBriefInput = z.infer<typeof GenerateContentBriefInputSchema>;
 
-export const GenerateContentBriefOutputSchema = z.object({
+const GenerateContentBriefOutputSchema = z.object({
   titleSuggestions: z.array(z.string()).describe('3-5 compelling, SEO-friendly title suggestions.'),
   detailedContentOutline: z.string().describe('A plain text content structure with indentation for a logical flow.'),
   keyTalkingPoints: z.array(z.string()).describe('A list of crucial facts, arguments, or data points that must be included in the article.'),
