@@ -6,6 +6,7 @@ import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
 import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Eye, Brain, List } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -308,7 +309,14 @@ export default function KeywordResearchPage() {
                                     {topicIdeas.topicIdeas.map((idea, index) => (
                                         <li key={index} className="flex justify-between items-center text-sm p-2 rounded-md hover:bg-muted/50">
                                             <span className="font-medium pr-4">{idea.title}</span>
-                                            <Badge variant="secondary">{idea.estimatedTraffic}</Badge>
+                                            <div className="flex items-center gap-4">
+                                                <Badge variant="secondary">{idea.estimatedTraffic}</Badge>
+                                                <Button asChild size="sm" variant="outline">
+                                                    <Link href={`/dashboard/briefs/create?title=${encodeURIComponent(idea.title)}&primaryKeyword=${encodeURIComponent(submittedKeyword)}`}>
+                                                        Choose
+                                                    </Link>
+                                                </Button>
+                                            </div>
                                         </li>
                                     ))}
                                 </ul>
