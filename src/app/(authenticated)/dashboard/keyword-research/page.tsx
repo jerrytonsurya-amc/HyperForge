@@ -1,9 +1,10 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Eye, Brain } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Eye, Brain, List } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
 import { cn } from '@/lib/utils';
@@ -20,7 +21,9 @@ import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/fireba
 import { fetchGscKeywordMetrics } from '@/lib/gsc/actions';
 import { estimateKeywordDifficulty, type EstimateKeywordDifficultyOutput } from '@/ai/flows/estimate-keyword-difficulty-flow';
 import { estimateKeywordVolume, type EstimateKeywordVolumeOutput } from '@/ai/flows/estimate-keyword-volume-flow';
+import { generateKeywordTopicIdeas, type GenerateKeywordTopicIdeasOutput } from '@/ai/flows/generate-keyword-topic-ideas-flow';
 import { Progress } from '@/components/ui/progress';
+import { Badge } from '@/components/ui/badge';
 
 export default function KeywordResearchPage() {
     const { user } = useAuth();
@@ -68,6 +71,12 @@ export default function KeywordResearchPage() {
     const { data: volumeData, isLoading: isLoadingVolume, isError: isVolumeError, error: volumeError } = useQuery<EstimateKeywordVolumeOutput, Error>({
         queryKey: ['keywordVolume', submittedKeyword],
         queryFn: () => estimateKeywordVolume({ keyword: submittedKeyword }),
+        enabled: !!submittedKeyword,
+    });
+    
+    const { data: topicIdeas, isLoading: isLoadingTopics, isError: isTopicsError, error: topicsError } = useQuery<GenerateKeywordTopicIdeasOutput, Error>({
+        queryKey: ['keywordTopicIdeas', submittedKeyword],
+        queryFn: () => generateKeywordTopicIdeas({ keyword: submittedKeyword }),
         enabled: !!submittedKeyword,
     });
 
@@ -179,101 +188,137 @@ export default function KeywordResearchPage() {
             </Card>
 
             {submittedKeyword && (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>Current Receiving Data</CardTitle>
+                                <CardDescription>Clicks, impressions, and CTR from GSC for your site.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {isLoadingMetrics ? (
+                                    <div className="h-24 flex items-center justify-center">
+                                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                    </div>
+                                ) : isMetricsError ? (
+                                    <Alert variant="destructive">
+                                        <AlertCircle className="h-4 w-4" />
+                                        <AlertTitle>Error</AlertTitle>
+                                        <AlertDescription>{metricsError.message}</AlertDescription>
+                                    </Alert>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <div className="flex items-baseline justify-between">
+                                            <p className="text-sm text-muted-foreground">Clicks</p>
+                                            <p className="text-2xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
+                                        </div>
+                                        <div className="flex items-baseline justify-between">
+                                            <p className="text-sm text-muted-foreground">Impressions</p>
+                                            <p className="text-2xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</p>
+                                        </div>
+                                        <div className="flex items-baseline justify-between">
+                                            <p className="text-sm text-muted-foreground">CTR</p>
+                                            <p className="text-2xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
+                                        </div>
+                                        <div className="flex items-baseline justify-between">
+                                            <p className="text-sm text-muted-foreground">Position</p>
+                                            <p className="text-2xl font-bold">{keywordMetrics?.position.toFixed(1) ?? '0'}</p>
+                                        </div>
+                                    </div>
+                                )}
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Brain className="h-5 w-5 text-muted-foreground"/>Estimated SEO Difficulty</CardTitle>
+                                <CardDescription>AI-estimated score based on competition.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {isLoadingDifficulty ? (
+                                    <div className="h-24 flex items-center justify-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" /></div>
+                                ) : isDifficultyError ? (
+                                    <Alert variant="destructive">
+                                        <AlertCircle className="h-4 w-4" />
+                                        <AlertTitle>Error</AlertTitle>
+                                        <AlertDescription>{difficultyError.message}</AlertDescription>
+                                    </Alert>
+                                ) : keywordDifficulty ? (
+                                    <>
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-3xl font-bold">{keywordDifficulty.difficultyScore}%</span>
+                                            <Progress value={keywordDifficulty.difficultyScore} className={cn("h-3 flex-1", getDifficultyColor(keywordDifficulty.difficultyScore))} />
+                                        </div>
+                                        <p className="text-xs text-muted-foreground mt-2">{keywordDifficulty.justification}</p>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">No difficulty data.</p>
+                                )}
+                            </CardContent>
+                        </Card>
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-muted-foreground"/>Overall Google Searches (Est.)</CardTitle>
+                                <CardDescription>AI-estimated average monthly search volume.</CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                {isLoadingVolume ? (
+                                    <div className="h-24 flex items-center justify-center">
+                                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
+                                    </div>
+                                ) : isVolumeError ? (
+                                    <Alert variant="destructive">
+                                        <AlertCircle className="h-4 w-4" />
+                                        <AlertTitle>Error</AlertTitle>
+                                        <AlertDescription>{volumeError.message}</AlertDescription>
+                                    </Alert>
+                                ) : volumeData ? (
+                                    <>
+                                        <div className="text-3xl font-bold">{volumeData.estimatedMonthlySearches.toLocaleString()}</div>
+                                        <p className="text-xs text-muted-foreground mt-2">{volumeData.justification}</p>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">No volume data.</p>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
                     <Card>
                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><BarChart className="h-5 w-5 text-muted-foreground"/>current receiving data</CardTitle>
-                            <CardDescription>Clicks, impressions, and CTR from GSC for your site.</CardDescription>
+                            <CardTitle className="flex items-center gap-2">
+                                <List className="h-5 w-5 text-muted-foreground"/>
+                                AI-Generated Blog Topic Ideas
+                            </CardTitle>
+                            <CardDescription>
+                                Potential blog topics for "{submittedKeyword}" with estimated traffic, powered by Gemini.
+                            </CardDescription>
                         </CardHeader>
                         <CardContent>
-                             {isLoadingMetrics ? (
+                            {isLoadingTopics ? (
                                 <div className="h-24 flex items-center justify-center">
                                     <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                                 </div>
-                            ) : isMetricsError ? (
+                            ) : isTopicsError ? (
                                 <Alert variant="destructive">
                                     <AlertCircle className="h-4 w-4" />
-                                    <AlertTitle>Error</AlertTitle>
-                                    <AlertDescription>{metricsError.message}</AlertDescription>
+                                    <AlertTitle>Error Generating Topics</AlertTitle>
+                                    <AlertDescription>{topicsError.message}</AlertDescription>
                                 </Alert>
+                            ) : topicIdeas?.topicIdeas && topicIdeas.topicIdeas.length > 0 ? (
+                                <ul className="space-y-3">
+                                    {topicIdeas.topicIdeas.map((idea, index) => (
+                                        <li key={index} className="flex justify-between items-center text-sm p-2 rounded-md hover:bg-muted/50">
+                                            <span className="font-medium pr-4">{idea.title}</span>
+                                            <Badge variant="secondary">{idea.estimatedTraffic}</Badge>
+                                        </li>
+                                    ))}
+                                </ul>
                             ) : (
-                                <div className="space-y-4">
-                                    <div className="flex items-baseline justify-between">
-                                        <p className="text-sm text-muted-foreground">Clicks</p>
-                                        <p className="text-2xl font-bold">{keywordMetrics?.clicks.toLocaleString() ?? '0'}</p>
-                                    </div>
-                                    <div className="flex items-baseline justify-between">
-                                        <p className="text-sm text-muted-foreground">Impressions</p>
-                                        <p className="text-2xl font-bold">{keywordMetrics?.impressions.toLocaleString() ?? '0'}</p>
-                                    </div>
-                                    <div className="flex items-baseline justify-between">
-                                        <p className="text-sm text-muted-foreground">CTR</p>
-                                        <p className="text-2xl font-bold">{((keywordMetrics?.ctr ?? 0) * 100).toFixed(2)}%</p>
-                                    </div>
-                                    <div className="flex items-baseline justify-between">
-                                        <p className="text-sm text-muted-foreground">Position</p>
-                                        <p className="text-2xl font-bold">{keywordMetrics?.position.toFixed(1) ?? '0'}</p>
-                                    </div>
-                                </div>
+                                <p className="text-sm text-muted-foreground text-center">No topic ideas could be generated for this keyword.</p>
                             )}
                         </CardContent>
                     </Card>
-                    <Card>
-                         <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Brain className="h-5 w-5 text-muted-foreground"/>Estimated SEO Difficulty</CardTitle>
-                             <CardDescription>AI-estimated score based on competition.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                             {isLoadingDifficulty ? (
-                                <div className="h-24 flex items-center justify-center"><Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" /></div>
-                            ) : isDifficultyError ? (
-                                <Alert variant="destructive">
-                                    <AlertCircle className="h-4 w-4" />
-                                    <AlertTitle>Error</AlertTitle>
-                                    <AlertDescription>{difficultyError.message}</AlertDescription>
-                                </Alert>
-                            ) : keywordDifficulty ? (
-                                <>
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-3xl font-bold">{keywordDifficulty.difficultyScore}%</span>
-                                        <Progress value={keywordDifficulty.difficultyScore} className={cn("h-3 flex-1", getDifficultyColor(keywordDifficulty.difficultyScore))} />
-                                    </div>
-                                    <p className="text-xs text-muted-foreground mt-2">{keywordDifficulty.justification}</p>
-                                </>
-                            ) : (
-                                <p className="text-sm text-muted-foreground">No difficulty data.</p>
-                            )}
-                        </CardContent>
-                    </Card>
-                     <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Search className="h-5 w-5 text-muted-foreground"/>Overall Google Searches (Est.)</CardTitle>
-                            <CardDescription>AI-estimated average monthly search volume.</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                            {isLoadingVolume ? (
-                                <div className="h-24 flex items-center justify-center">
-                                    <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
-                                </div>
-                            ) : isVolumeError ? (
-                                <Alert variant="destructive">
-                                    <AlertCircle className="h-4 w-4" />
-                                    <AlertTitle>Error</AlertTitle>
-                                    <AlertDescription>{volumeError.message}</AlertDescription>
-                                </Alert>
-                            ) : volumeData ? (
-                                <>
-                                    <div className="text-3xl font-bold">{volumeData.estimatedMonthlySearches.toLocaleString()}</div>
-                                    <p className="text-xs text-muted-foreground mt-2">{volumeData.justification}</p>
-                                </>
-                            ) : (
-                                <p className="text-sm text-muted-foreground">No volume data.</p>
-                            )}
-                        </CardContent>
-                    </Card>
-                </div>
+                </>
             )}
         </div>
     );
 }
-    
