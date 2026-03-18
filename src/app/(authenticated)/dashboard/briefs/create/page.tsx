@@ -19,7 +19,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, MessageSquare, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { format } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -128,6 +128,7 @@ export default function BriefWriterPage() {
   const { user: currentUser, userRole, loading: authLoading } = useAuth();
   const queryClient = useQueryClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [isGenerating, setIsGenerating] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -155,6 +156,25 @@ export default function BriefWriterPage() {
       router.replace('/dashboard');
     }
   }, [userRole, authLoading, router]);
+
+  useEffect(() => {
+    const titleFromUrl = searchParams.get('title');
+    const primaryKeywordFromUrl = searchParams.get('primaryKeyword');
+
+    if (titleFromUrl) {
+      form.setValue('topic', titleFromUrl);
+    }
+    if (primaryKeywordFromUrl) {
+      form.setValue('primaryKeywords', primaryKeywordFromUrl);
+    }
+
+    if(titleFromUrl || primaryKeywordFromUrl) {
+        toast({
+            title: "Details Pre-filled",
+            description: "Topic and keywords loaded from previous page.",
+        });
+    }
+  }, [searchParams, form, toast]);
 
   const { data: workspaces, isLoading: isLoadingWorkspaces } = useQuery<Workspace[], Error>({
     queryKey: ['userWorkspaces', currentUser?.uid],
