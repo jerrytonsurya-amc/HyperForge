@@ -4,7 +4,7 @@
  *
  * - generateContentBrief - A function that handles the brief generation process.
  * - GenerateContentBriefInput - The input type for the function.
- * - GenerateContentBriefOutput - The return type for the function.
+ * - GenerateContentBriefOutput - The return type for a single brief object.
  */
 
 import { ai } from '@/ai/genkit';
@@ -22,7 +22,7 @@ const GenerateContentBriefInputSchema = z.object({
 });
 export type GenerateContentBriefInput = z.infer<typeof GenerateContentBriefInputSchema>;
 
-const GenerateContentBriefOutputSchema = z.object({
+export const GenerateContentBriefOutputSchema = z.object({
   titleSuggestions: z.array(z.string()).describe('3-5 compelling, SEO-friendly title suggestions.'),
   detailedContentOutline: z.string().describe('A plain text content structure with indentation for a logical flow.'),
   keyTalkingPoints: z.array(z.string()).describe('A list of crucial facts, arguments, or data points that must be included in the article.'),
@@ -36,13 +36,17 @@ const GenerateContentBriefOutputSchema = z.object({
 });
 export type GenerateContentBriefOutput = z.infer<typeof GenerateContentBriefOutputSchema>;
 
+const MultipleBriefsOutputSchema = z.object({
+    briefs: z.array(GenerateContentBriefOutputSchema).length(5).describe('An array of exactly 5 distinct content brief suggestions.')
+});
+
 const InternalBriefInputSchema = GenerateContentBriefInputSchema.extend({
     scrapedCompetitorContent: z.string().optional().describe('Combined text content scraped from competitor URLs for analysis.'),
 });
 
 export async function generateContentBrief(
   input: GenerateContentBriefInput
-): Promise<GenerateContentBriefOutput> {
+): Promise<z.infer<typeof MultipleBriefsOutputSchema>> {
   let accumulatedScrapedText = "";
 
   if (input.competitorUrls) {
@@ -82,8 +86,8 @@ export async function generateContentBrief(
 const briefGenerationPrompt = ai.definePrompt({
     name: 'generateContentBriefPrompt',
     input: { schema: InternalBriefInputSchema },
-    output: { schema: GenerateContentBriefOutputSchema },
-    prompt: `You are an expert content strategist and SEO specialist. Your task is to generate a comprehensive content brief based on the user's request.
+    output: { schema: MultipleBriefsOutputSchema },
+    prompt: `You are an expert content strategist and SEO specialist. Your task is to generate 5 distinct, comprehensive content brief variations based on the user's request.
 
 **User Request:**
 - Topic: {{{topic}}}
@@ -95,26 +99,26 @@ const briefGenerationPrompt = ai.definePrompt({
 
 {{#if scrapedCompetitorContent}}
 **Competitor Analysis:**
-You MUST analyze the following content from top-ranking competitor articles. Identify common themes, content structures, successful heading patterns, and potential content gaps. Use these insights to create a *superior* brief designed to outrank them.
+You MUST analyze the following content from top-ranking competitor articles. Identify common themes, content structures, successful heading patterns, and potential content gaps. Use these insights to create 5 *superior* and *varied* brief options designed to outrank them.
 <competitor_content>
 {{{scrapedCompetitorContent}}}
 </competitor_content>
 {{else}}
 **Standard Brief Generation:**
-Generate a comprehensive brief based on your expert knowledge of the topic.
+Generate 5 distinct and comprehensive brief variations based on your expert knowledge of the topic. Each variation should explore a slightly different angle or structure.
 {{/if}}
 
-**Your Output MUST be a JSON object with the following structure:**
+**Your Output MUST be a single JSON object with a "briefs" key. The value of "briefs" MUST be an array containing exactly 5 JSON objects, each with the following structure:**
 
-1.  **titleSuggestions**: Provide 3-5 compelling, SEO-friendly title suggestions.
-2.  **suggestedPrimaryKeyword**: From the user's list, identify and return the single most important primary keyword.
-3.  **suggestedSecondaryKeywords**: Suggest 3-5 highly relevant secondary and LSI keywords.
-4.  **detailedContentOutline**: Create a full content outline as plain text. Use indentation to create a hierarchy for sections and sub-points. Do not use any Markdown formatting like '##' or '*'.
-5.  **keyTalkingPoints**: List crucial facts, statistics, arguments, or unique angles that absolutely must be included to make the article stand out.
-6.  **seoRecommendations**: Provide actionable advice on keyword integration, internal linking, and other on-page SEO tactics.
-7.  **faqSection**: Propose a list of 3-5 relevant "Frequently Asked Questions" with concise answers that could be added at the end of the article.
+1.  **titleSuggestions**: Provide 3-5 compelling, SEO-friendly title suggestions for this specific brief variation.
+2.  **suggestedPrimaryKeyword**: From the user's list, identify and return the single most important primary keyword for this brief.
+3.  **suggestedSecondaryKeywords**: Suggest 3-5 highly relevant secondary and LSI keywords for this brief.
+4.  **detailedContentOutline**: Create a full content outline as plain text for this variation. Use indentation to create a hierarchy for sections and sub-points. Do not use any Markdown formatting like '##' or '*'.
+5.  **keyTalkingPoints**: List crucial facts, statistics, arguments, or unique angles for this variation.
+6.  **seoRecommendations**: Provide actionable advice for this variation.
+7.  **faqSection**: Propose a list of 3-5 relevant "Frequently asked Questions" with concise answers for this variation.
 
-Analyze the user's request and competitor content (if provided) deeply to create a strategic, actionable, and high-quality brief that will set up a writer for success.
+Ensure each of the 5 briefs is a complete, high-quality, and actionable plan.
 `,
 });
 
@@ -122,13 +126,13 @@ const generateContentBriefFlow = ai.defineFlow(
     {
       name: 'generateContentBriefFlow',
       inputSchema: InternalBriefInputSchema,
-      outputSchema: GenerateContentBriefOutputSchema,
+      outputSchema: MultipleBriefsOutputSchema,
     },
     async (input) => {
       try {
         const response = await briefGenerationPrompt(input);
-        if (!response || !response.output) {
-          throw new Error('AI model did not return a valid brief structure.');
+        if (!response || !response.output || !response.output.briefs || response.output.briefs.length < 5) {
+          throw new Error('AI model did not return 5 valid brief structures.');
         }
         return response.output;
       } catch (error: any) {

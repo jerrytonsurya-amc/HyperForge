@@ -1,7 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useForm } from 'react-hook-form';
+import { useForm, FormProvider } from 'react-hook-form';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -12,11 +12,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { createBlogBrief, getUserWorkspaces, type Workspace } from '@/lib/firebase/firestoreService';
-import { generateContentBrief, type GenerateContentBriefInput, type GenerateContentBriefOutput } from '@/ai/flows/generate-content-brief-flow';
+import { generateContentBrief, type GenerateContentBriefOutput } from '@/ai/flows/generate-content-brief-flow';
 import { generateTopicIdeas } from '@/ai/flows/generate-topic-ideas-flow';
 import React, { useState, useEffect } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Wand2, Info, ClipboardList, Save, CheckCircle, Brain, MessageSquare, ChevronRight, Calendar as CalendarIcon } from 'lucide-react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Loader2, Wand2, Info, ClipboardList, Save, Brain, MessageSquare, ChevronRight, Calendar as CalendarIcon, Edit } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -39,85 +39,145 @@ const briefGenerationSchema = z.object({
 
 type BriefGenerationFormValues = z.infer<typeof briefGenerationSchema>;
 
-interface BriefResultDisplayProps {
-    brief: GenerateContentBriefOutput;
-    onSave: () => void;
-    isSaving: boolean;
+
+const editableBriefSchema = z.object({
+    title: z.string().min(1, "Title is required."),
+    primaryKeyword: z.string().min(1, "Primary keyword is required."),
+    secondaryKeywords: z.string().optional(),
+    detailedContentOutline: z.string().min(1, "Outline is required."),
+    keyTalkingPoints: z.string().optional(),
+    seoRecommendations: z.string().optional(),
+    faqSection: z.string().optional(),
+});
+type EditableBriefFormValues = z.infer<typeof editableBriefSchema>;
+
+
+interface EditableBriefCardProps {
+    initialBrief: GenerateContentBriefOutput;
+    workspaceId: string;
+    dueDate: Date;
+    targetWordCount: number;
+    onSaveSuccess: () => void;
 }
 
-const BriefResultDisplay: React.FC<BriefResultDisplayProps> = ({ brief, onSave, isSaving }) => {
+const EditableBriefCard: React.FC<EditableBriefCardProps> = ({ initialBrief, workspaceId, dueDate, targetWordCount, onSaveSuccess }) => {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    
+    const editForm = useForm<EditableBriefFormValues>({
+        resolver: zodResolver(editableBriefSchema),
+        defaultValues: {
+            title: initialBrief.titleSuggestions[0] || '',
+            primaryKeyword: initialBrief.suggestedPrimaryKeyword,
+            secondaryKeywords: initialBrief.suggestedSecondaryKeywords.join(', '),
+            detailedContentOutline: initialBrief.detailedContentOutline,
+            keyTalkingPoints: initialBrief.keyTalkingPoints.join('\n'),
+            seoRecommendations: initialBrief.seoRecommendations,
+            faqSection: initialBrief.faqSection.map(faq => `Q: ${faq.question}\nA: ${faq.answer}`).join('\n\n'),
+        }
+    });
+
+    const { mutate: saveBrief, isPending: isSaving } = useMutation({
+        mutationFn: async (values: EditableBriefFormValues) => {
+            if (!user?.uid || !user.email) throw new Error("User not authenticated.");
+
+            const briefToSave = {
+                title: values.title,
+                primaryKeyword: values.primaryKeyword,
+                secondaryKeyword: values.secondaryKeywords || '',
+                targetWordCount: targetWordCount,
+                blogStructure: values.detailedContentOutline,
+                dueDate: dueDate,
+            };
+
+            await createBlogBrief(workspaceId, user.uid, user.email, briefToSave);
+        },
+        onSuccess: () => {
+            toast({ title: "Brief Saved!", description: "The brief has been saved to your workspace." });
+            onSaveSuccess();
+        },
+        onError: (error: Error) => {
+            toast({ title: "Save Failed", description: error.message, variant: "destructive" });
+        }
+    });
+    
+    const onEditFormSubmit = (values: EditableBriefFormValues) => {
+        saveBrief(values);
+    };
+
     return (
-        <Card className="shadow-lg rounded-xl mt-8">
-            <CardHeader>
-                <CardTitle className="text-2xl flex items-center gap-2"><CheckCircle className="h-6 w-6 text-green-500" /> Brief Generated</CardTitle>
-                <CardDescription>Review the AI-generated brief below. You can save it to your selected workspace.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <Accordion type="multiple" defaultValue={['outline', 'titles']} className="w-full space-y-2">
-                    <AccordionItem value="titles">
-                        <AccordionTrigger className="font-semibold text-base">Title Suggestions</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.titleSuggestions.map((title, i) => <li key={i}>{title}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-
-                    <AccordionItem value="keywords">
-                        <AccordionTrigger className="font-semibold text-base">SEO Keywords</AccordionTrigger>
-                        <AccordionContent>
-                            <p className="font-medium">Primary Keyword: <span className="font-normal text-muted-foreground">{brief.suggestedPrimaryKeyword}</span></p>
-                            <p className="font-medium mt-2">Secondary Keywords:</p>
-                            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.suggestedSecondaryKeywords.map((kw, i) => <li key={i}>{kw}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-
-                    <AccordionItem value="outline">
-                        <AccordionTrigger className="font-semibold text-base">Detailed Content Outline</AccordionTrigger>
-                        <AccordionContent>
-                            <div className="whitespace-pre-wrap text-sm text-muted-foreground font-sans">
-                                {brief.detailedContentOutline}
-                            </div>
-                        </AccordionContent>
-                    </AccordionItem>
-
-                    <AccordionItem value="talking-points">
-                        <AccordionTrigger className="font-semibold text-base">Key Talking Points</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
-                                {brief.keyTalkingPoints.map((point, i) => <li key={i}>{point}</li>)}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-                    
-                    <AccordionItem value="seo-recs">
-                        <AccordionTrigger className="font-semibold text-base">SEO Recommendations</AccordionTrigger>
-                        <AccordionContent className="whitespace-pre-wrap text-muted-foreground">{brief.seoRecommendations}</AccordionContent>
-                    </AccordionItem>
-
-                    <AccordionItem value="faq">
-                        <AccordionTrigger className="font-semibold text-base">FAQ Section</AccordionTrigger>
-                        <AccordionContent>
-                            <ul className="space-y-3">
-                                {brief.faqSection.map((faq, i) => (
-                                    <li key={i}>
-                                        <p className="font-medium">{faq.question}</p>
-                                        <p className="text-muted-foreground text-sm">{faq.answer}</p>
-                                    </li>
-                                ))}
-                            </ul>
-                        </AccordionContent>
-                    </AccordionItem>
-                </Accordion>
-            </CardContent>
-            <CardFooter>
-                <Button onClick={onSave} className="w-full" disabled={isSaving}>
-                    {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                    Save Brief to Workspace
-                </Button>
-            </CardFooter>
+        <Card className="shadow-lg rounded-xl">
+            <FormProvider {...editForm}>
+                <form onSubmit={editForm.handleSubmit(onEditFormSubmit)}>
+                    <CardHeader>
+                        <FormField control={editForm.control} name="title" render={({ field }) => (
+                            <FormItem>
+                                <FormLabel className="text-lg font-semibold">Title</FormLabel>
+                                <FormControl><Input {...field} /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                    </CardHeader>
+                    <CardContent>
+                        <Accordion type="multiple" defaultValue={['outline']} className="w-full space-y-2">
+                             <AccordionItem value="keywords">
+                                <AccordionTrigger className="font-semibold">Keywords</AccordionTrigger>
+                                <AccordionContent className="space-y-2">
+                                     <FormField control={editForm.control} name="primaryKeyword" render={({ field }) => (
+                                        <FormItem><FormLabel>Primary Keyword</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
+                                    )} />
+                                     <FormField control={editForm.control} name="secondaryKeywords" render={({ field }) => (
+                                        <FormItem><FormLabel>Secondary Keywords (comma-separated)</FormLabel><FormControl><Textarea rows={2} {...field} /></FormControl><FormMessage /></FormItem>
+                                    )} />
+                                </AccordionContent>
+                            </AccordionItem>
+                             <AccordionItem value="outline">
+                                <AccordionTrigger className="font-semibold">Content Outline</AccordionTrigger>
+                                <AccordionContent>
+                                    <FormField control={editForm.control} name="detailedContentOutline" render={({ field }) => (
+                                        <FormItem><FormControl><Textarea rows={10} className="font-mono text-xs" {...field} /></FormControl><FormMessage /></FormItem>
+                                    )} />
+                                </AccordionContent>
+                            </AccordionItem>
+                            <AccordionItem value="talking-points">
+                                <AccordionTrigger className="font-semibold">Key Talking Points (one per line)</AccordionTrigger>
+                                <AccordionContent>
+                                    <FormField control={editForm.control} name="keyTalkingPoints" render={({ field }) => (
+                                        <FormItem><FormControl><Textarea rows={5} {...field} /></FormControl><FormMessage /></FormItem>
+                                    )} />
+                                </AccordionContent>
+                            </AccordionItem>
+                             <AccordionItem value="seo">
+                                <AccordionTrigger className="font-semibold">SEO Recommendations</AccordionTrigger>
+                                <AccordionContent>
+                                    <FormField control={editForm.control} name="seoRecommendations" render={({ field }) => (
+                                        <FormItem><FormControl><Textarea rows={4} {...field} /></FormControl><FormMessage /></FormItem>
+                                    )} />
+                                </AccordionContent>
+                            </AccordionItem>
+                             <AccordionItem value="faq">
+                                <AccordionTrigger className="font-semibold">FAQ Section</AccordionTrigger>
+                                <AccordionContent>
+                                    <FormField control={editForm.control} name="faqSection" render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel className="sr-only">FAQ Section</FormLabel>
+                                            <FormControl><Textarea rows={6} {...field} /></FormControl>
+                                            <FormDescription>Format as Q: question A: answer, with blank lines between pairs.</FormDescription>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )} />
+                                </AccordionContent>
+                            </AccordionItem>
+                        </Accordion>
+                    </CardContent>
+                    <CardFooter>
+                        <Button type="submit" className="w-full" disabled={isSaving}>
+                            {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                            Save This Brief to Workspace
+                        </Button>
+                    </CardFooter>
+                </form>
+            </FormProvider>
         </Card>
     );
 };
@@ -131,8 +191,7 @@ export default function BriefWriterPage() {
   const searchParams = useSearchParams();
 
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [generationResult, setGenerationResult] = useState<GenerateContentBriefOutput | null>(null);
+  const [briefSuggestions, setBriefSuggestions] = useState<GenerateContentBriefOutput[] | null>(null);
   const [isSuggestingTopics, setIsSuggestingTopics] = useState(false);
   const [suggestedTopics, setSuggestedTopics] = useState<string[]>([]);
 
@@ -187,22 +246,12 @@ export default function BriefWriterPage() {
 
   const handleGenerate = async (values: BriefGenerationFormValues) => {
     setIsGenerating(true);
-    setGenerationResult(null);
+    setBriefSuggestions(null);
 
     try {
-      const input: GenerateContentBriefInput = {
-        topic: values.topic,
-        primaryKeywords: values.primaryKeywords,
-        targetAudience: values.targetAudience,
-        contentLength: values.contentLength,
-        tone: values.tone,
-        purpose: values.purpose,
-        competitorUrls: values.competitorUrls,
-      };
-
-      const result = await generateContentBrief(input);
-      setGenerationResult(result);
-      toast({ title: 'Brief Generated!', description: 'Review the detailed brief below.' });
+      const result = await generateContentBrief(values);
+      setBriefSuggestions(result.briefs);
+      toast({ title: '5 Brief Suggestions Generated!', description: 'Review and save your preferred brief below.' });
 
     } catch (error: any) {
       toast({ title: 'Generation Failed', description: error.message || 'Could not generate the brief.', variant: 'destructive' });
@@ -211,37 +260,12 @@ export default function BriefWriterPage() {
     }
   };
 
-  const handleSaveBrief = async () => {
-      if (!generationResult || !currentUser?.uid || !currentUser.email) {
-          toast({title: "Error", description: "Cannot save brief. Missing data or user info.", variant: "destructive"});
-          return;
-      }
-      setIsSaving(true);
-      try {
-          const formValues = form.getValues();
-          
-          const briefToSave = {
-              title: generationResult.titleSuggestions[0],
-              primaryKeyword: generationResult.suggestedPrimaryKeyword,
-              secondaryKeyword: generationResult.suggestedSecondaryKeywords.join(', '),
-              targetWordCount: formValues.contentLength || 1000,
-              blogStructure: generationResult.detailedContentOutline,
-              dueDate: formValues.dueDate,
-          };
-
-          await createBlogBrief(formValues.workspaceId, currentUser.uid, currentUser.email, briefToSave);
-          
-          toast({title: "Brief Saved!", description: "The brief '" + briefToSave.title + "' has been saved to your workspace."});
-          queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', formValues.workspaceId] });
-          setGenerationResult(null); // Clear result after saving
-          router.push('/dashboard/workspaces/' + formValues.workspaceId);
-
-      } catch(error: any) {
-          toast({ title: "Save Failed", description: error.message, variant: "destructive"});
-      } finally {
-          setIsSaving(false);
-      }
-  };
+  const handleSaveSuccess = () => {
+      const workspaceId = form.getValues('workspaceId');
+      queryClient.invalidateQueries({ queryKey: ['workspaceBlogs', workspaceId] });
+      setBriefSuggestions(null);
+      router.push('/dashboard/workspaces/' + workspaceId);
+  }
 
   const handleSuggestTopics = async () => {
     const keywords = form.getValues('primaryKeywords');
@@ -285,12 +309,14 @@ export default function BriefWriterPage() {
     );
   }
 
+  const generationFormValues = form.watch();
+
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 max-w-4xl">
       <Card className="shadow-lg rounded-xl">
         <CardHeader>
           <CardTitle className="text-2xl flex items-center gap-2"><ClipboardList className="h-6 w-6 text-primary" /> AI Brief Writer</CardTitle>
-          <CardDescription>Generate a comprehensive content brief using AI, with optional competitor analysis.</CardDescription>
+          <CardDescription>Generate up to 5 comprehensive content briefs using AI, with optional competitor analysis.</CardDescription>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -422,7 +448,7 @@ export default function BriefWriterPage() {
 
               <Button type="submit" className="w-full" disabled={isGenerating}>
                 {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wand2 className="mr-2 h-4 w-4" />}
-                Generate Brief
+                Generate Briefs
               </Button>
             </form>
           </Form>
@@ -432,13 +458,30 @@ export default function BriefWriterPage() {
       {isGenerating && (
           <div className="text-center p-8 space-y-3">
               <Loader2 className="h-8 w-8 animate-spin mx-auto text-primary" />
-              <p className="text-muted-foreground">AI is generating your content brief...</p>
-              <p className="text-xs text-muted-foreground">This may take a moment, especially with competitor analysis.</p>
+              <p className="text-muted-foreground">AI is generating your content briefs...</p>
+              <p className="text-xs text-muted-foreground">This may take a moment.</p>
           </div>
       )}
       
-      {generationResult && (
-        <BriefResultDisplay brief={generationResult} onSave={handleSaveBrief} isSaving={isSaving} />
+      {briefSuggestions && (
+        <div className="mt-8 space-y-6">
+            <div className="text-center">
+                <h2 className="text-2xl font-bold flex items-center justify-center gap-2"><Edit className="h-6 w-6 text-primary"/> Edit & Save Your Chosen Brief</h2>
+                <p className="text-muted-foreground">Five suggestions have been generated. Review, edit, and save the one you like best.</p>
+            </div>
+            <div className="grid grid-cols-1 gap-6">
+                 {briefSuggestions.map((brief, index) => (
+                    <EditableBriefCard 
+                        key={index}
+                        initialBrief={brief}
+                        workspaceId={generationFormValues.workspaceId}
+                        dueDate={generationFormValues.dueDate}
+                        targetWordCount={generationFormValues.contentLength || 1000}
+                        onSaveSuccess={handleSaveSuccess}
+                    />
+                ))}
+            </div>
+        </div>
       )}
     </div>
   );
