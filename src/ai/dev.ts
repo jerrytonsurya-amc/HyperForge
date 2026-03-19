@@ -19,4 +19,5 @@ import '@/ai/flows/generate-topic-ideas-flow.ts';
 import '@/ai/flows/estimate-keyword-difficulty-flow.ts';
 import '@/ai/flows/estimate-keyword-volume-flow.ts';
 import '@/ai/flows/generate-keyword-topic-ideas-flow.ts';
+import '@/ai/flows/generate-keyword-ideas-flow.ts';
     

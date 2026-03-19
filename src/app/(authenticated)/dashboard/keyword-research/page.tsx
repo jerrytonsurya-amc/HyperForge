@@ -4,7 +4,7 @@
 import { useState, useEffect } from 'react';
 import { DateRange } from 'react-day-picker';
 import { addDays, format } from 'date-fns';
-import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Eye, Brain, List } from 'lucide-react';
+import { Calendar as CalendarIcon, Loader2, Search, AlertCircle, BarChart, Brain, List } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 
@@ -22,9 +22,11 @@ import { getGscConnectionDetails, type GscConnectionDetails } from '@/lib/fireba
 import { fetchGscKeywordMetrics } from '@/lib/gsc/actions';
 import { estimateKeywordDifficulty, type EstimateKeywordDifficultyOutput } from '@/ai/flows/estimate-keyword-difficulty-flow';
 import { estimateKeywordVolume, type EstimateKeywordVolumeOutput } from '@/ai/flows/estimate-keyword-volume-flow';
-import { generateKeywordTopicIdeas, type GenerateKeywordTopicIdeasOutput } from '@/ai/flows/generate-keyword-topic-ideas-flow';
+import { generateKeywordIdeas, type GenerateKeywordIdeasOutput } from '@/ai/flows/generate-keyword-ideas-flow';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
 
 export default function KeywordResearchPage() {
     const { user } = useAuth();
@@ -75,9 +77,9 @@ export default function KeywordResearchPage() {
         enabled: !!submittedKeyword,
     });
     
-    const { data: topicIdeas, isLoading: isLoadingTopics, isError: isTopicsError, error: topicsError } = useQuery<GenerateKeywordTopicIdeasOutput, Error>({
-        queryKey: ['keywordTopicIdeas', submittedKeyword],
-        queryFn: () => generateKeywordTopicIdeas({ keyword: submittedKeyword }),
+    const { data: keywordIdeas, isLoading: isLoadingKeywordIdeas, isError: isKeywordIdeasError, error: keywordIdeasError } = useQuery<GenerateKeywordIdeasOutput, Error>({
+        queryKey: ['keywordIdeas', submittedKeyword],
+        queryFn: () => generateKeywordIdeas({ keyword: submittedKeyword }),
         enabled: !!submittedKeyword,
     });
 
@@ -95,6 +97,15 @@ export default function KeywordResearchPage() {
         if (score <= 50) return "bg-yellow-500";
         if (score <= 80) return "bg-orange-500";
         return "bg-red-600";
+    };
+
+    const getCompetitionBadgeClass = (competition: 'Low' | 'Medium' | 'High'): string => {
+        switch (competition) {
+            case 'Low': return 'bg-green-100 text-green-800 border-green-200 dark:bg-green-900/50 dark:text-green-300 dark:border-green-700';
+            case 'Medium': return 'bg-yellow-100 text-yellow-800 border-yellow-200 dark:bg-yellow-900/50 dark:text-yellow-300 dark:border-yellow-700';
+            case 'High': return 'bg-red-100 text-red-800 border-red-200 dark:bg-red-900/50 dark:text-red-300 dark:border-red-700';
+            default: return '';
+        }
     };
 
     return (
@@ -287,41 +298,54 @@ export default function KeywordResearchPage() {
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                                 <List className="h-5 w-5 text-muted-foreground"/>
-                                AI-Generated Blog Topic Ideas
+                                Keyword Ideas
                             </CardTitle>
                             <CardDescription>
-                                Potential blog topics for "{submittedKeyword}" with estimated traffic, powered by Gemini.
+                                Related keywords for "{submittedKeyword}" with estimated volume and competition, powered by Gemini.
                             </CardDescription>
                         </CardHeader>
                         <CardContent>
-                            {isLoadingTopics ? (
+                            {isLoadingKeywordIdeas ? (
                                 <div className="h-24 flex items-center justify-center">
                                     <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" />
                                 </div>
-                            ) : isTopicsError ? (
+                            ) : isKeywordIdeasError ? (
                                 <Alert variant="destructive">
                                     <AlertCircle className="h-4 w-4" />
-                                    <AlertTitle>Error Generating Topics</AlertTitle>
-                                    <AlertDescription>{topicsError.message}</AlertDescription>
+                                    <AlertTitle>Error Generating Keyword Ideas</AlertTitle>
+                                    <AlertDescription>{keywordIdeasError.message}</AlertDescription>
                                 </Alert>
-                            ) : topicIdeas?.topicIdeas && topicIdeas.topicIdeas.length > 0 ? (
-                                <ul className="space-y-3">
-                                    {topicIdeas.topicIdeas.map((idea, index) => (
-                                        <li key={index} className="flex justify-between items-center text-sm p-2 rounded-md hover:bg-muted/50">
-                                            <span className="font-medium pr-4">{idea.title}</span>
-                                            <div className="flex items-center gap-4">
-                                                <Badge variant="secondary">{idea.estimatedTraffic}</Badge>
-                                                <Button asChild size="sm" variant="outline">
-                                                    <Link href={`/dashboard/briefs/create?title=${encodeURIComponent(idea.title)}&primaryKeyword=${encodeURIComponent(submittedKeyword)}`}>
-                                                        Choose
-                                                    </Link>
-                                                </Button>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
+                            ) : keywordIdeas?.keywordIdeas && keywordIdeas.keywordIdeas.length > 0 ? (
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Keyword</TableHead>
+                                            <TableHead>Avg. Monthly Searches</TableHead>
+                                            <TableHead>Competition</TableHead>
+                                            <TableHead className="text-right">Action</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {keywordIdeas.keywordIdeas.map((idea, index) => (
+                                            <TableRow key={index}>
+                                                <TableCell className="font-medium">{idea.keyword}</TableCell>
+                                                <TableCell>{idea.avgMonthlySearches}</TableCell>
+                                                <TableCell>
+                                                    <Badge variant="outline" className={cn(getCompetitionBadgeClass(idea.competition))}>{idea.competition}</Badge>
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <Button asChild size="sm" variant="outline">
+                                                        <Link href={`/dashboard/briefs/create?title=${encodeURIComponent(idea.keyword)}&primaryKeyword=${encodeURIComponent(idea.keyword)}`}>
+                                                            Choose
+                                                        </Link>
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
                             ) : (
-                                <p className="text-sm text-muted-foreground text-center">No topic ideas could be generated for this keyword.</p>
+                                <p className="text-sm text-muted-foreground text-center">No keyword ideas could be generated for this keyword.</p>
                             )}
                         </CardContent>
                     </Card>
