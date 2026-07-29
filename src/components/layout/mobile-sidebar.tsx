@@ -4,11 +4,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bot, Menu, X, LogOut, Loader2 } from "lucide-react";
+import { Bot, Menu, LogOut, Loader2 } from "lucide-react";
 import { navItems } from "@/config/dashboard";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetClose } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import React, { useState, useMemo } from "react";
 import {
@@ -62,7 +62,12 @@ export function MobileSidebar() {
   };
 
   const filteredNavItems = useMemo(() => {
-    if (!userRole || !user) return [];
+    if (!user) return [];
+
+    // Fallback while role is loading or unavailable
+    if (!userRole) {
+      return navItems.filter(item => !item.disabled && item.href === '/dashboard/workspaces');
+    }
     
     return navItems.filter(item => {
       if (item.disabled) return false;
@@ -86,13 +91,13 @@ export function MobileSidebar() {
           <Button
             variant="ghost"
             size="icon"
-            className="shrink-0 md:hidden h-9 w-9"
+            className="shrink-0 h-9 w-9"
             aria-label="Toggle navigation menu"
           >
             <Menu className="h-5 w-5" />
           </Button>
         </SheetTrigger>
-        <SheetContent side="left" className="flex flex-col p-0 bg-gradient-to-b from-blue-950 to-slate-900 text-sidebar-foreground border-r border-white/10">
+        <SheetContent side="left" className="flex flex-col p-0 bg-gradient-to-b from-blue-950 to-slate-900 text-sidebar-foreground border-r border-white/10 [&>button:last-child]:text-sidebar-primary-foreground">
           <SheetHeader className="p-4 border-b border-sidebar-border">
             <SheetTitle className="flex items-center gap-2 text-left">
               <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground" onClick={() => setIsOpen(false)}>
@@ -147,13 +152,6 @@ export function MobileSidebar() {
               </Button>
             </AlertDialogTrigger>
           </div>
-           <SheetClose
-              onClick={() => setIsOpen(false)}
-              className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-secondary md:hidden"
-            >
-              <X className="h-5 w-5 text-sidebar-primary-foreground" />
-              <span className="sr-only">Close</span>
-          </SheetClose>
         </SheetContent>
       </Sheet>
       <AlertDialogContent>

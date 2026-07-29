@@ -53,6 +53,12 @@ export default function BulkGeneratorPage() {
     enabled: !!currentUser,
   });
 
+  const isWorkspaceOwner = workspaces?.some((w) => w.ownerId === currentUser?.uid) ?? false;
+  const canUseBlogGenerator =
+    userRole === ROLES.ADMIN ||
+    userRole === ROLES.WRITER ||
+    isWorkspaceOwner;
+
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -207,7 +213,7 @@ export default function BulkGeneratorPage() {
   };
 
 
-  if (authLoading) {
+  if (authLoading || (!userRole && isLoadingWorkspaces)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -215,7 +221,7 @@ export default function BulkGeneratorPage() {
     );
   }
 
-  if (!userRole) {
+  if (!canUseBlogGenerator) {
     return (
       <Card className="max-w-lg mx-auto mt-10">
           <CardHeader>
@@ -233,7 +239,7 @@ export default function BulkGeneratorPage() {
     );
   }
 
-  if (userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+  if (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && !isWorkspaceOwner) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

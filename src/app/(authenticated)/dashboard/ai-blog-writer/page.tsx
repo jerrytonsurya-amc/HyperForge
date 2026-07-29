@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
-import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllKbsForUserAcrossWorkspaces } from '@/lib/firebase/firestoreService';
+import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllKbsForUserAcrossWorkspaces, getUserWorkspaces } from '@/lib/firebase/firestoreService';
 import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
 import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
@@ -66,6 +66,21 @@ function AiBlogWriter() {
     },
   });
   
+  const { data: workspaces, isLoading: workspacesLoading } = useQuery({
+    queryKey: ['userWorkspaces', currentUser?.uid],
+    queryFn: () => {
+      if (!currentUser?.uid) return [];
+      return getUserWorkspaces(currentUser.uid);
+    },
+    enabled: !!currentUser && !userRole && !authLoading,
+  });
+
+  const isWorkspaceOwner = workspaces?.some((w) => w.ownerId === currentUser?.uid) ?? false;
+  const canUseBlogGenerator =
+    userRole === ROLES.ADMIN ||
+    userRole === ROLES.WRITER ||
+    isWorkspaceOwner;
+
   const { data: groupedKnowledgeBases, isLoading: isLoadingKnowledgeBases } = useQuery({
     queryKey: ['allUserKbsByWorkspace', currentUser?.uid],
     queryFn: () => {
@@ -225,7 +240,7 @@ function AiBlogWriter() {
     }
   };
   
-  if (authLoading) {
+  if (authLoading || (!userRole && workspacesLoading)) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
@@ -233,7 +248,7 @@ function AiBlogWriter() {
     );
   }
 
-  if (!userRole) {
+  if (!canUseBlogGenerator) {
     return (
       <Card className="max-w-lg mx-auto mt-10">
           <CardHeader>
@@ -251,7 +266,7 @@ function AiBlogWriter() {
     );
   }
 
-  if (userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER) {
+  if (userRole && userRole !== ROLES.ADMIN && userRole !== ROLES.WRITER && !isWorkspaceOwner) {
     return (
       <div className="flex h-[calc(100vh-10rem)] items-center justify-center">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />

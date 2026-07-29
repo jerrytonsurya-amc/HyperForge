@@ -9,7 +9,7 @@ import { auth, db } from '@/lib/firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
-import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { collection, query, where, getDocs, onSnapshot } from 'firebase/firestore';
 import type { ProcessInviteResult, WorkspaceMember } from '@/lib/firebase/firestoreService';
 import { processInviteAndAddMember } from '@/lib/firebase/firestoreService';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,6 +49,24 @@ const determineEffectiveRole = (memberRoles: WorkspaceMember['role'][]): UserRol
   return null; 
 };
 
+const resolveRoleFromMembership = async (
+  userId: string,
+  memberRoles: WorkspaceMember['role'][]
+): Promise<UserRole> => {
+  const effectiveRole = determineEffectiveRole(memberRoles);
+  if (effectiveRole) return effectiveRole;
+
+  // Fallback for workspace owners missing a member record (legacy data)
+  const ownedWorkspacesQuery = query(
+    collection(db, 'workspaces'),
+    where('ownerId', '==', userId)
+  );
+  const ownedWorkspaces = await getDocs(ownedWorkspacesQuery);
+  if (!ownedWorkspaces.empty) return ROLES.ADMIN;
+
+  return null;
+};
+
 
 function AuthProviderContent({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -66,34 +84,46 @@ function AuthProviderContent({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      if (currentUser) {
-        // Fetch user roles from workspaceMembers
-        try {
-          const membersCollectionRef = collection(db, 'workspaceMembers');
-          const q = query(membersCollectionRef, where('userId', '==', currentUser.uid), where('status', '==', 'active'));
-          const memberDocsSnapshot = await getDocs(q);
-          
-          const rolesFromWorkspaces: WorkspaceMember['role'][] = [];
-          memberDocsSnapshot.forEach(doc => {
-            rolesFromWorkspaces.push(doc.data().role as WorkspaceMember['role']);
-          });
-          
-          const effectiveRole = determineEffectiveRole(rolesFromWorkspaces);
-          setUserRole(effectiveRole);
-
-        } catch (error) {
-          console.error("Error fetching user roles:", error);
-          setUserRole(null); // Fallback role
-        }
-      } else {
-        setUserRole(null); 
+      if (!currentUser) {
+        setUserRole(null);
+        setLoading(false);
       }
-      setLoading(false);
     });
     return () => unsubscribe();
-  }, []); 
+  }, []);
+
+  // Keep userRole in sync when workspace membership changes (e.g. after creating a workspace)
+  useEffect(() => {
+    if (!user?.uid) return;
+
+    setLoading(true);
+    const membersQuery = query(
+      collection(db, 'workspaceMembers'),
+      where('userId', '==', user.uid),
+      where('status', '==', 'active')
+    );
+
+    const unsubscribe = onSnapshot(
+      membersQuery,
+      async (snapshot) => {
+        const rolesFromWorkspaces = snapshot.docs.map(
+          (doc) => doc.data().role as WorkspaceMember['role']
+        );
+        const effectiveRole = await resolveRoleFromMembership(user.uid, rolesFromWorkspaces);
+        setUserRole(effectiveRole);
+        setLoading(false);
+      },
+      (error) => {
+        console.error('Error listening to user roles:', error);
+        setUserRole(null);
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!loading && isMounted && user && searchParams && pathname) { 
