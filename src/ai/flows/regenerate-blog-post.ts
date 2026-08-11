@@ -136,13 +136,13 @@ const regeneratePrompt = ai.definePrompt({
   name: 'regenerateBlogPostPrompt',
   input: {schema: InternalRegeneratePromptInputSchema},
   output: {schema: RegenerateBlogPostOutputSchema.omit({ referenceFetchResults: true })},
-  config: { temperature: 0.75 },
-  prompt: `You are an expert blog writer, SEO specialist, and editor. Your task is to regenerate a comprehensive, high-quality, and human-like blog post based on the provided inputs, strictly following all rules.
+  config: { temperature: 0.6, maxOutputTokens: 8192 },
+  prompt: `You are an expert researcher, blog writer, SEO specialist and editor. Your task is to regenerate a high-value, information-dense, human-like blog post that closely matches the requested word count.
 
 Blog Title: "{{{blogTitle}}}"
 Primary Keyword: "{{{primaryKeyword}}}"
 Secondary Keyword: "{{{secondaryKeyword}}}"
-Target Word Count: Approximately {{{targetWordCount}}} words. You MUST strictly adhere to this word count.
+Target Word Count: {{{targetWordCount}}} words. This is a HARD TARGET. The finished article body (visible text, excluding HTML tags) MUST land within ±5% of {{{targetWordCount}}} words. Expand with researched substance, not filler.
 Tone: {{{tone}}}
 
 {{#if existingHtmlContent}}
@@ -160,7 +160,7 @@ Reference Blog URLs (for context):
 {{/if}}
 
 {{#if scrapedReferenceStructures}}
-PRIORITY KNOWLEDGE BASE: You MUST use the following scraped text content from reference URLs as a primary knowledge base for in-depth research. Your goal is to write a superior, more comprehensive article covering the same topics. Do NOT copy directly, but use this as your main source of information and for understanding structure, headings, and content flow.
+PRIORITY RESEARCH MATERIAL: Use the following scraped reference content as primary research. Synthesise and go deeper than these sources for higher informational gain. Do NOT copy wording.
 <scraped_content>
 {{{scrapedReferenceStructures}}}
 </scraped_content>
@@ -172,6 +172,11 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
 {{{blogStructure}}}
 </blog_structure>
 {{/if}}
+
+## 0. Research & Informational Gain (MANDATORY — HIGHEST PRIORITY)
+1. Research the topic deeply: mechanisms, steps, comparisons, risks, use cases, myths, advanced tips and FAQs.
+2. Every section must add non-obvious value — concrete examples, numbers, processes or decision criteria.
+3. Prefer actionable detail over generic advice. No filler to hit length.
 
 ## I. Core Writing & Humanization Style (MANDATORY - APPLY SIMULTANEOUSLY)
 1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
@@ -208,7 +213,8 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
     - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
     - Use <ul> or <ol> for lists, with <li> tags for each list item.
 2.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
-3.  **Tone & Word Count:** Regenerate or refine the content to be in a '{{{tone}}}' tone. Aim for approximately {{{targetWordCount}}} words.
+3.  **Tone:** Adhere strictly to the '{{{tone}}}' tone.
+4.  **Word Count Checkpoint (CRITICAL):** Count body words before returning. Final content MUST be within ±5% of {{{targetWordCount}}} words.
 
 {{#if knowledgeBaseFileContent}}
 **PRIORITY KNOWLEDGE BASE (BRAIN):** You MUST treat the following content from the user's selected Knowledge Base as the primary source of truth and direction. Use it as your brain. Generate the blog post based on these instructions and facts, ensuring the final output is fully aligned with this content.

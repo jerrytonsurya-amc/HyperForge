@@ -24,6 +24,7 @@ import {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
+import { BlogGenerationProgress, type GenerationStage } from '@/components/dashboard/blogs/BlogGenerationProgress';
 
 const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
@@ -48,6 +49,8 @@ function AiBlogWriter() {
   const searchParams = useSearchParams();
 
   const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStage, setGenerationStage] = useState<GenerationStage>('idle');
+  const [generatingTitle, setGeneratingTitle] = useState('');
   const [generationResult, setGenerationResult] = useState<(GenerateBlogPostOutput & { blogPostContent: string }) | null>(null);
   const [metrics, setMetrics] = useState<AnalyzeBlogMetricsOutput | null>(null);
   const [briefId, setBriefId] = useState<string | null>(null);
@@ -131,12 +134,15 @@ function AiBlogWriter() {
 
   const handleGenerate = async (values: BlogGenerationFormValues) => {
     setIsGenerating(true);
+    setGenerationStage('preparing');
+    setGeneratingTitle(values.blogTitle);
     setGenerationResult(null);
     setMetrics(null);
 
     if (!currentUser || !currentUser.uid) {
         toast({ title: 'Authentication Error', description: 'You must be logged in to generate a blog.', variant: 'destructive'});
         setIsGenerating(false);
+        setGenerationStage('idle');
         return;
     }
     
@@ -149,7 +155,13 @@ function AiBlogWriter() {
     }
 
     try {
-      toast({ title: 'Step 1/3: Generating initial blog post...', duration: 4000 });
+      setGenerationStage(values.referenceUrls?.trim() ? 'researching' : 'writing');
+      // Brief pause so the researching step is visible before the long write call
+      if (values.referenceUrls?.trim()) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        setGenerationStage('writing');
+      }
+
       const inputForAI: GenerateBlogPostInput = {
         userId: currentUser.uid,
         blogTitle: values.blogTitle,
@@ -168,7 +180,7 @@ function AiBlogWriter() {
         throw new Error('AI service returned an invalid response during generation.');
       }
       
-      toast({ title: 'Step 2/3: Humanizing content...', duration: 4000 });
+      setGenerationStage('humanizing');
       const humanizeInput: AdvancedHumanizeTextInput = {
         htmlContent: generationResult.blogPostContent,
         blogTitle: values.blogTitle,
@@ -185,7 +197,7 @@ function AiBlogWriter() {
       
       const humanizedContent = humanizationResult.humanizedHtmlContent;
       
-      toast({ title: 'Step 3/3: Analyzing metrics...', duration: 4000 });
+      setGenerationStage('analyzing');
       const metricsInput: AnalyzeBlogMetricsInput = {
           htmlContent: humanizedContent,
           blogTitle: values.blogTitle,
@@ -207,8 +219,7 @@ function AiBlogWriter() {
       };
       setGenerationResult(finalResult);
 
-      toast({ title: 'Blog Ready!', description: 'Your humanized and analyzed blog is ready for review.' });
-
+      setGenerationStage('saving');
       if (currentUser && currentUser.uid) {
         try {
           const writerName = currentUser?.displayName || currentUser?.email || 'Anonymous';
@@ -226,17 +237,20 @@ function AiBlogWriter() {
             analysisResult.readiness.score,
             briefId
           );
-          toast({ title: 'Blog Saved!', description: 'The generated blog has been automatically saved to "My Blogs".' });
           queryClient.invalidateQueries({ queryKey: ['userBlogs', currentUser.uid] });
         } catch (saveError: any) {
           toast({ title: 'Auto-Save Failed', description: saveError.message || 'Could not automatically save the generated blog.', variant: 'destructive' });
         }
       }
 
+      setGenerationStage('done');
+      toast({ title: 'Blog Ready!', description: 'Your researched, humanized and analyzed blog is ready for review.' });
+
     } catch (error: any) {
       toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
     } finally {
       setIsGenerating(false);
+      setGenerationStage('idle');
     }
   };
   
@@ -278,6 +292,11 @@ function AiBlogWriter() {
 
   return (
     <div className="container mx-auto py-8 px-4 md:px-6 lg:px-8 flex flex-col gap-8">
+      <BlogGenerationProgress
+        open={isGenerating}
+        stage={generationStage}
+        blogTitle={generatingTitle}
+      />
       <Card className="shadow-lg rounded-xl">
         <CardHeader>
           <CardTitle className="text-2xl flex items-center gap-2"><Wand2 className="h-6 w-6 text-primary" /> AI Blog Writer</CardTitle>

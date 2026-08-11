@@ -65,7 +65,7 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
   input: {schema: AdvancedHumanizeTextInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) },
-  prompt: `You are an expert text humanization algorithm. Your goal is to rewrite the following HTML content to make it 0% AI-detectable while maintaining the original meaning and information.
+  prompt: `You are an expert text humanization algorithm. Your goal is to rewrite the following HTML content to make it 0% AI-detectable while maintaining the original meaning, information density and approximate length.
 
 ## CRITICAL HUMANIZATION RULES (Mandatory):
 1.  **Eliminate Forbidden Words**: You MUST eliminate ALL words and phrases from the "Forbidden Word & Phrase Lists" below.
@@ -79,6 +79,8 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
 9.  **Natural Style**: Write in a natural, flowing style. Avoid a stiff, robotic, or overly formal tone.
 10. **Maximize Perplexity & Burstiness**: Aim to make the text feel spontaneous and natural, maximizing perplexity and burstiness.
 11. **No Questions**: Do not use rhetorical questions or ask direct questions to the reader. The text must be declarative or narrative.
+12. **Preserve informational gain**: Do not dilute researched facts, examples, numbers or actionable detail. Keep the article information-dense.
+13. **Word count fidelity (CRITICAL):** {{#if targetWordCount}}The humanized output MUST stay within ±5% of {{{targetWordCount}}} words (visible text, excluding HTML tags). Do not shorten the article. If rewriting would cut length, expand with clearer examples while keeping substance.{{else}}Keep the humanized output approximately the same length as the input content.{{/if}}
 
 ## Contextual Information:
 
@@ -90,6 +92,7 @@ HTML Content to Humanize:
 {{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 {{#if primaryKeyword}}Primary Keyword: {{{primaryKeyword}}} (maintain its presence naturally){{/if}}
 {{#if tone}}Desired Tone: {{{tone}}} (This tone takes precedence if it conflicts with general humanization rules above.){{/if}}
+{{#if targetWordCount}}Target Word Count: {{{targetWordCount}}} words (±5% allowed).{{/if}}
 
 {{#if aiAnalysisFeedback}}
 **PRIORITY - Previous AI Analysis Feedback**: You must focus on correcting these specific issues.

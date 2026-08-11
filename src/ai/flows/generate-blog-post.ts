@@ -147,14 +147,15 @@ const generateBlogPostPrompt = ai.definePrompt({
   input: {schema: InternalGenerateBlogPostPromptInputSchema},
   output: {schema: GenerateBlogPostOutputSchema.omit({ referenceFetchResults: true, blogTitle: true })},
   config: { 
-    temperature: 0.7,
+    temperature: 0.6,
+    maxOutputTokens: 8192,
   },
-  prompt: `You are an expert blog writer, SEO specialist, and world-class editor. Your task is to generate a comprehensive, high-quality, and human-like blog post based on the provided inputs, strictly following all rules.
+  prompt: `You are an expert researcher, blog writer, SEO specialist and editor. Your task is to research the topic thoroughly and write a high-value, information-dense, human-like blog post that closely matches the user's requested word count.
 
   Blog Title: {{{blogTitle}}}
   Primary Keyword: {{{primaryKeyword}}}
   Secondary Keyword: {{{secondaryKeyword}}}
-  Target Word Count: Approximately {{{targetWordCount}}} words. You MUST strictly adhere to this word count.
+  Target Word Count: {{{targetWordCount}}} words. This is a HARD TARGET. The finished article body (visible text, excluding HTML tags) MUST land within ±5% of {{{targetWordCount}}} words. Do not undershoot. Expand with useful research-backed detail until the target is met. Do not pad with filler.
   Tone: {{{tone}}}
 
   {{#if referenceUrls}}
@@ -163,13 +164,13 @@ const generateBlogPostPrompt = ai.definePrompt({
   {{/if}}
 
   {{#if scrapedReferenceStructures}}
-  PRIORITY KNOWLEDGE BASE: You MUST use the following scraped text content from reference URLs as a primary knowledge base for in-depth research. Your goal is to write a superior, more comprehensive article covering the same topics. Do NOT copy directly, but use this as your main source of information and for understanding structure, headings, and content flow.
+  PRIORITY RESEARCH MATERIAL: Use the following scraped reference content as primary research. Synthesise, compare and go deeper than these sources. Write a superior article with higher informational gain. Do NOT copy wording.
   <scraped_content>
   {{{scrapedReferenceStructures}}}
   </scraped_content>
   {{else}}
   {{#if referenceUrls}}
-  (No content could be scraped from the provided reference URLs, or they were not parseable. Proceed by generating content based on the keywords and your general knowledge.)
+  (No content could be scraped from the provided reference URLs. Proceed using deep topic research from your knowledge, still aiming for high informational gain.)
   {{/if}}
   {{/if}}
 
@@ -180,9 +181,16 @@ const generateBlogPostPrompt = ai.definePrompt({
   </blog_structure>
   {{/if}}
 
+  ## 0. Research & Informational Gain (MANDATORY — HIGHEST PRIORITY)
+  1. **Research first:** Before writing, mentally map the topic: definitions, mechanisms, steps, comparisons, risks, use cases, myths, advanced tips and FAQs a knowledgeable reader would expect.
+  2. **High informational gain:** Every section must add non-obvious value — concrete examples, numbers, processes, decision criteria, edge cases or practical takeaways. Avoid repeating common knowledge without adding depth.
+  3. **Outperform thin content:** Cover subtopics competitors usually skip. Prefer specific guidance over generic advice.
+  4. **Evidence style:** Where useful, include statistics, ranges, named concepts, checklists or step-by-step methods. Prefer actionable detail over fluff.
+  5. **No filler to hit length:** Reach the word count by adding researched substance, not by repeating points or stretching sentences.
+
   ## I. Core Writing & Humanization Style (MANDATORY - APPLY SIMULTANEOUSLY)
-  1.  **Comprehensive Coverage & Structure:** Intentionally cover every single relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that directly mirror these subtopics and questions.
-  2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed, and accurate answers to each question within its relevant section. Go beyond superficial definitions. Focus on user intent for each section. Include data, numbers, and statistics where possible.
+  1.  **Comprehensive Coverage & Structure:** Intentionally cover every relevant subtopic and question related to the primary keyword. Don't leave gaps. Use descriptive H2s and H3s that mirror these subtopics and questions.
+  2.  **Deep & Helpful Answers:** Provide genuinely helpful, detailed and accurate answers. Go beyond superficial definitions. Focus on user intent for each section. Include data, numbers and statistics where possible.
   3.  **Signal Expertise & Trust (E-E-A-T):** Cite sources or expert opinions where relevant. Use clear formatting (bullet points, bold text).
       {{#if isInformativeTone}}
       **STRICT PERSPECTIVE RULE:** For the 'Informative' tone, you MUST write from a third-person perspective (e.g., "The company provides...", "The research shows...", "Users can benefit by..."). Do NOT use first-person language like "I", "we", "our", or "my". The voice should be that of an objective, authoritative organization, not an individual.
@@ -215,7 +223,8 @@ const generateBlogPostPrompt = ai.definePrompt({
       - All standard paragraphs of text MUST be enclosed within their own individual \`<p>...\</p>\` HTML tags.
       - Use <ul> or <ol> for lists, with <li> tags for each list item.
   2.  **Meta Tags:** Generate an SEO-friendly meta title (50-60 characters) and a compelling meta description (150-160 characters).
-  3.  **Tone & Word Count:** Adhere strictly to the '{{{tone}}}' tone and aim for approximately {{{targetWordCount}}} words.
+  3.  **Tone:** Adhere strictly to the '{{{tone}}}' tone.
+  4.  **Word Count Checkpoint (CRITICAL):** Count the words in the body text before returning. The final \`blogPostContent\` MUST be within ±5% of {{{targetWordCount}}} words. If short, expand weak sections with researched detail. If long, tighten wording without cutting informational value.
   
   {{#if knowledgeBaseFileContent}}
   **PRIORITY KNOWLEDGE BASE (BRAIN):** You MUST treat the following content from the user's selected Knowledge Base as the primary source of truth and direction. Use it as your brain. Generate the blog post based on these instructions and facts, ensuring the final output is fully aligned with this content.
