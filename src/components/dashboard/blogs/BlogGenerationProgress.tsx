@@ -83,7 +83,7 @@ export function BlogGenerationProgress({
           <div className="min-w-0 flex-1">
             <h2 className="font-headline text-base font-semibold text-white">Crafting your blog</h2>
             <p className="mt-0.5 truncate text-xs text-slate-400">
-              {truncatedTitle ? `“${truncatedTitle}”` : 'Gemini Pro is writing…'}
+              {truncatedTitle ? `“${truncatedTitle}”` : 'Gemini 3.6 Flash is writing…'}
             </p>
           </div>
           <span className="shrink-0 text-xs font-medium text-primary">{progress}%</span>
