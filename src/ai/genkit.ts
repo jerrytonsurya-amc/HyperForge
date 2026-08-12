@@ -1,15 +1,26 @@
 
 import { config } from 'dotenv';
-config(); // Load environment variables at the very start
+if (process.env.NODE_ENV !== 'production') {
+  config();
+}
 
 import {genkit} from 'genkit';
 import {googleAI} from '@genkit-ai/googleai';
 
 const apiKey = process.env.GEMINI_API_KEY;
 
+export function ensureGeminiConfigured(): void {
+  if (!apiKey?.trim()) {
+    throw new Error(
+      'Gemini API key is not configured on the server. Add GEMINI_API_KEY to your Vercel project environment variables (Settings → Environment Variables), then redeploy.'
+    );
+  }
+}
+
 if (!apiKey) {
-  // This log will be crucial for debugging on the server.
-  console.error("CRITICAL_ERROR: GEMINI_API_KEY is not defined in the environment. Genkit's GoogleAI plugin will likely fail. Ensure this environment variable is set in your App Hosting backend configuration.");
+  console.error(
+    "CRITICAL_ERROR: GEMINI_API_KEY is not defined. Genkit calls will fail until this is set in Vercel/App Hosting environment variables."
+  );
 }
 
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';

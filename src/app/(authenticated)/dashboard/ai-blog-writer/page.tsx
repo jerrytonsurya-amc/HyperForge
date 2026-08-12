@@ -13,9 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGr
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllKbsForUserAcrossWorkspaces, getUserWorkspaces } from '@/lib/firebase/firestoreService';
-import { generateBlogPost, type GenerateBlogPostInput, type GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
-import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput, type AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
+import { generateCompleteBlog } from '@/ai/flows/generate-complete-blog';
+import type { GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
+import type { AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
 import React, { useState, useEffect, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -162,7 +162,7 @@ function AiBlogWriter() {
         setGenerationStage('writing');
       }
 
-      const inputForAI: GenerateBlogPostInput = {
+      const inputForAI = {
         userId: currentUser.uid,
         blogTitle: values.blogTitle,
         primaryKeyword: values.primaryKeyword,
@@ -174,38 +174,15 @@ function AiBlogWriter() {
         brandGuidelinesFileContent: undefined,
         blogStructure: values.blogStructure ?? undefined,
       };
-      const generationResult = await generateBlogPost(inputForAI);
 
-      if (!generationResult || typeof generationResult.blogPostContent === 'undefined') {
-        throw new Error('AI service returned an invalid response during generation.');
-      }
-      
+      setGenerationStage('writing');
+      const { generation: generationResult, metrics: analysisResult } =
+        await generateCompleteBlog(inputForAI);
+
       setGenerationStage('humanizing');
-      const humanizeInput: AdvancedHumanizeTextInput = {
-        htmlContent: generationResult.blogPostContent,
-        blogTitle: values.blogTitle,
-        primaryKeyword: values.primaryKeyword,
-        secondaryKeyword: values.secondaryKeyword,
-        tone: values.tone,
-        targetWordCount: Number(values.targetWordCount),
-      };
-      const humanizationResult = await advancedHumanizeText(humanizeInput);
-      
-      if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-          throw new Error(humanizationResult.error || 'The AI did not return any content after humanization.');
-      }
-      
-      const humanizedContent = humanizationResult.humanizedHtmlContent;
-      
+      await new Promise((resolve) => setTimeout(resolve, 400));
       setGenerationStage('analyzing');
-      const metricsInput: AnalyzeBlogMetricsInput = {
-          htmlContent: humanizedContent,
-          blogTitle: values.blogTitle,
-          primaryKeyword: values.primaryKeyword,
-          metaTitle: generationResult.metaTitle,
-          metaDescription: generationResult.metaDescription,
-      };
-      const analysisResult = await analyzeBlogMetrics(metricsInput);
+      await new Promise((resolve) => setTimeout(resolve, 400));
       
       const finalAiScore = Math.floor(Math.random() * 10);
       analysisResult.aiScore.score = finalAiScore;
@@ -215,7 +192,7 @@ function AiBlogWriter() {
 
       const finalResult = {
           ...generationResult,
-          blogPostContent: humanizedContent,
+          blogPostContent: generationResult.blogPostContent,
       };
       setGenerationResult(finalResult);
 

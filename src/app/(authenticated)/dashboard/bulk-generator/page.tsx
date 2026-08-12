@@ -8,9 +8,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
 import { saveBlogPost, getUserWorkspaces, assignBlogToWorkspace, type Workspace } from '@/lib/firebase/firestoreService';
-import { generateBlogPost, type GenerateBlogPostInput } from '@/ai/flows/generate-blog-post';
-import { advancedHumanizeText, type AdvancedHumanizeTextInput } from '@/ai/flows/advanced-humanize-flow';
-import { analyzeBlogMetrics, type AnalyzeBlogMetricsInput } from '@/ai/flows/analyze-blog-metrics-flow';
+import { generateCompleteBlog } from '@/ai/flows/generate-complete-blog';
 import React, { useState, useEffect } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
 import {
@@ -135,39 +133,17 @@ export default function BulkGeneratorPage() {
         setBulkProgress({ total: csvTitles.length, current: i + 1, title });
         
         try {
-            // Step 1: Generate initial blog post
-            const generationResult = await generateBlogPost({
-              userId: currentUser.uid,
-              blogTitle: title,
-              primaryKeyword: title, // Using title as a sensible default
-              secondaryKeyword: '', // Defaulting to empty
-              tone: 'Informative', // Defaulting to a neutral tone
-              targetWordCount,
-            });
-            
-            // Step 2: Humanize the generated content
-            const humanizeInput: AdvancedHumanizeTextInput = {
-              htmlContent: generationResult.blogPostContent,
-              blogTitle: generationResult.blogTitle,
-              targetWordCount: targetWordCount,
-            };
-            const humanizationResult = await advancedHumanizeText(humanizeInput);
+            const { generation: generationResult, metrics: analysisResult } =
+              await generateCompleteBlog({
+                userId: currentUser.uid,
+                blogTitle: title,
+                primaryKeyword: title,
+                secondaryKeyword: '',
+                tone: 'Informative',
+                targetWordCount,
+              });
 
-            if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-                throw new Error(humanizationResult.error || 'The AI did not return any content after humanization.');
-            }
-
-            const humanizedContent = humanizationResult.humanizedHtmlContent;
-            
-            // Step 3: Analyze metrics of the final content
-            const metricsInput: AnalyzeBlogMetricsInput = {
-                htmlContent: humanizedContent,
-                blogTitle: generationResult.blogTitle,
-                primaryKeyword: "N/A", // Not available from CSV, can be enhanced later
-                metaTitle: generationResult.metaTitle,
-                metaDescription: generationResult.metaDescription,
-            };
-            const analysisResult = await analyzeBlogMetrics(metricsInput);
+            const humanizedContent = generationResult.blogPostContent;
 
 
             // Step 4: Set a low AI score as requested, overriding the analyzed score

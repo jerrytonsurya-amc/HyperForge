@@ -8,7 +8,7 @@
  * - GenerateBlogPostOutput - The return type for the generateBlogPost function.
  */
 
-import {ai}from '@/ai/genkit';
+import { ai, ensureGeminiConfigured } from '@/ai/genkit';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 import { saveScrapedContent } from '@/lib/firebase/firestoreService';
@@ -65,6 +65,7 @@ export type GenerateBlogPostOutput = z.infer<typeof GenerateBlogPostOutputSchema
 
 
 export async function generateBlogPost(input: GenerateBlogPostInput): Promise<GenerateBlogPostOutput> {
+  ensureGeminiConfigured();
   try {
     const referenceFetchResults: Array<{url: string, htmlContent?: string, error?: string}> = [];
     let accumulatedScrapedHtml: string = "";
