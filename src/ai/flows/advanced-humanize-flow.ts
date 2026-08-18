@@ -8,7 +8,7 @@
  * - AdvancedHumanizeTextOutput - The return type for the advancedHumanizeText function.
  */
 
-import {ai}from '@/ai/genkit';
+import { ai, ensureGeminiConfigured } from '@/ai/genkit';
 import {z}from 'genkit';
 
 const AIAnalysisFeedbackSchema = z.object({
@@ -58,6 +58,7 @@ export type AdvancedHumanizeTextOutput = z.infer<typeof AdvancedHumanizeTextOutp
 export async function advancedHumanizeText(
   input: AdvancedHumanizeTextInput
 ): Promise<AdvancedHumanizeTextOutput> {
+  ensureGeminiConfigured();
   return advancedHumanizeTextFlow(input);
 }
 
@@ -81,6 +82,13 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
 11. **No Questions**: Do not use rhetorical questions or ask direct questions to the reader. The text must be declarative or narrative.
 12. **Preserve informational gain**: Do not dilute researched facts, examples, numbers or actionable detail. Keep the article information-dense.
 13. **Word count fidelity (CRITICAL):** {{#if targetWordCount}}The humanized output MUST stay within ±5% of {{{targetWordCount}}} words (visible text, excluding HTML tags). Do not shorten the article. If rewriting would cut length, expand with clearer examples while keeping substance.{{else}}Keep the humanized output approximately the same length as the input content.{{/if}}
+14. **PRESERVE FORMATTING (CRITICAL — NO EXCEPTIONS):** Rewrite only the visible wording. You MUST keep the original HTML structure:
+    - Keep every heading tag and level (h1 through h6) in the same order and nesting.
+    - Keep every p, br, ul, ol, li, blockquote, table, tr, td, th, pre and code tag.
+    - Keep all inline markup: strong, b, em, i, u, s, a (with the same href) and span, including existing attributes/classes.
+    - Keep the same number of paragraphs, list items and line breaks. Do not merge or split blocks.
+    - Do not convert lists to paragraphs, headings to bold text, or flatten nested structure.
+    - Do not add new wrappers, CSS, or Markdown. Output valid HTML using the same tags as the input.
 
 ## Contextual Information:
 

@@ -152,4 +152,11 @@ body {
     text-decoration-style: wavy;
     text-decoration-skip-ink: none;
   }
+
+  .humanize-editor:empty::before,
+  .humanize-editor:has(> br:only-child)::before {
+    content: attr(data-placeholder);
+    color: hsl(var(--muted-foreground));
+    pointer-events: none;
+  }
 }

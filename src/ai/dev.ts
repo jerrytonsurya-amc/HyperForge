@@ -7,6 +7,7 @@ import '@/ai/flows/assess-content-characteristics-flow.ts';
 import '@/ai/flows/check-plagiarism-flow.ts';
 import '@/ai/flows/generate-blog-post.ts';
 import '@/ai/flows/advanced-humanize-flow.ts';
+import '@/ai/flows/humanize-standalone-text.ts';
 import '@/ai/flows/regenerate-blog-post.ts';
 import '@/ai/flows/rewrite-plagiarism-free-flow.ts';
 import '@/ai/flows/check-blog-compliance-flow.ts';
