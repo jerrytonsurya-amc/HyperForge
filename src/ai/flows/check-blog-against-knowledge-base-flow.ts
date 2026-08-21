@@ -9,6 +9,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const CheckBlogAgainstKnowledgeBaseInputSchema = z.object({
@@ -65,7 +66,9 @@ const checkBlogAgainstKnowledgeBaseFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await complianceCheckPrompt(input);
+      const response = await runWithAiRetry('checkBlogAgainstKnowledgeBaseFlow', ({ model }) =>
+        complianceCheckPrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return the expected output for knowledge base compliance check.');
       }

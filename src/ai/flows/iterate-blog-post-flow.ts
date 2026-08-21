@@ -8,7 +8,8 @@
  * - IterateBlogPostOutput - The return type for the iterateBlogPost function.
  */
 
-import {ai}from '@/ai/genkit';
+import { ai, ensureGeminiConfigured } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 const IterateBlogPostInputSchema = z.object({
@@ -20,12 +21,14 @@ export type IterateBlogPostInput = z.infer<typeof IterateBlogPostInputSchema>;
 
 const IterateBlogPostOutputSchema = z.object({
   iteratedHtmlContent: z.string().describe('The new, iterated HTML content.'),
+  changeSummary: z.string().optional().describe('A one or two sentence summary of exactly what was changed to satisfy the instruction.'),
 });
 export type IterateBlogPostOutput = z.infer<typeof IterateBlogPostOutputSchema>;
 
 export async function iterateBlogPost(
   input: IterateBlogPostInput
 ): Promise<IterateBlogPostOutput> {
+  ensureGeminiConfigured();
   return iterateBlogPostFlow(input);
 }
 
@@ -33,28 +36,37 @@ const iterateBlogPostPrompt = ai.definePrompt({
   name: 'iterateBlogPostPrompt',
   input: {schema: IterateBlogPostInputSchema},
   output: {schema: IterateBlogPostOutputSchema},
-  config: { temperature: 0.7 },
-  prompt: `You are an expert content editor. A user has provided an existing blog post and a specific instruction to iterate on it. Your task is to apply the user's instruction to the content while preserving the core message and the HTML structure (headings, paragraphs, lists, etc.).
+  config: { temperature: 0.35, maxOutputTokens: 8192 },
+  prompt: `You are an expert content editor. A user has given you an existing blog post and one specific instruction. Your only job is to carry out that instruction on the content and return the full updated article.
 
-**MANDATORY GRAMMAR AND STYLE RULES (NO EXCEPTIONS):**
-- **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
-- **Language:** All output MUST be in British English (en-GB). This includes spelling (e.g., 'colour', 'organise'), grammar, and vocabulary.
-- **No Oxford Commas:** YOU MUST NOT place a comma before the final "and" or "or" in a list. For example, write "red, white and blue". DO NOT write "red, white, and blue". This is a strict rule.
-- **No Hyphens:** Avoid using hyphens. Write compound modifiers as separate words.
-- **Forbidden Words:** Do not use the word "However". Find a better transition.
-
-Context (if provided):
-{{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
-
-User's Instruction:
+## THE INSTRUCTION (HIGHEST PRIORITY — THIS OVERRIDES EVERYTHING ELSE)
 "{{{iterationPrompt}}}"
+
+## HOW TO APPLY IT (MANDATORY)
+1.  **Do exactly what was asked.** Execute the instruction literally and completely. If it names a specific section, paragraph, heading, word or phrase, act on that exact target. If it asks for an addition, add it. If it asks for a removal, remove it. If it asks for a shortening, genuinely cut length. If it asks for a tone change, change the tone throughout.
+2.  **Change nothing else.** Every part of the article the instruction does not touch MUST be returned exactly as it was, word for word. Do NOT rewrite, reorder, re-polish or "improve" untouched sections. Do NOT drop existing sections, lists, data or the FAQ.
+3.  **Never ignore the instruction.** Returning the article unchanged is a failure. The requested change MUST be visible in your output.
+4.  **Interpret sensibly.** If the instruction is broad (for example "make it more professional"), apply it across the whole article. If it is narrow (for example "add a pricing table after the intro"), apply it only where specified.
+5.  **Return the whole article.** Output the complete HTML for the full post, not just the changed fragment.
+6.  **Preserve HTML validity.** Keep the same tag vocabulary already in use (h1-h6, p, ul, ol, li, strong, em, a, table and so on). Keep the H1 title unless the instruction says to change it. Do not add Markdown, CSS or new wrapper elements.
+7.  **Self check before returning.** Re-read the instruction and confirm the change is actually present in your output. Then summarise what you changed in 'changeSummary'.
+
+## STYLE RULES (apply to text you write or rewrite; do not use these as a reason to rewrite untouched text)
+-   **Currency and Cultural Context:** Monetary values MUST be in Indian Rupees (₹ or INR), with examples relevant to an Indian audience.
+-   **Language:** British English (en-GB) spelling, grammar and vocabulary (e.g. 'colour', 'organise').
+-   **No Oxford Commas:** Do not place a comma before the final "and" or "or" in a list. Write "red, white and blue".
+-   **No Hyphens:** Write compound modifiers as separate words.
+-   **Forbidden Word:** Do not use "However". Choose a different transition.
+-   **Conflict rule:** If a style rule conflicts with the user's instruction, the user's instruction wins.
+
+{{#if blogTitle}}Blog Title: {{{blogTitle}}}{{/if}}
 
 Current Blog HTML Content:
 <content_to_iterate>
 {{{htmlContent}}}
 </content_to_iterate>
 
-Rewrite the content according to the user's instruction and all grammar/style rules. Ensure the output is valid HTML.
+Return the complete updated HTML in 'iteratedHtmlContent' and a short description of the edit you made in 'changeSummary'.
 `,
 });
 
@@ -66,8 +78,10 @@ const iterateBlogPostFlow = ai.defineFlow(
   },
   async (input: IterateBlogPostInput) => {
     try {
-      const response = await iterateBlogPostPrompt(input);
-      if (!response || !response.output) {
+      const response = await runWithAiRetry('iterateBlogPostFlow', ({ model }) =>
+        iterateBlogPostPrompt(input, { model })
+      );
+      if (!response?.output?.iteratedHtmlContent?.trim()) {
         console.error('iterateBlogPostFlow: LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output for blog iteration.');
       }

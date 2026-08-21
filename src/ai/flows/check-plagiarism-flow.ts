@@ -9,6 +9,7 @@
  */
 
 import {ai}from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 // Schemas are not exported as per 'use server' constraints
@@ -71,7 +72,9 @@ const checkPlagiarismFlow = ai.defineFlow(
   },
   async (input): Promise<CheckPlagiarismOutput> => {
     try {
-      const response = await checkPlagiarismPrompt(input);
+      const response = await runWithAiRetry('checkPlagiarismFlow', ({ model }) =>
+        checkPlagiarismPrompt(input, { model })
+      );
       if (!response || !response.output) {
         console.error('checkPlagiarismFlow: LLM did not return a valid output structure.');
         return {

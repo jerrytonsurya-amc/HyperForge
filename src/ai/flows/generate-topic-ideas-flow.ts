@@ -9,6 +9,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const GenerateTopicIdeasInputSchema = z.object({
@@ -52,7 +53,9 @@ const generateTopicIdeasFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await generateTopicIdeasPrompt(input);
+      const response = await runWithAiRetry('generateTopicIdeasFlow', ({ model }) =>
+        generateTopicIdeasPrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return a valid topic ideas output.');
       }

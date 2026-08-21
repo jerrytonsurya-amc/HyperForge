@@ -9,6 +9,7 @@
  */
 
 import { ai, ensureGeminiConfigured } from '@/ai/genkit';
+import { describeAiFailure, runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 const AIAnalysisFeedbackSchema = z.object({
@@ -29,6 +30,7 @@ const AdvancedHumanizeTextInputSchema = z.object({
   secondaryKeyword: z.string().optional().describe('The secondary keyword for SEO, to maintain if possible.'),
   tone: z
     .enum([
+      'Professional',
       'Conversational',
       'Informative',
       'Casual',
@@ -62,9 +64,14 @@ export async function advancedHumanizeText(
   return advancedHumanizeTextFlow(input);
 }
 
+const InternalHumanizePromptInputSchema = AdvancedHumanizeTextInputSchema.extend({
+  isStricterPass: z.boolean().optional().describe('Flag indicating a repeat, more aggressive humanization pass.'),
+  isProfessionalTone: z.boolean().optional().describe('Flag indicating if the requested tone is professional.'),
+});
+
 const advancedHumanizeTextPrompt = ai.definePrompt({
   name: 'advancedHumanizeTextPrompt',
-  input: {schema: AdvancedHumanizeTextInputSchema},
+  input: {schema: InternalHumanizePromptInputSchema},
   output: {schema: AdvancedHumanizeTextOutputSchema.omit({ error: true }) },
   prompt: `You are an expert text humanization algorithm. Your goal is to rewrite the following HTML content to make it 0% AI-detectable while maintaining the original meaning, information density and approximate length.
 
@@ -89,6 +96,18 @@ const advancedHumanizeTextPrompt = ai.definePrompt({
     - Keep the same number of paragraphs, list items and line breaks. Do not merge or split blocks.
     - Do not convert lists to paragraphs, headings to bold text, or flatten nested structure.
     - Do not add new wrappers, CSS, or Markdown. Output valid HTML using the same tags as the input.
+
+{{#if isProfessionalTone}}
+## PROFESSIONAL TONE OVERRIDE (HIGHEST PRIORITY — OVERRIDES RULES 3, 6, 7 AND 9 ABOVE)
+The rewrite MUST remain professional, polished and smooth to read. Where the rules above ask for casual or imperfect writing, these instructions win:
+-   Keep a composed, credible business register from the first word to the last. No slang, colloquialisms, jokes, sarcasm, exclamation marks or emoji.
+-   Do NOT introduce deliberate imperfections. Do not start sentences with "And" or "But". Do not use dashes for interruptions or trailing asides.
+-   Do NOT add personal observations, first-person anecdotes or casual tone shifts.
+-   Use contractions sparingly. Prefer full forms in explanatory sentences.
+-   Still vary sentence length for natural rhythm, but every sentence must read cleanly enough for a client-facing publication.
+-   Smooth the flow: each paragraph must transition logically into the next, with no abrupt, choppy or fragmented phrasing.
+-   The result must read as though a skilled human editor polished it, not as though it was loosened up to sound casual.
+{{/if}}
 
 ## Contextual Information:
 
@@ -139,12 +158,18 @@ const advancedHumanizeTextFlow = ai.defineFlow(
   },
   async (input: AdvancedHumanizeTextInput): Promise<AdvancedHumanizeTextOutput> => {
     try {
-      const isStricterPass = input.humanizationLevel && input.humanizationLevel > 1;
+      const isStricterPass = Boolean(input.humanizationLevel && input.humanizationLevel > 1);
 
       // Use Gemini model with temperature set to 0 as requested
-      const response = await advancedHumanizeTextPrompt(
-        {...input, isStricterPass: isStricterPass } as any, 
-        { config: { temperature: 0 } }
+      const response = await runWithAiRetry('advancedHumanizeTextFlow', ({ model }) =>
+        advancedHumanizeTextPrompt(
+          {
+            ...input,
+            isStricterPass,
+            isProfessionalTone: input.tone === 'Professional',
+          },
+          { model, config: { temperature: 0 } }
+        )
       );
 
       if (!response || !response.output || !response.output.humanizedHtmlContent) {
@@ -166,7 +191,12 @@ const advancedHumanizeTextFlow = ai.defineFlow(
       } else if (typeof error === 'string') {
         detailMessage = error;
       }
-      return { error: `[advancedHumanizeTextFlow] Failed to humanize text. Detail: ${detailMessage}` };
+      return {
+        error: describeAiFailure(
+          error,
+          `[advancedHumanizeTextFlow] Failed to humanize text. Detail: ${detailMessage}`
+        ),
+      };
     }
   }
 );

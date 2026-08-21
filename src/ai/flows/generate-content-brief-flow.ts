@@ -8,6 +8,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 
@@ -130,7 +131,9 @@ const generateContentBriefFlow = ai.defineFlow(
     },
     async (input) => {
       try {
-        const response = await briefGenerationPrompt(input);
+        const response = await runWithAiRetry('generateContentBriefFlow', ({ model }) =>
+          briefGenerationPrompt(input, { model })
+        );
         if (!response || !response.output || !response.output.briefs || response.output.briefs.length < 5) {
           throw new Error('AI model did not return 5 valid brief structures.');
         }

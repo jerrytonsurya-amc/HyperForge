@@ -16,7 +16,7 @@ import { saveBlogPost, getKnowledgeBaseById, type KnowledgeBaseDocument, getAllK
 import { generateCompleteBlog } from '@/ai/flows/generate-complete-blog';
 import type { GenerateBlogPostOutput } from '@/ai/flows/generate-blog-post';
 import type { AnalyzeBlogMetricsOutput } from '@/ai/flows/analyze-blog-metrics-flow';
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Loader2, Wand2, Info, BookText
@@ -30,7 +30,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
+  tone: z.enum(['Professional', 'Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -39,7 +39,7 @@ const blogGenerationSchema = z.object({
 
 type BlogGenerationFormValues = z.infer<typeof blogGenerationSchema>;
 
-const toneOptions: BlogGenerationFormValues['tone'][] = ['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'];
+const toneOptions: BlogGenerationFormValues['tone'][] = ['Professional', 'Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'];
 
 function AiBlogWriter() {
   const { toast } = useToast();
@@ -94,6 +94,12 @@ function AiBlogWriter() {
   });
 
   const { reset, getValues } = form;
+
+  const handleContentUpdate = useCallback((html: string) => {
+    setGenerationResult((prev) => (prev ? { ...prev, blogPostContent: html } : prev));
+  }, []);
+
+  const handleAuthenticityScoreUpdate = useCallback((_score: number | null | undefined) => {}, []);
 
   useEffect(() => {
     const title = searchParams.get('title');
@@ -176,7 +182,7 @@ function AiBlogWriter() {
       };
 
       setGenerationStage('writing');
-      const { generation: generationResult, metrics: analysisResult } =
+      const { generation: generationResult, metrics: analysisResult, warnings } =
         await generateCompleteBlog(inputForAI);
 
       setGenerationStage('humanizing');
@@ -221,7 +227,16 @@ function AiBlogWriter() {
       }
 
       setGenerationStage('done');
-      toast({ title: 'Blog Ready!', description: 'Your researched, humanized and analyzed blog is ready for review.' });
+      if (warnings.length > 0) {
+        toast({
+          title: 'Blog Saved With Warnings',
+          description: warnings.join(' '),
+          variant: 'destructive',
+          duration: 12000,
+        });
+      } else {
+        toast({ title: 'Blog Ready!', description: 'Your researched, humanized and analyzed blog is ready for review.' });
+      }
 
     } catch (error: any) {
       toast({ title: 'Generation Failed', description: error.message || 'Could not generate blog post.', variant: 'destructive' });
@@ -477,7 +492,8 @@ function AiBlogWriter() {
         initialGenerationResult={generationResult}
         metrics={metrics}
         isAnalyzing={isGenerating}
-        onAuthenticityScoreUpdate={() => {}}
+        onAuthenticityScoreUpdate={handleAuthenticityScoreUpdate}
+        onContentUpdate={handleContentUpdate}
       />
     </div>
   );

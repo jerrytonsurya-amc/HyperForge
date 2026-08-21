@@ -10,6 +10,7 @@
  */
 
 import {ai}from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 const CheckBlogComplianceInputSchema = z.object({
@@ -84,7 +85,9 @@ const checkBlogComplianceFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await complianceCheckPrompt(input);
+      const response = await runWithAiRetry('checkBlogComplianceFlow', ({ model }) =>
+        complianceCheckPrompt(input, { model })
+      );
       if (!response || !response.output) {
         console.error('checkBlogComplianceFlow: LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output for blog compliance check.');

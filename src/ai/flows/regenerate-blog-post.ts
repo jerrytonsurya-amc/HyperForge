@@ -10,6 +10,7 @@
  */
 
 import {ai}from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'zod';
 import { fetchUrlContent } from '@/lib/ai/tools/fetchUrlContent';
 import { saveScrapedContent } from '@/lib/firebase/firestoreService';
@@ -21,7 +22,7 @@ const RegenerateBlogPostInputSchema = z.object({
   primaryKeyword: z.string().describe('The primary keyword for the blog post.'),
   secondaryKeyword: z.string().describe('The secondary keyword for the blog post.'),
   tone: z
-    .enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'])
+    .enum(['Professional', 'Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling'])
     .describe('The tone of the blog post.'),
   targetWordCount: z
     .number()
@@ -48,7 +49,8 @@ export type RegenerateBlogPostOutput = z.infer<typeof RegenerateBlogPostOutputSc
 
 const InternalRegeneratePromptInputSchema = RegenerateBlogPostInputSchema.omit({ userId: true }).extend({
   scrapedReferenceStructures: z.string().optional().describe('Combined text content from reference URLs.'),
-  isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.')
+  isInformativeTone: z.boolean().optional().describe('Flag indicating if the tone is informative.'),
+  isProfessionalTone: z.boolean().optional().describe('Flag indicating if the tone is professional.')
 });
 type InternalRegeneratePromptInput = z.infer<typeof InternalRegeneratePromptInputSchema>;
 
@@ -121,6 +123,7 @@ export async function regenerateBlogPost(
       scrapedReferenceStructures: finalScrapedContentsForPrompt,
       existingHtmlContent: input.existingHtmlContent,
       isInformativeTone: input.tone === 'Informative',
+      isProfessionalTone: input.tone === 'Professional',
     };
     
     const flowResult = await regenerateBlogPostFlow(promptInput);
@@ -185,11 +188,26 @@ MANDATORY STRUCTURE: You MUST follow this exact blog structure when regenerating
     {{#if isInformativeTone}}
     **STRICT PERSPECTIVE RULE:** For the 'Informative' tone, you MUST write from a third-person perspective (e.g., "The company provides...", "The research shows...", "Users can benefit by..."). Do NOT use first-person language like "I", "we", "our", or "my". The voice should be that of an objective, authoritative organization, not an individual.
     {{else}}
+    {{#if isProfessionalTone}}
+    **STRICT PERSPECTIVE RULE:** Demonstrate experience through evidence, worked examples and practitioner detail rather than personal stories. Do NOT use "I", "my" or diary-style anecdotes. A restrained editorial "we" is acceptable when referring to standard practice.
+    {{else}}
     Use authenticity boosters like personal anecdotes (e.g., "From my testing, I found that...") to demonstrate experience.
+    {{/if}}
     {{/if}}
 4.  **Burstiness & Rhythm:** You MUST vary sentence structure dramatically. Mix short, punchy sentences (3-6 words) with longer, more complex ones (15-22 words) to create a natural, engaging rhythm. Avoid a monotonous, robotic flow.
 5.  **Semantic Richness:** Naturally weave in synonyms and related terms throughout the text.
 6.  **Mandatory FAQ Section:** At the end of the article, you MUST include a section with an \`<h2>Frequently Asked Questions (FAQ)</h2>\` heading. Generate 5-10 relevant questions and their concise answers based on the topic.
+
+{{#if isProfessionalTone}}
+## I-B. Professional Tone Playbook (MANDATORY — OVERRIDES ANY CASUAL GUIDANCE ABOVE)
+1.  **Voice:** Write as a senior practitioner briefing an informed business reader. Confident, measured and credible. No hype and no salesy language.
+2.  **Polished prose:** Every paragraph must read cleanly when spoken aloud. Use precise verbs and concrete nouns. Cut hedging, rambling asides and throwaway remarks.
+3.  **Smooth flow:** Each paragraph must follow logically from the previous one, so the article reads as one continuous argument.
+4.  **No casual register:** No slang, colloquialisms, jokes, sarcasm, exclamation marks or emoji.
+5.  **Contractions:** Use sparingly. Prefer full forms in explanatory sentences.
+6.  **Readable structure:** Short paragraphs of two to four sentences. Descriptive headings. Lists only where they aid scanning.
+7.  **Still human:** Vary sentence length for rhythm and avoid corporate boilerplate, but never at the cost of clarity or composure.
+{{/if}}
 
 ## II. Grammar and Style Rules (APPLY STRICTLY - NO EXCEPTIONS)
 - **Currency and Cultural Context:** All monetary values MUST be expressed in Indian Rupees (₹ or INR). The content should be culturally relevant to an Indian audience, using Indian examples, locations, or references where appropriate.
@@ -239,7 +257,9 @@ const regenerateBlogPostFlow = ai.defineFlow(
   async (promptInput: InternalRegeneratePromptInput) => {
     try {
       // The prompt has been updated to include humanization rules, so only one AI call is needed.
-      const response = await regeneratePrompt(promptInput);
+      const response = await runWithAiRetry('regenerateBlogPostFlow', ({ model }) =>
+        regeneratePrompt(promptInput, { model })
+      );
       if (!response || !response.output || !response.output.blogPostContent) {
         console.error('[regenerateBlogPostFlow] LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output. Please try regenerating or check server logs.');

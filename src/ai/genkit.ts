@@ -25,13 +25,25 @@ if (!apiKey) {
 
 const geminiModel = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
 
+// Used when the primary model returns capacity errors (503 "high demand"), which
+// happen per-model and are unrelated to billing tier or account balance.
+const fallbackModels = (
+  process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.1-flash,gemini-2.5-flash'
+)
+  .split(',')
+  .map((name) => name.trim())
+  .filter((name) => name.length > 0 && name !== geminiModel);
+
+export const PRIMARY_MODEL_REF = `googleai/${geminiModel}`;
+export const FALLBACK_MODEL_REFS = fallbackModels.map((name) => `googleai/${name}`);
+
 export const ai = genkit({
   plugins: [
     googleAI({
       apiKey: apiKey,
       // Register newer models not in Genkit's built-in list (e.g. gemini-3.1-flash-lite)
-      models: [geminiModel],
+      models: [geminiModel, ...fallbackModels],
     })
   ],
-  model: `googleai/${geminiModel}`,
+  model: PRIMARY_MODEL_REF,
 });

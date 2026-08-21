@@ -8,6 +8,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const EstimateKeywordDifficultyInputSchema = z.object({
@@ -64,7 +65,9 @@ const estimateKeywordDifficultyFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await estimateKeywordDifficultyPrompt(input);
+      const response = await runWithAiRetry('estimateKeywordDifficultyFlow', ({ model }) =>
+        estimateKeywordDifficultyPrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return a valid keyword difficulty output.');
       }

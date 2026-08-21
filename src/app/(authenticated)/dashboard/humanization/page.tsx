@@ -12,8 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth, ROLES } from '@/contexts/AuthContext';
+import { copyHtmlWithFormatting, countWordsFromHtml } from '@/lib/html-text';
 
 const TONE_OPTIONS = [
+  'Professional',
   'Conversational',
   'Informative',
   'Casual',
@@ -27,32 +29,6 @@ const TONE_OPTIONS = [
 ] as const;
 
 type ToneOption = (typeof TONE_OPTIONS)[number];
-
-function countWordsFromHtml(html: string): number {
-  const text = html
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!text) return 0;
-  return text.split(' ').length;
-}
-
-async function copyWithFormatting(html: string, plain: string) {
-  try {
-    if (typeof ClipboardItem !== 'undefined') {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          'text/html': new Blob([html], { type: 'text/html' }),
-          'text/plain': new Blob([plain], { type: 'text/plain' }),
-        }),
-      ]);
-      return;
-    }
-  } catch {
-    // Fall through to plain-text copy.
-  }
-  await navigator.clipboard.writeText(plain);
-}
 
 export default function HumanizationPage() {
   const { toast } = useToast();
@@ -152,7 +128,7 @@ export default function HumanizationPage() {
       return;
     }
 
-    await copyWithFormatting(humanizedHtml, humanizedPlainText);
+    await copyHtmlWithFormatting(humanizedHtml, humanizedPlainText);
     toast({ title: 'Copied', description: 'Formatted text copied. Paste into Docs, Word or an editor.' });
   };
 

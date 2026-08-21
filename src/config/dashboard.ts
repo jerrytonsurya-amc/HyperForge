@@ -14,6 +14,7 @@ import {
   Briefcase,
   ClipboardList,
   Sparkles,
+  MessageSquare,
 } from 'lucide-react';
 import { ROLES, type UserRole } from '@/contexts/AuthContext';
 
@@ -69,6 +70,12 @@ export const navItems: NavItem[] = [
     title: 'AI Blog Writer',
     href: '/dashboard/ai-blog-writer',
     icon: PenSquare,
+    allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
+  },
+  {
+    title: 'Prompt Blog Writer',
+    href: '/dashboard/prompt-blog-writer',
+    icon: MessageSquare,
     allowedRoles: [ROLES.WRITER, ROLES.ADMIN],
   },
   {

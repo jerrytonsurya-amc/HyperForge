@@ -9,6 +9,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const CategorizeBlogTitlesInputSchema = z.object({
@@ -66,7 +67,9 @@ const categorizeBlogTitlesFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await categorizeTitlesPrompt(input);
+      const response = await runWithAiRetry('categorizeBlogTitlesFlow', ({ model }) =>
+        categorizeTitlesPrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return a valid category output.');
       }

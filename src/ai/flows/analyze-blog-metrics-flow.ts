@@ -8,6 +8,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const AnalyzeBlogMetricsInputSchema = z.object({
@@ -112,7 +113,9 @@ const analyzeBlogMetricsFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await analyzeBlogMetricsPrompt(input);
+      const response = await runWithAiRetry('analyzeBlogMetricsFlow', ({ model }) =>
+        analyzeBlogMetricsPrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return a valid analysis output.');
       }

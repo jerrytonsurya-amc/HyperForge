@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Save, Trash2, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare } from 'lucide-react';
+import { Loader2, Save, Trash2, Bold, Italic, Underline, List, ListOrdered, Pilcrow, Undo, Redo, CheckCircle, ThumbsUp, ThumbsDown, Eye, Upload, ShieldCheck as ShieldCheckIcon, FileText as FileTextIcon, ShieldCheck, BadgeCheck, BadgeX, MessageSquareWarning, AlertCircle, MessageSquarePlus, MessagesSquare, FileDown } from 'lucide-react';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { getBlogById, updateBlogPostContent, deleteBlogPost, updateBlogReviewStatus, type BlogDocument, updateBlogComplianceStatus, type Comment, addBlogComment, deleteBlogComment, logHumanizationEvent, getKnowledgeBasesForWorkspace, type KnowledgeBaseDocument } from '@/lib/firebase/firestoreService';
 import { useAuth } from '@/contexts/AuthContext';
@@ -26,6 +26,7 @@ import { Timestamp } from 'firebase/firestore';
 import { AiToolsPanel } from '@/components/dashboard/blogs/AiToolsPanel';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { downloadBlogAsWordDocument } from '@/lib/download-blog-doc';
 
 
 const debounce = <F extends (...args: any[]) => any>(func: F, waitFor: number) => {
@@ -67,7 +68,7 @@ const blogReviewSchema = z.object({
   blogTitle: z.string(),
   primaryKeyword: z.string(),
   secondaryKeyword: z.string(),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
+  tone: z.enum(['Professional', 'Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number(),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -361,6 +362,12 @@ export default function EditBlogPage() {
     }
   };
 
+  // Applies content rewritten by the AI tools panel, which renders no editor of its own here.
+  const handleAiContentUpdate = useCallback((newHtml: string) => {
+    setEditorContentHtml(newHtml);
+    updateWordCount(newHtml);
+  }, [updateWordCount]);
+
   const execCommand = (command: string, value?: string) => {
     if (contentEditableRef.current) {
         contentEditableRef.current.focus();
@@ -377,6 +384,25 @@ export default function EditBlogPage() {
     }
     performSave(currentData);
      toast({ title: "Blog Saved", description: "Your changes have been manually saved." });
+  };
+
+  const handleDownloadWord = () => {
+    if (!title.trim() && !editorContentHtml.trim()) {
+      toast({
+        title: 'Nothing to Download',
+        description: 'Add a title or blog content before downloading.',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    downloadBlogAsWordDocument({
+      title: title.trim() || 'Untitled Blog',
+      metaTitle: metaTitle.trim(),
+      metaDescription: metaDescription.trim(),
+      contentHtml: editorContentHtml,
+    });
+    toast({ title: 'Download Started', description: 'Your blog is downloading as a Word document.' });
   };
 
   const handleDelete = async () => {
@@ -915,6 +941,20 @@ export default function EditBlogPage() {
             </ScrollArea>
           </div>
         </div>
+
+        {!isWorkspaceView && !isComplianceView && (
+          <FormProvider {...form}>
+            <AiToolsPanel
+              form={form}
+              view="edit"
+              initialGenerationResult={initialAiPanelProps}
+              currentContentHtml={editorContentHtml}
+              onContentUpdate={handleAiContentUpdate}
+              blogTitle={title}
+              disabled={contentEditingDisabled}
+            />
+          </FormProvider>
+        )}
         
         {isWorkspaceView && (
           <Accordion type="single" collapsible className="w-full">
@@ -928,8 +968,12 @@ export default function EditBlogPage() {
                         form={form}
                         view="workspace_review"
                         initialGenerationResult={initialAiPanelProps}
-                        key={blogId} 
+                        key={blogId}
                         onAuthenticityScoreUpdate={setCurrentAuthenticityScore}
+                        currentContentHtml={editorContentHtml}
+                        onContentUpdate={handleAiContentUpdate}
+                        blogTitle={title}
+                        disabled={contentEditingDisabled}
                     />
                 </FormProvider>
               </AccordionContent>
@@ -1021,11 +1065,17 @@ export default function EditBlogPage() {
         )}
 
       </CardContent>
-      <CardFooter className="flex items-center justify-between">
-        <Button onClick={handleManualSave} disabled={contentEditingDisabled}>
-          {isSaving || isAutoSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : (saveStatus === "saved" ? <CheckCircle className="mr-2 h-4 w-4 text-green-500" /> : <Save className="mr-2 h-4 w-4" />)}
-          {saveStatus === "saved" ? "Saved" : (isSaving || isAutoSaving ? "Saving..." : "Save Changes")}
-        </Button>
+      <CardFooter className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={handleManualSave} disabled={contentEditingDisabled}>
+            {isSaving || isAutoSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : (saveStatus === "saved" ? <CheckCircle className="mr-2 h-4 w-4 text-green-500" /> : <Save className="mr-2 h-4 w-4" />)}
+            {saveStatus === "saved" ? "Saved" : (isSaving || isAutoSaving ? "Saving..." : "Save Changes")}
+          </Button>
+          <Button variant="outline" onClick={handleDownloadWord} disabled={!title.trim() && !editorContentHtml.trim()}>
+            <FileDown className="mr-2 h-4 w-4" />
+            Download Word
+          </Button>
+        </div>
         <div className="text-sm text-muted-foreground">
           {isAutoSaving && saveStatus !== 'saved' && <Loader2 className="inline-block mr-1 h-3 w-3 animate-spin" />}
           {saveStatus === 'saved' ? "All changes saved." : (isAutoSaving ? "Autosaving..." : (contentEditingDisabled ? "Content locked or operation in progress." : "Changes will autosave."))}

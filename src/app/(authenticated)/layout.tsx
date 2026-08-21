@@ -1,8 +1,9 @@
 
 "use client";
 
-import React, { useEffect, type ReactNode } from 'react'; // Import React for React.memo
+import React, { useEffect, type ReactNode } from 'react';
 import { AppHeader } from '@/components/layout/app-header';
+import { Sidebar } from '@/components/layout/sidebar';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { processInviteAndAddMember, type ProcessInviteResult } from '@/lib/firebase/firestoreService';
@@ -10,8 +11,8 @@ import { useToast } from '@/hooks/use-toast';
 import { useQueryClient } from '@tanstack/react-query';
 import { FirebaseErrorListener } from '@/components/FirebaseErrorListener';
 
-// Memoize layout components to prevent unnecessary re-renders
 const MemoizedAppHeader = React.memo(AppHeader);
+const MemoizedSidebar = React.memo(Sidebar);
 
 export default function AuthenticatedLayout({
   children,
@@ -82,12 +83,13 @@ export default function AuthenticatedLayout({
   }, [user, authLoading, searchParams, router, toast, pathname, queryClient]);
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-background">
-      <div className="flex flex-col">
+    <div className="flex min-h-screen w-full bg-background">
+      <MemoizedSidebar />
+      <div className="flex min-h-screen flex-1 flex-col pl-64">
         <MemoizedAppHeader />
         <main className="flex-1 p-4 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1200px] w-full">
-             {children}
+          <div className="mx-auto w-full max-w-[1200px]">
+            {children}
           </div>
         </main>
       </div>

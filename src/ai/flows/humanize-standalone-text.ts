@@ -15,6 +15,7 @@ const HumanizeStandaloneInputSchema = z.object({
   content: z.string().min(1, 'Paste some text to humanize.'),
   tone: z
     .enum([
+      'Professional',
       'Conversational',
       'Informative',
       'Casual',

@@ -9,6 +9,7 @@
  */
 
 import {ai}from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 const RewritePlagiarismFreeInputSchema = z.object({
@@ -18,6 +19,7 @@ const RewritePlagiarismFreeInputSchema = z.object({
   secondaryKeyword: z.string().optional().describe('The secondary keyword, to integrate naturally.'),
   tone: z
     .enum([
+      'Professional',
       'Conversational',
       'Informative',
       'Casual',
@@ -94,7 +96,9 @@ const rewritePlagiarismFreeFlow = ai.defineFlow(
   },
   async (input: RewritePlagiarismFreeInput) => {
     try {
-      const response = await rewritePlagiarismFreePrompt(input);
+      const response = await runWithAiRetry('rewritePlagiarismFreeFlow', ({ model }) =>
+        rewritePlagiarismFreePrompt(input, { model })
+      );
       if (!response || !response.output) {
         console.error('rewritePlagiarismFreeFlow: LLM did not return a valid output structure.');
         throw new Error('AI model did not return the expected output for plagiarism-free rewrite.');

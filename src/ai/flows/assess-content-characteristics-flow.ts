@@ -9,6 +9,7 @@
  */
 
 import {ai}from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import {z}from 'genkit';
 
 const AssessContentCharacteristicsInputSchema = z.object({
@@ -101,7 +102,9 @@ const assessContentCharacteristicsFlow = ai.defineFlow(
   },
   async (input): Promise<AssessContentCharacteristicsOutput> => {
     try {
-      const response = await assessContentPrompt(input);
+      const response = await runWithAiRetry('assessContentCharacteristicsFlow', ({ model }) =>
+        assessContentPrompt(input, { model })
+      );
 
       // Zod parsing of the output is handled by `ai.definePrompt`. 
       // If the output is invalid or missing required fields like `detailedAnalysis`, it will throw.

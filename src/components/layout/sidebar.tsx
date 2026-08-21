@@ -58,7 +58,12 @@ export function Sidebar() {
   };
 
   const filteredNavItems = useMemo(() => {
-    if (!userRole || !user) return [];
+    if (!user) return [];
+
+    // Fallback while role is loading or unavailable
+    if (!userRole) {
+      return navItems.filter(item => !item.disabled && item.href === '/dashboard/workspaces');
+    }
     
     return navItems.filter(item => {
       if (item.disabled) return false;
@@ -77,7 +82,7 @@ export function Sidebar() {
 
   return (
     <AlertDialog open={isLogoutAlertOpen} onOpenChange={setIsLogoutAlertOpen}>
-      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col text-sidebar-foreground shadow-lg md:flex bg-gradient-to-b from-blue-950 to-slate-900 border-r border-white/10">
+      <aside className="fixed left-0 top-0 z-40 flex h-screen w-64 flex-col text-sidebar-foreground shadow-lg bg-gradient-to-b from-blue-950 to-slate-900 border-r border-white/10">
         <div className="flex h-16 items-center border-b border-sidebar-border px-6">
           <Link href={homeLink} className="flex items-center gap-2 font-semibold font-headline text-sidebar-primary-foreground">
             <Bot className="h-7 w-7 text-sidebar-primary" />
@@ -94,7 +99,9 @@ export function Sidebar() {
                       href={item.disabled ? "#" : item.href}
                       className={cn(
                         "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sidebar-foreground transition-all hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
-                        pathname === item.href && "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground",
+                        (pathname === item.href ||
+                          (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`))) &&
+                          "bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground",
                         item.disabled && "cursor-not-allowed opacity-50"
                       )}
                       aria-disabled={item.disabled}

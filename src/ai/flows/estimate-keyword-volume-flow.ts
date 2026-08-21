@@ -9,6 +9,7 @@
  */
 
 import { ai } from '@/ai/genkit';
+import { runWithAiRetry } from '@/ai/resilience';
 import { z } from 'zod';
 
 const EstimateKeywordVolumeInputSchema = z.object({
@@ -48,7 +49,9 @@ const estimateKeywordVolumeFlow = ai.defineFlow(
   },
   async (input) => {
     try {
-      const response = await estimateKeywordVolumePrompt(input);
+      const response = await runWithAiRetry('estimateKeywordVolumeFlow', ({ model }) =>
+        estimateKeywordVolumePrompt(input, { model })
+      );
       if (!response || !response.output) {
         throw new Error('AI model did not return a valid volume estimate.');
       }

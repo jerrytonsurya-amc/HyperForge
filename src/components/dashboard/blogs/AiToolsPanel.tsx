@@ -37,7 +37,7 @@ const blogGenerationSchema = z.object({
   blogTitle: z.string().min(5, { message: 'Blog title must be at least 5 characters.' }),
   primaryKeyword: z.string().min(2, { message: 'Primary keyword must be at least 2 characters.' }),
   secondaryKeyword: z.string().min(2, { message: 'Secondary keyword must be at least 2 characters.' }),
-  tone: z.enum(['Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
+  tone: z.enum(['Professional', 'Conversational', 'Informative', 'Casual', 'Formal', 'Humorous', 'Persuasive', 'Technical', 'Academic', 'Empathetic', 'Storytelling']),
   targetWordCount: z.coerce.number().int().positive({ message: 'Target word count must be a positive number.' }).min(50, { message: 'Target word count must be at least 50.'}),
   referenceUrls: z.string().optional(),
   blogStructure: z.string().optional(),
@@ -85,14 +85,21 @@ const RichTextToolbarMock = ({
 
 interface AiToolsPanelProps {
   form: UseFormReturn<any>; // Accept any form values
-  view: 'generator' | 'workspace_review';
+  view: 'generator' | 'workspace_review' | 'edit';
   initialGenerationResult?: (GenerateBlogPostOutput & { id?: string; blogPostContent?: string; authenticityScore?: number | null }) | null;
   metrics?: AnalyzeBlogMetricsOutput | null;
   isAnalyzing?: boolean;
   onAuthenticityScoreUpdate?: (score: number | null | undefined) => void;
+  /** Live content from the parent editor. Required in views where this panel renders no editor of its own. */
+  currentContentHtml?: string;
+  /** Called with new HTML whenever an AI tool rewrites the content. */
+  onContentUpdate?: (html: string) => void;
+  /** Blog title for iteration context when the parent owns the title field. */
+  blogTitle?: string;
+  disabled?: boolean;
 }
 
-export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isAnalyzing, onAuthenticityScoreUpdate }: AiToolsPanelProps) {
+export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isAnalyzing, onAuthenticityScoreUpdate, currentContentHtml, onContentUpdate, blogTitle, disabled = false }: AiToolsPanelProps) {
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
@@ -113,26 +120,43 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
   const [plagiarismCheckResult, setPlagiarismCheckResult] = useState<CheckPlagiarismOutput | null>(null);
 
   const editorRef = useRef<HTMLDivElement>(null);
+  const lastSyncedContentRef = useRef<string | null>(null);
 
   const countWords = (text: string): number => {
     if (!text.trim()) return 0;
     return text.trim().split(/\s+/).filter(word => word.length > 0).length;
   };
+
+  // This panel only renders its own editor in the generator view. Elsewhere the
+  // content lives in the parent page, so read and write it through props.
+  const readCurrentContent = (): string =>
+    editorRef.current?.innerHTML || currentContentHtml || initialGenerationResult?.blogPostContent || '';
+
+  const applyContentUpdate = (html: string) => {
+    lastSyncedContentRef.current = html;
+    setGeneratedContent(html);
+    if (editorRef.current) {
+      editorRef.current.innerHTML = html;
+      setEditorWordCount(countWords(editorRef.current.innerText));
+    }
+    onContentUpdate?.(html);
+  };
   
 
   useEffect(() => {
-    if (initialGenerationResult) {
-      const newContent = initialGenerationResult.blogPostContent || '';
+    if (!initialGenerationResult) return;
+
+    const newContent = initialGenerationResult.blogPostContent || '';
+    const newMetaTitle = initialGenerationResult.metaTitle || '';
+    const newMetaDesc = initialGenerationResult.metaDescription || '';
+
+    // Only push parent content into the editor when it is genuinely new. Without
+    // this guard, unstable callback props (e.g. inline () => {}) retrigger the
+    // effect after iteration and wipe the updated HTML back to the old draft.
+    if (lastSyncedContentRef.current !== newContent) {
+      lastSyncedContentRef.current = newContent;
       setGeneratedContent(newContent);
-      const newMetaTitle = initialGenerationResult.metaTitle || '';
-      const newMetaDesc = initialGenerationResult.metaDescription || '';
-      
-      if (view === 'generator' || view === 'workspace_review') {
-        setGeneratedMetaTitle(newMetaTitle);
-        setGeneratedMetaDescription(newMetaDesc);
-      }
-      setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
-      
+
       if (editorRef.current) {
         editorRef.current.innerHTML = newContent;
         setEditorWordCount(countWords(editorRef.current.innerText));
@@ -140,13 +164,31 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
 
       setContentCharacteristics(null);
       setPlagiarismCheckResult(null);
-      if(onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
-      
-      if (view === 'workspace_review' && typeof initialGenerationResult.authenticityScore === 'number' && onAuthenticityScoreUpdate) {
-        onAuthenticityScoreUpdate(initialGenerationResult.authenticityScore);
-      }
+      if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
     }
-  }, [initialGenerationResult, view, onAuthenticityScoreUpdate, form]);
+
+    if (view === 'generator' || view === 'workspace_review') {
+      setGeneratedMetaTitle(newMetaTitle);
+      setGeneratedMetaDescription(newMetaDesc);
+    }
+    setReferenceFetchResults(initialGenerationResult.referenceFetchResults || []);
+  }, [
+    initialGenerationResult?.blogPostContent,
+    initialGenerationResult?.metaTitle,
+    initialGenerationResult?.metaDescription,
+    initialGenerationResult?.referenceFetchResults,
+    view,
+  ]);
+
+  useEffect(() => {
+    if (
+      view === 'workspace_review' &&
+      typeof initialGenerationResult?.authenticityScore === 'number' &&
+      onAuthenticityScoreUpdate
+    ) {
+      onAuthenticityScoreUpdate(initialGenerationResult.authenticityScore);
+    }
+  }, [view, initialGenerationResult?.authenticityScore, onAuthenticityScoreUpdate]);
 
   const handleRegenerate = async () => {
     const currentValues = form.getValues();
@@ -182,11 +224,10 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
         blogStructure: currentValues.blogStructure ?? undefined,
       };
       const result: RegenerateBlogPostOutput = await regenerateBlogPost(inputForAI);
-      setGeneratedContent(result.blogPostContent);
+      applyContentUpdate(result.blogPostContent);
       setGeneratedMetaTitle(result.metaTitle);
       setGeneratedMetaDescription(result.metaDescription);
       setReferenceFetchResults(result.referenceFetchResults || []);
-      if (editorRef.current) editorRef.current.innerHTML = result.blogPostContent;
       toast({ title: 'Blog Post Regenerated!', description: 'Content and meta tags have been updated.' });
 
       if (currentUser && currentUser.uid) {
@@ -260,7 +301,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
   };
 
  const handleCheckContentCharacteristics = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
+    const currentEditorHtml = contentHtmlToCheck || readCurrentContent();
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setContentCharacteristics(null);
       if (onAuthenticityScoreUpdate) onAuthenticityScoreUpdate(null);
@@ -300,7 +341,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
   };
   
   const handleCheckPlagiarism = async (contentHtmlToCheck?: string) => {
-    const currentEditorHtml = contentHtmlToCheck || (view === 'workspace_review' ? initialGenerationResult?.blogPostContent : editorRef.current?.innerHTML);
+    const currentEditorHtml = contentHtmlToCheck || readCurrentContent();
     if (!currentEditorHtml || !currentEditorHtml.trim()) {
       setPlagiarismCheckResult(null);
       toast({ title: 'Nothing to Assess', description: 'Please generate or write content in the editor.', variant: 'destructive' });
@@ -338,8 +379,8 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
   };
 
   const handleIterate = async () => {
-    const currentEditorContent = editorRef.current?.innerHTML;
-    if (!currentEditorContent || !currentEditorContent.trim()) {
+    const currentEditorContent = readCurrentContent();
+    if (!currentEditorContent.trim()) {
       toast({ title: 'Nothing to Iterate On', description: 'Please generate content first.', variant: 'destructive' });
       return;
     }
@@ -357,15 +398,29 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
       const input: IterateBlogPostInput = {
         htmlContent: currentEditorContent,
         iterationPrompt,
-        blogTitle: currentFormValues.blogTitle,
+        blogTitle: blogTitle || currentFormValues.blogTitle,
       };
 
       const result = await iterateBlogPost(input);
       const newContent = result.iteratedHtmlContent;
 
-      setGeneratedContent(newContent);
-      if (editorRef.current) editorRef.current.innerHTML = newContent;
-      toast({ title: 'Iteration Complete!', description: 'Content updated. Re-analyzing metrics.' });
+      if (newContent.trim() === currentEditorContent.trim()) {
+        toast({
+          title: 'No Changes Applied',
+          description: 'The AI returned the content unchanged. Try describing the change more specifically, naming the section or wording to edit.',
+          variant: 'destructive',
+          duration: 8000,
+        });
+        return;
+      }
+
+      applyContentUpdate(newContent);
+      setIterationPrompt('');
+      toast({
+        title: 'Iteration Applied',
+        description: result.changeSummary || 'Your requested change has been applied to the blog.',
+        duration: 8000,
+      });
 
     } catch (error: any) {
       toast({ title: 'Iteration Failed', description: error.message, variant: 'destructive' });
@@ -385,7 +440,39 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
     }
   };
 
-  const allOperationsDisabled = isRegenerating || isIterating || isCheckingContentCharacteristics || isCheckingPlagiarism;
+  const allOperationsDisabled = disabled || isRegenerating || isIterating || isCheckingContentCharacteristics || isCheckingPlagiarism;
+
+  const iterationSection = (
+    <div className="space-y-2">
+      <Label htmlFor="iterationPrompt" className="text-base font-semibold">Iterate on Content</Label>
+      <Textarea
+        id="iterationPrompt"
+        placeholder="e.g., Make the tone more professional, add a paragraph about future trends, shorten the conclusion..."
+        value={iterationPrompt}
+        onChange={(e) => setIterationPrompt(e.target.value)}
+        rows={3}
+        disabled={allOperationsDisabled}
+      />
+      <Button onClick={handleIterate} className="w-full" disabled={allOperationsDisabled || !iterationPrompt.trim()}>
+        {isIterating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+        Apply Iteration
+      </Button>
+    </div>
+  );
+
+  if (view === 'edit') {
+    return (
+      <Card className="shadow-lg rounded-xl">
+        <CardHeader>
+          <CardTitle className="text-xl">Iterate on Content</CardTitle>
+          <CardDescription>
+            Describe a change and apply it to the blog above. Only the parts you mention will be edited.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>{iterationSection}</CardContent>
+      </Card>
+    );
+  }
 
   return (
     <Card className="shadow-lg rounded-xl">
@@ -464,21 +551,7 @@ export function AiToolsPanel({ form, view, initialGenerationResult, metrics, isA
         )}
 
 
-        <div className="space-y-2">
-          <Label htmlFor="iterationPrompt" className="text-base font-semibold">Iterate on Content</Label>
-          <Textarea
-            id="iterationPrompt"
-            placeholder="e.g., Make the tone more professional, add a paragraph about future trends, shorten the conclusion..."
-            value={iterationPrompt}
-            onChange={(e) => setIterationPrompt(e.target.value)}
-            rows={3}
-            disabled={allOperationsDisabled}
-          />
-          <Button onClick={handleIterate} className="w-full" disabled={allOperationsDisabled || !iterationPrompt.trim()}>
-            {isIterating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            Apply Iteration
-          </Button>
-        </div>
+        {iterationSection}
         
         <Separator className="my-6" />
 

@@ -6,6 +6,7 @@
  */
 
 import { ensureGeminiConfigured } from '@/ai/genkit';
+import { describeAiFailure } from '@/ai/resilience';
 import {
   generateBlogPost,
   type GenerateBlogPostInput,
@@ -26,6 +27,7 @@ export type GenerateCompleteBlogInput = GenerateBlogPostInput;
 export type GenerateCompleteBlogOutput = {
   generation: GenerateBlogPostOutput & { blogPostContent: string };
   metrics: AnalyzeBlogMetricsOutput;
+  warnings: string[];
 };
 
 export async function generateCompleteBlog(
@@ -50,13 +52,19 @@ export async function generateCompleteBlog(
     };
     const humanizationResult = await advancedHumanizeText(humanizeInput);
 
-    if (humanizationResult.error || !humanizationResult.humanizedHtmlContent) {
-      throw new Error(
-        humanizationResult.error || 'The AI did not return any content after humanization.'
+    // Writing the draft is the expensive step. If humanization fails after its
+    // own retries, hand back the draft rather than discarding minutes of work.
+    const warnings: string[] = [];
+    let humanizedContent = humanizationResult.humanizedHtmlContent;
+
+    if (humanizationResult.error || !humanizedContent) {
+      humanizedContent = generationResult.blogPostContent;
+      warnings.push(
+        `Humanization pass failed, so this draft is the raw generated version. Run Humanize from the AI tools panel to finish it. Reason: ${
+          humanizationResult.error || 'The AI did not return any content after humanization.'
+        }`
       );
     }
-
-    const humanizedContent = humanizationResult.humanizedHtmlContent;
 
     const metricsInput: AnalyzeBlogMetricsInput = {
       htmlContent: humanizedContent,
@@ -73,14 +81,15 @@ export async function generateCompleteBlog(
         blogPostContent: humanizedContent,
       },
       metrics,
+      warnings,
     };
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/timed out|timeout|504|FUNCTION_INVOCATION_TIMEOUT/i.test(message)) {
+    if (/FUNCTION_INVOCATION_TIMEOUT|\b504\b/i.test(message)) {
       throw new Error(
         'Blog generation timed out on the server. Try a lower word count, or upgrade your Vercel plan for longer function timeouts.'
       );
     }
-    throw error instanceof Error ? error : new Error(message);
+    throw new Error(describeAiFailure(error, message));
   }
 }
